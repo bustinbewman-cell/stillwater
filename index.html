@@ -56,10 +56,14 @@
   #fight { width: min(400px, 92vw); background: var(--chip); border-radius: 12px; padding: 10px 14px; }
   #fight .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-dim); }
   #fight .row b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  #meter { height: 12px; margin: 7px 0; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.35); position: relative; }
-  #meter i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); background: var(--good); }
-  #meter::after { content: ""; position: absolute; left: 82%; top: 0; bottom: 0; width: 2px; background: rgba(243,239,224,.6); }
-  #fight button { pointer-events: auto; padding: 3px 9px; font-size: 12px; }
+  #meter { height: 34px; margin: 8px 0 6px; border-radius: 9px; overflow: hidden; background: rgba(0,0,0,.42); position: relative; }
+  #meter i { position: absolute; inset: 0; transform-origin: 0 50%; will-change: transform; }
+  #zone { background: #5f9c74; } #sweet { background: #a8dba0; }
+  #meter.off #zone { background: #56705f; } #meter.off #sweet { background: #82998a; }
+  #marker::before { content: ""; position: absolute; left: -4px; top: 2px; bottom: 2px; width: 8px; border-radius: 4px; background: #fff8e2; box-shadow: 0 0 0 2px rgba(10,30,30,.7); }
+  #reeled { height: 4px; margin-bottom: 6px; border-radius: 2px; overflow: hidden; background: rgba(0,0,0,.35); }
+  #reeled i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; }
+  #fight button { pointer-events: auto; white-space: nowrap; padding: 3px 9px; font-size: 12px; }
 
   /* --- Catch card --- */
   #card { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); width: min(370px, 92vw); padding: 18px 22px 20px; text-align: center; background: var(--panel); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.35); animation: rise .45s ease-out; }
@@ -139,8 +143,9 @@
   <div id="toast" role="status"></div>
   <div id="fight" hidden>
     <div class="row"><span id="fightMsg"></span><b id="fightDist"></b></div>
-    <div id="meter"><i></i></div>
-    <div class="row"><span>Line tension</span><button id="letGo">Let it go <kbd>Q</kbd></button></div>
+    <div id="meter"><i id="zone"></i><i id="sweet"></i><i id="marker"></i></div>
+    <div id="reeled"><i></i></div>
+    <div class="row"><span>Hold: right. Let go: left.</span><button id="letGo">Let it go <kbd>Q</kbd></button></div>
   </div>
   <div id="prompt"></div>
 </div>
@@ -242,6 +247,22 @@ const REELS = [
   { name:'Still Moon',        price:6800, speed:7.0, line:115 },
 ];
 
+/* The reeling minigame. Keep the marker inside the green zone to bring the fish in.
+   Pairs are [easiest fish, hardest fish]; everything between is blended. */
+const REEL_GAME = {
+  zoneWidth:   [0.27, 0.19],   // share of the bar covered by the green zone
+  zoneSpeed:   [0.20, 0.34],   // how fast the zone moves (bar lengths per second)
+  zoneRest:    [1.2, 0.65],    // average pause before the zone moves again, in seconds
+  runBoost:    1.45,           // zone speed while the fish makes a run
+  lineLoss:    [0.6, 1.5],     // metres per second the fish takes while you are outside the zone
+  markerSpeed: 0.66,           // how fast the marker moves when you hold or let go
+  sweetSpot:   1.45,           // reeling boost in the bright middle of the zone
+  bonus: [                     // sale bonus by share of the fight spent in the zone
+    { from: 0.88, extra: 0.5,  name: 'Perfect catch' },
+    { from: 0.7,  extra: 0.2,  name: 'Clean catch' },
+  ],
+};
+
 /* Time-of-day tint: t = 0..1 through the day, mul = colour multiplied over the scene */
 const SKY = [
   { t:0.00, mul:[255,222,204], sun:0.55, name:'Dawn' },
@@ -306,18 +327,19 @@ function readSave(text) {
     if (!raw || typeof raw !== 'object') return s;
     const num = (v, d) => Number.isFinite(v) && v >= 0 ? v : d;
     const fishOk = f => f && speciesById[f.id] && Number.isFinite(f.kg);
+    const cleanFish = f => f.bonus > 0 ? { id: f.id, kg: f.kg, bonus: Math.min(1, f.bonus) } : { id: f.id, kg: f.kg };
     s.coins = num(raw.coins, 0);
     s.rod = clamp(Math.floor(num(raw.rod, 0)), 0, RODS.length - 1);
     s.reel = clamp(Math.floor(num(raw.reel, 0)), 0, REELS.length - 1);
     s.totalKg = num(raw.totalKg, 0);
     s.totalCaught = num(raw.totalCaught, 0);
-    if (Array.isArray(raw.basket)) s.basket = raw.basket.filter(fishOk);
+    if (Array.isArray(raw.basket)) s.basket = raw.basket.filter(fishOk).map(cleanFish);
     if (raw.records && typeof raw.records === 'object')
       for (const id in raw.records) {
         const r = raw.records[id];
         if (speciesById[id] && r) s.records[id] = { count: num(r.count, 1), best: num(r.best, 0) };
       }
-    if (fishOk(raw.last)) s.last = raw.last;
+    if (fishOk(raw.last)) s.last = cleanFish(raw.last);
     s.muted = !!raw.muted;
     s.units = raw.units === 'lb' ? 'lb' : 'kg';
     s.time = num(raw.time, 0.1) % 1;
@@ -371,7 +393,7 @@ function fmtKg(kg) {
 }
 const fmtLimit = kg => Math.round(save.units === 'lb' ? kg * 2.20462 : kg) + ' ' + save.units;
 const fmtCoins = n => Math.round(n).toLocaleString();
-const valueOf = f => Math.max(1, Math.round((speciesById[f.id].base + speciesById[f.id].perKg * f.kg) * CONFIG.sellMultiplier));
+const valueOf = f => Math.max(1, Math.round((speciesById[f.id].base + speciesById[f.id].perKg * f.kg) * (1 + (f.bonus || 0)) * CONFIG.sellMultiplier));
 
 /* =====================================================================
    4. THE LAKE - geometry. World units: the short screen side sets the scale.
@@ -625,7 +647,7 @@ function resize() {
   Object.assign(lake, { cx: view.W / 2, cy: top + h * 0.47, rx: view.W * 0.465, ry: h * 0.435 });
   // Keep the angler clear of the messages along the bottom edge
   dock.x = view.W / 2;
-  dock.y = Math.min(top + h * 0.76, view.H - (sideways ? 60 : 132 + safeBottom) / view.scale - 48);
+  dock.y = Math.min(top + h * 0.76, view.H - (sideways ? 60 : 150 + safeBottom) / view.scale - 48);
   dock.m = (dock.y - (lake.cy - lake.ry * 0.94)) / CONFIG.lakeMetres;
   if (!first) {
     const sx = view.W / oldW, sy = view.H / oldH;
@@ -718,38 +740,71 @@ function pickGoal(f) {
 function sendAway(f) { f.mode = 'leave'; f.goal = randomWater(); }
 
 /* =====================================================================
-   7. THE FIGHT - tension model. Kept separate from drawing and input.
-   Nothing here can lose a fish: too much tension only lets some line out.
+   7. THE FIGHT - the reeling minigame. Kept separate from drawing and input.
+   Holding moves the marker right, letting go drifts it left. Inside the green
+   zone the fish comes in; outside it takes line back. The fish never escapes.
    ===================================================================== */
 function newFight(fish, rodStats, reelStats, dist, angle) {
   const over = Math.max(1, fish.kg / rodStats.maxKg);     // straining the rod makes it much harder
   const load = fish.sp.fight * Math.pow(fish.kg / reelStats.line, 0.7) * over * over;
-  return { pull: clamp(load, RARITY[fish.sp.rarity].minPull, 1.6), speed: reelStats.speed, dist, angle, base: angle,
-           vel: 0, tension: 0, stamina: 1, running: false, wild: 0, swayT: 0, timer: rand(2, 3.5), slip: 0, started: false, time: 0 };
+  const pull = clamp(load, RARITY[fish.sp.rarity].minPull, 1.6);
+  return { pull, hard: clamp(0.08 + (pull - 0.12) / 1.3, 0, 1), speed: reelStats.speed, dist, startDist: dist, angle, base: angle,
+           marker: 0.2, markerVel: 0, zone: 0.36, zoneVel: 0, goal: 0.36, wait: 1.2, inZone: false, sweet: false,
+           grip: 0, vel: 0, stamina: 1, running: false, wild: 0, timer: rand(3, 4.5),
+           started: false, time: 0, goodTime: 0, outTime: 0 };
 }
+const hardness = (pair, f) => lerp(pair[0], pair[1], f.hard);
+/** Half the zone's width. It opens up a little as the fish tires. */
+const zoneHalf = f => hardness(REEL_GAME.zoneWidth, f) / 2 * (1 + 0.35 * (1 - f.stamina));
+
 function stepFight(f, holding, dt) {
   if (holding) f.started = true;
   if (!f.started) return;                                  // the fish waits until you are ready
   f.time += dt;
+
+  // Your marker
+  f.markerVel += ((holding ? 1 : -1) * REEL_GAME.markerSpeed - f.markerVel) * (1 - Math.exp(-7 * dt));
+  f.marker += f.markerVel * dt;
+  if (f.marker < 0 || f.marker > 1) { f.marker = clamp(f.marker, 0, 1); f.markerVel = 0; }
+
+  // The fish alternates between swimming steadily and making a run
   f.timer -= dt;
-  if (f.timer <= 0) {                                      // alternate between resting and running
-    f.running = !f.running && f.stamina > 0.1;
-    f.timer = f.running ? rand(1.1, 2) * (0.7 + 0.5 * f.pull) : rand(2.4, 4.6);
+  if (f.timer <= 0) {
+    f.running = !f.running && f.stamina > 0.12;
+    f.timer = f.running ? rand(1.2, 2.2) : rand(2.6, 5) * (1.2 - 0.5 * f.hard);
+    if (f.running) f.wait = 0;
   }
-  const pull = f.pull * (0.35 + 0.65 * f.stamina);
-  const move = v => { f.vel += (v - f.vel) * (1 - Math.exp(-6 * dt)); f.dist += f.vel * dt; };   // no sudden changes of speed
-  if (f.slip > 0) {                                        // the drag slips: line runs out, tension eases
-    f.slip -= dt; move(1.4 + 3 * pull); f.tension = lerp(f.tension, 0.35, Math.min(1, dt * 2.5));
-    return;
+  const half = zoneHalf(f), low = 0.05 + half, high = 0.95 - half;    // never touches the ends, so parking there does not work
+  f.wait -= dt * (f.running ? 2.5 : 1);
+  if (f.wait <= 0) {                                       // pick somewhere new to swim
+    const reach = lerp(0.26, 0.55, f.hard) * (f.running ? 1.3 : 1);
+    let to = f.zone + rand(0.45, 1) * reach * (Math.random() < 0.5 ? -1 : 1);
+    if (to < low || to > high) to = 2 * f.zone - to;       // turn round at the ends
+    f.goal = clamp(to, low, high);
+    f.wait = hardness(REEL_GAME.zoneRest, f) * rand(0.6, 1.4) + Math.abs(f.goal - f.zone) / hardness(REEL_GAME.zoneSpeed, f) * 0.7;
   }
-  const target = holding ? 0.26 + pull * (f.running ? 1.15 : 0.5) : f.running ? 0.3 * pull : 0;
-  f.tension += (target - f.tension) * (1 - Math.exp(-(target > f.tension ? 0.85 : 2.2) * dt));
-  if (f.tension >= 1) { f.tension = 1; f.slip = 1.4; f.stamina = Math.min(1, f.stamina + 0.1); return; }
-  if (holding) move(-f.speed * (f.running ? 0.4 * (1 - pull) : 1 - 0.55 * Math.min(1, pull)));
-  else move(f.running ? 0.4 + 1.2 * pull : 0.08);
-  const steady = f.tension > 0.35 && f.tension < 0.85 ? 1.5 : 1;   // steady tension tires a fish fastest
-  f.stamina = Math.max(0, f.stamina - dt * (0.02 + 0.12 * f.tension) * steady / (0.5 + f.pull));
+  const top = hardness(REEL_GAME.zoneSpeed, f) * (f.running ? REEL_GAME.runBoost : 1) * (0.55 + 0.45 * f.stamina);
+  f.zoneVel += (clamp((f.goal - f.zone) * 4, -top, top) - f.zoneVel) * (1 - Math.exp(-6 * dt));
+  f.zone = clamp(f.zone + f.zoneVel * dt, low, high);
+
+  // Are you on the fish?
+  const off = Math.abs(f.marker - f.zone);
+  f.inZone = off <= half; f.sweet = off <= half * 0.4;
+  f.outTime = f.inZone ? 0 : f.outTime + dt;
+  const settling = f.time < 1.5;                           // a moment to find the zone, free of charge
+  if (!settling || f.inZone) f.goodTime += f.inZone ? dt : 0;
+  f.grip += ((f.inZone ? 1 : 0) - f.grip) * (1 - Math.exp(-(f.inZone ? 7 : 4) * dt));
+
+  const tired = 1 - 0.35 * f.hard * f.stamina;
+  const inSpeed = f.speed * 0.72 * tired * (f.sweet ? REEL_GAME.sweetSpot : 1);
+  const want = f.inZone ? -inSpeed : settling || f.dist > f.startDist + 6 ? 0 : hardness(REEL_GAME.lineLoss, f) * (0.4 + 0.6 * f.stamina);
+  f.vel += (want - f.vel) * (1 - Math.exp(-6 * dt));       // no sudden changes of speed
+  f.dist += f.vel * dt;
+  f.stamina = Math.max(0, f.stamina - dt * (f.inZone ? 0.05 : 0.012) * (1.3 - 0.6 * f.hard));
 }
+/** Share of the fight spent in the zone, not counting the first moments. */
+const cleanliness = f => clamp(f.goodTime / Math.max(0.5, f.time - 0.8), 0, 1);
+const catchBonus = f => REEL_GAME.bonus.find(b => cleanliness(f) >= b.from) || null;
 
 /* =====================================================================
    8. GAME STATE:  idle -> casting -> waiting -> hooked -> caught -> idle
@@ -776,10 +831,12 @@ function clampAim(x, y) {
   while (d > 4 * dock.m && !inWater(dock.x + Math.cos(a) * d, dock.y + Math.sin(a) * d, 0.93)) d -= 4;
   return { x: dock.x + Math.cos(a) * d, y: dock.y + Math.sin(a) * d };
 }
+/** How hard the line is pulling, 0..1, for the bend of the rod. */
+const lineLoad = f => f.started ? clamp((0.3 + 0.5 * f.hard) * (0.45 + 0.55 * f.grip) + 0.2 * f.wild, 0, 1) : 0.1;
 function rodTip() {
   let back = 0;
   if (game.state === 'casting') back = game.t < 0.45 ? Math.sin(game.t / 0.45 * Math.PI / 2) : Math.max(0, 1 - (game.t - 0.45) * 7);
-  const bend = game.state === 'hooked' ? game.fight.tension : 0;
+  const bend = game.state === 'hooked' ? lineLoad(game.fight) : 0;
   const a = game.face + 0.22 - back * 1.9, len = 78 - bend * 13;
   return { x: dock.x + Math.cos(a) * len, y: dock.y + 22 + Math.sin(a) * len, a, back, bend };
 }
@@ -854,14 +911,12 @@ function updateWaiting(dt) {
   }
 }
 function updateHooked(dt) {
-  const f = game.fish, fi = game.fight, b = game.bobber, before = fi.dist, slipping = fi.slip > 0;
+  const f = game.fish, fi = game.fight, b = game.bobber, before = fi.dist, wasOut = fi.outTime;
   stepFight(fi, game.holding, dt);
-  if (!slipping && fi.slip > 0) { sound.slip(); buzz(12); }
-  // The fish weaves from side to side, wider when it runs
+  if (wasOut < 0.35 && fi.outTime >= 0.35 && fi.time > 1.5) { sound.slip(); buzz(12); }
   const ease = 1 - Math.exp(-3 * dt);
   fi.wild += ((fi.running ? 1 : 0) - fi.wild) * ease;                 // blends between resting and running
-  fi.swayT += dt * lerp(0.8, 1.7, fi.wild);
-  const sway = lerp(0.12, 0.26, fi.wild) * Math.sin(fi.swayT) * (fi.started ? 1 : 0.4);
+  const sway = (fi.zone - 0.5) * 0.75;                                // the fish swims left and right along with the green zone
   const angle = fi.angle + (fi.base + sway - fi.angle) * Math.min(1, dt * 1.5);
   let x = dock.x + Math.cos(angle) * fi.dist * dock.m, y = dock.y + Math.sin(angle) * fi.dist * dock.m;
   if (!inWater(x, y, 0.94) && fi.dist > before) { fi.dist = before; fi.vel = 0; }     // shoreline: no more line to take
@@ -871,7 +926,7 @@ function updateHooked(dt) {
   b.x = x; b.y = y;
   fi.dip = lerp(0.6 + 0.25 * Math.sin(game.t * 5), 1, fi.wild);
   b.dip += (fi.dip - b.dip) * (1 - Math.exp(-10 * dt));
-  const away = fi.running || fi.slip > 0 || !fi.started, face = away ? angle + sway * 2 : angle + Math.PI + sway * 2;
+  const away = fi.grip < 0.4, face = away ? angle + sway * 2 : angle + Math.PI + sway * 2;
   f.angle += angleDiff(f.angle, face) * Math.min(1, dt * 3.5);
   // Offset of the fish from the bobber, eased so it never jumps when it turns
   const lead = (away ? 0.45 : -0.45) * f.len;
@@ -879,7 +934,7 @@ function updateHooked(dt) {
   f.x = x + fi.ox; f.y = y + fi.oy;
   f.phase += dt * lerp(5, 13, fi.wild); f.alpha = 1;
   if (Math.random() < dt * (fi.running ? 7 : 2)) addRipple(x + rand(-8, 8), y + rand(-8, 8), rand(18, 44), fi.running ? 0.55 : 0.3);
-  if (game.holding && fi.slip <= 0) sound.reel(dt, fi.running ? 0.5 : 1);
+  if (fi.inZone && fi.started) sound.reel(dt, fi.sweet ? 1.4 : 0.9);
   if (fi.dist <= 2.6) land();
 }
 function land() {
@@ -887,14 +942,16 @@ function land() {
   fishes.splice(fishes.indexOf(f), 1);
   save.records[f.id] = { count: (rec ? rec.count : 0) + 1, best: Math.max(f.kg, rec ? rec.best : 0) };
   save.totalKg += f.kg; save.totalCaught++;
+  const bonus = catchBonus(game.fight);
   save.last = { id: f.id, kg: f.kg };
-  save.basket.push({ id: f.id, kg: f.kg });               // saved at once, so closing the tab never loses it
+  if (bonus) save.last.bonus = bonus.extra;
+  save.basket.push({ ...save.last });               // saved at once, so closing the tab never loses it
   persist();
   addRipple(game.bobber.x, game.bobber.y, 80, 0.7);
   sound.caught(f.sp.rarity);
   game.fish = null; game.fight = null; game.holding = false;
   setState('caught');
-  showCard(save.last, isFirst ? 'First of its kind in your journal' : isBest ? 'New personal best' : '');
+  showCard(save.last, [bonus && `${bonus.name}, worth ${Math.round(bonus.extra * 100)}% more`, isFirst ? 'First of its kind in your journal' : isBest && 'New personal best'].filter(Boolean));
   refreshHud();
 }
 function closeCard(sell) {
@@ -1154,7 +1211,7 @@ function drawAngler(tip) {
 }
 function drawLineAndBobber(tip, now) {
   if (game.state === 'idle' || game.state === 'caught') return;
-  const c = ctx, b = game.bobber, tight = game.state === 'hooked' ? clamp(game.fight.tension * 1.6, 0, 1) : 0;
+  const c = ctx, b = game.bobber, tight = game.state === 'hooked' ? clamp(lineLoad(game.fight) * 2.4, 0, 1) : 0;
   const by = b.y - b.height + (game.state === 'waiting' ? Math.sin(now * 1.7) * 1.2 : 0);
   const sag = game.state === 'casting' ? 6 : (1 - tight) * Math.min(38, Math.hypot(b.x - tip.x, b.y - tip.y) * 0.13);
   c.strokeStyle = 'rgba(250,250,238,.62)'; c.lineWidth = 1;
@@ -1289,18 +1346,22 @@ function updateUi() {
   if (s === 'idle') p = usingTouch ? 'Tap the water to cast, or drag to aim' : 'Click the water to cast, or use <kbd>Arrows</kbd> and <kbd>Space</kbd>';
   else if (s === 'casting') p = 'Casting&hellip;';
   else if (s === 'waiting') p = game.fish && game.fish.t > 1.5 ? 'Something is curious. Stay still&hellip;' : usingTouch ? 'Waiting for a bite. Tap to reel in' : 'Waiting for a bite. Click or <kbd>Space</kbd> to reel in';
-  else if (s === 'hooked') p = game.fight.started ? (usingTouch ? '' : 'Hold to reel, let go to ease the line') : usingTouch ? 'Fish on! Press and hold anywhere to reel' : 'Fish on! Hold the mouse or <kbd>Space</kbd> to reel, whenever you are ready';
+  else if (s === 'hooked') p = game.fight.started ? '' : usingTouch ? 'Fish on! Hold anywhere to start reeling' : 'Fish on! Hold the mouse or <kbd>Space</kbd> to start reeling';
   if (p !== promptNow) { promptNow = p; $('prompt').innerHTML = p; }
   $('prompt').hidden = !p;
   $('fight').hidden = !(s === 'hooked' && game.fight.started);
   document.body.classList.toggle('fighting', s === 'hooked');
   if (s === 'hooked') {
-    const f = game.fight, soon = !f.running && f.started && f.timer < 0.9 && f.stamina > 0.1 && f.pull > 0.4;
-    setText($('fightMsg'), f.slip > 0 ? 'Line slipping, ease off' : f.running ? (f.pull > 0.6 ? 'It is running, ease off' : 'It is running') : soon ? 'It is about to run' : f.stamina < 0.3 ? 'It is getting tired' : 'Steady now');
+    const f = game.fight, half = zoneHalf(f), soon = !f.running && f.timer < 0.8 && f.stamina > 0.12;
+    setText($('fightMsg'), f.running ? 'It is running, stay with it' : !f.inZone && f.time > 1.5 ? 'It is taking line, follow the green' : soon ? 'It is about to run' : f.sweet ? 'Perfect, right on it' : f.time < 2 ? 'Keep the marker in the green' : f.stamina < 0.3 ? 'It is getting tired' : 'Reeling in');
     setText($('fightDist'), `${Math.max(0, f.dist).toFixed(0)} m`);
-    const bar = $('meter').firstElementChild;
-    bar.style.transform = `scaleX(${f.tension.toFixed(3)})`;
-    bar.style.background = f.tension > 0.82 ? 'var(--warn)' : f.tension > 0.62 ? 'var(--accent)' : 'var(--good)';
+    // Transforms only, so the bar animates without re-laying out the page
+    const span = (id, from, width) => { $(id).style.transform = `translateX(${(from * 100).toFixed(2)}%) scaleX(${width.toFixed(4)})`; };
+    span('zone', f.zone - half, half * 2);
+    span('sweet', f.zone - half * 0.4, half * 0.8);
+    $('marker').style.transform = `translateX(${(1.2 + f.marker * 97.6).toFixed(2)}%)`;
+    $('meter').classList.toggle('off', !f.inZone);
+    $('reeled').firstElementChild.style.transform = `scaleX(${clamp(1 - (f.dist - 2.6) / Math.max(1, f.startDist - 2.6), 0, 1).toFixed(3)})`;
   }
 }
 function showCard(f, note) {
@@ -1310,7 +1371,7 @@ function showCard(f, note) {
   setText($('cardName'), sp.name);
   setText($('cardRarity'), RARITY[sp.rarity].name); $('cardRarity').style.color = RARITY[sp.rarity].color;
   setText($('cardWeight'), fmtKg(f.kg));
-  setText($('cardNote'), note);
+  $('cardNote').replaceChildren(...note.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
   $('cardSell').innerHTML = `Sell for ${fmtCoins(valueOf(f))} <kbd>S</kbd>`;
   $('card').hidden = false;
 }
@@ -1340,14 +1401,14 @@ function renderPanel() {
   for (const b of $('tabs').querySelectorAll('[data-open]')) b.setAttribute('aria-selected', String(b.dataset.open === tab));
   if (tab === 'shop') {
     body.innerHTML = `<div class="bar"><span>You have <b>${fmtCoins(save.coins)}</b> coins</span>${sellAllButton()}</div>
-      <h3>Rods</h3><p>Cast further into deeper water and handle heavier fish.</p>
+      <h3>Rods</h3><p>Cast further into deeper water and handle heavier fish, which makes their green zone wider and calmer.</p>
       ${gearRows(RODS, save.rod, 'rod', g => `Casts ${g.cast} m, handles up to ${fmtLimit(g.maxKg)}`)}
-      <h3>Reels</h3><p>Bring fish in faster, with a stronger line that strains less.</p>
+      <h3>Reels</h3><p>Bring fish in faster, with a stronger line that also widens the green zone.</p>
       ${gearRows(REELS, save.reel, 'reel', g => `Reels ${g.speed.toFixed(1)} m/s, line strength ${fmtLimit(g.line)}`)}`;
   } else if (tab === 'basket') {
     const shown = save.basket.map((f, i) => ({ f, i })).reverse().slice(0, 80);
     body.innerHTML = `<div class="bar"><h3>Your basket</h3>${sellAllButton()}</div>` + (shown.length
-      ? shown.map(({ f, i }) => `<div class="item"><canvas width="172" height="84" data-fish="${f.id}"></canvas><div>${speciesById[f.id].name}<small>${fmtKg(f.kg)}</small></div><button data-act="sell" data-arg="${i}">Sell for ${fmtCoins(valueOf(f))}</button></div>`).join('')
+      ? shown.map(({ f, i }) => `<div class="item"><canvas width="172" height="84" data-fish="${f.id}"></canvas><div>${speciesById[f.id].name}<small>${fmtKg(f.kg)}${f.bonus ? `, +${Math.round(f.bonus * 100)}% for a clean catch` : ''}</small></div><button data-act="sell" data-arg="${i}">Sell for ${fmtCoins(valueOf(f))}</button></div>`).join('')
         + (save.basket.length > 80 ? `<p>And ${save.basket.length - 80} older fish.</p>` : '')
       : '<p>Nothing here yet. Fish you keep are stored here until you sell them.</p>');
   } else {
