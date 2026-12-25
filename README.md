@@ -8,3 +8,6 @@ All game balance (fish, prices, rods, reels, the reeling minigame) is in the
 How each species looks (outline, fins, markings) is in `LOOKS` and `BODIES`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
+
+The live water is a WebGL ripple simulation (section 9b), and the animals and weather are in
+section 9c. Phones without WebGL get a simpler 2D lake automatically.
