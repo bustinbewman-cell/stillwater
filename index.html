@@ -208,7 +208,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.6';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.7';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -218,6 +218,8 @@ const CONFIG = {
   ambientFish: 34,                // fish visibly swimming in the lake
   fishLife: [35, 100],            // seconds a fish stays up before sinking back to the bottom
   seasonDays: 1.25,               // game days in each season
+  worldSpeed: 0.6,                // pace of insects, birds, ducks, leaves and visitors. 1 = brisk
+  waterSpeed: 0.66,               // pace of the water, the wind and the clouds. 1 = brisk
   biteWait: [2.5, 7],             // seconds before a fish takes interest [min, max]
   weightSkew: 2.2,                // higher = big specimens are rarer
   sellMultiplier: 1,              // raise for faster progress
@@ -849,13 +851,10 @@ function buildLayers() {
   b.globalAlpha = 1;
   // A brook joining the lake on the right
   const mouth = -0.36, mk = shoreWobble(mouth), mx = lake.cx + Math.cos(mouth) * lake.rx * mk, my = lake.cy + Math.sin(mouth) * lake.ry * mk;
-  stream.p0 = { x: W + 30, y: my - 96 }; stream.p1 = { x: (mx + W) / 2 + 10, y: my - 74 }; stream.p2 = { x: mx - 13, y: my + 4 };
-  const brook = c => { c.beginPath(); c.moveTo(stream.p0.x, stream.p0.y); c.quadraticCurveTo(stream.p1.x, stream.p1.y, stream.p2.x, stream.p2.y); };
-  b.lineCap = 'round';
-  for (let w = 68; w > 32; w -= 4) { b.globalAlpha = 0.15; b.strokeStyle = sand; b.lineWidth = w; brook(b); b.stroke(); }
-  for (const [w, col, a] of [[36, '#3d3222', 0.5], [31, '#6f7f62', 1], [24, '#64806c', 0.8], [14, '#527567', 0.7]]) { b.globalAlpha = a; b.strokeStyle = col; b.lineWidth = w; brook(b); b.stroke(); }
+  layRiver();
+  for (let i = 0; i < 46 * 8; i++) rnd();           // (keeps the rest of the scenery exactly where it was)
+  paintBanks(b, sand);
   b.globalAlpha = 1;
-  for (let i = 0; i < 46; i++) { const p = streamAt(rnd()), side = rnd() < 0.5 ? -1 : 1, s = 1.6 + rnd() * rnd() * 7; const o = side * (13 + rnd() * 9); b.fillStyle = 'rgba(16,20,14,.4)'; b.beginPath(); blob(b, p.x + s * 0.3 + o * 0.3, p.y + o + s * 0.35, s, s * 0.8, seeded(i + 90)); b.fill(); b.fillStyle = `hsl(${40 + rnd() * 50},${7 + rnd() * 8}%,${40 + rnd() * 26}%)`; b.beginPath(); blob(b, p.x + o * 0.3, p.y + o, s, s * 0.8, seeded(i + 90)); b.fill(); }
   for (let i = 0; i < 520; i++) {                   // pebbles along the bank
     const a = rnd() * TAU, k2 = shoreWobble(a), o = rnd() * 17 - 5, x = lake.cx + Math.cos(a) * (lake.rx * k2 + o), y = lake.cy + Math.sin(a) * (lake.ry * k2 + o), s = 0.8 + rnd() * rnd() * 4.4;
     b.fillStyle = 'rgba(20,18,10,.4)'; b.beginPath(); b.ellipse(x + s * 0.3, y + s * 0.4, s, s * 0.75, 0, 0, TAU); b.fill();
@@ -878,6 +877,11 @@ function buildLayers() {
     const a = rnd() * TAU, t = 0.58 + rnd() * 0.36, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, d = depthAt(x, y), n = 7 + rnd() * 9;
     for (let j = 0; j < n; j++) { const q = 9 + rnd() * 24, px = x + (rnd() - 0.5) * 20, py = y + (rnd() - 0.5) * 14; b.globalAlpha = 0.46; b.strokeStyle = `hsl(${88 + rnd() * 45},${28 + rnd() * 14}%,${13 + rnd() * 17}%)`; b.lineWidth = 1 + rnd() * 1.6; b.beginPath(); b.moveTo(px, py); b.quadraticCurveTo(px + q * 0.4, py - q * 0.15 + (rnd() - 0.5) * 8, px + q, py - q * 0.4 + (rnd() - 0.5) * 12); b.stroke(); }
   }
+  // Where the river comes in: a scoured channel, and a fan of sand dropped where the current slows
+  const fan = (s2, size, col, a) => { const p = riverAt(s2), g = b.createRadialGradient(p.x, p.y, 0, p.x, p.y, size); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[^,]+\)$/, '0)')); b.globalAlpha = a; b.fillStyle = g; b.fillRect(p.x - size, p.y - size, size * 2, size * 2); };
+  for (const [o, size] of [[120, 96], [96, 78]]) fan(stream.mouth + o, size, 'rgba(206,186,136,1)', 0.62);
+  for (let o = -18; o < 70; o += 9) fan(stream.mouth + o, 27 + o * 0.16, 'rgba(98,100,78,1)', 0.34 * (1 - o / 80));
+  b.globalAlpha = 1;
   // Boulders and sunken trunks further out, each with its shadow. The water laid over them does the fading.
   const deepRnd = seeded(515);
   for (let i = 0; i < 34; i++) {
@@ -897,20 +901,25 @@ function buildLayers() {
     b.restore();
   }
   b.globalAlpha = 1; b.drawImage(water2.volume, 0, 0, W, H);      // the body of water over everything on the bed
+  for (let o = -20; o < 60; o += 9) fan(stream.mouth + o, 25 + o * 0.2, 'rgba(30,92,88,1)', 0.2 * (1 - Math.max(0, o) / 66)); b.globalAlpha = 1;
+  const open2 = c => { c.beginPath(); c.rect(-200, -200, W + 400, H + 400); c.arc(stream.p2.x, stream.p2.y, stream.p2.hw + 9, 0, TAU); c.clip('evenodd'); };   // nothing of the shoreline crosses the river mouth
+  b.save(); open2(b);
   // The bank and the dock stand well above the bed, so their shadows reach out over it
   b.save(); b.translate(13, 20); for (let w2 = 58; w2 > 6; w2 -= 5) { b.lineWidth = w2; b.strokeStyle = 'rgba(4,26,30,.052)'; lakePath(b, 5); b.stroke(); } b.restore();
   for (let y = dock.y - 2; y < H; y += 7) { const s = bedShadow(dock.x, y); b.globalAlpha = 0.13; b.drawImage(cloudDot, s.x - 66, s.y - 22, 132, 54); b.fillStyle = '#04191e'; b.globalAlpha = 0.045; b.fillRect(s.x - 36, s.y, 73, 26); } b.globalAlpha = 1;
   b.translate(5, 7);
   for (const w of [22, 14, 7]) { b.lineWidth = w; b.strokeStyle = 'rgba(10,36,34,.13)'; lakePath(b, 3); b.stroke(); }
-  b.restore();
-  b.strokeStyle = 'rgba(238,244,226,.2)'; b.lineWidth = 2.6; lakePath(b, -1.5); b.stroke(); b.strokeStyle = 'rgba(244,248,234,.16)'; b.lineWidth = 0.8; lakePath(b, -0.5); b.stroke();
+  b.restore(); b.restore(); b.save(); b.beginPath(); b.rect(0, 0, W, H); b.arc(stream.p2.x, stream.p2.y, stream.p2.hw + 7, 0, TAU); b.clip('evenodd');
+  b.strokeStyle = 'rgba(238,244,226,.2)'; b.lineWidth = 2.6; lakePath(b, -1.5); b.stroke(); b.strokeStyle = 'rgba(244,248,234,.16)'; b.lineWidth = 0.8; lakePath(b, -0.5); b.stroke(); b.restore();
+  const [bedLayer, bg] = layer(); paintRiverBed(bg, sand); b.drawImage(bedLayer, 0, 0, W, H); bedLayer.width = bedLayer.height = 0; paintRiverStones(b);
   const mg = layers.mask.getContext('2d'), nearDock = (x, y, r) => Math.abs(x - dock.x) < r && y > dock.y - r;
   mg.setTransform(layers.mask.width / W, 0, 0, layers.mask.height / H, 0, 0); mg.lineCap = 'round';
-  mg.globalCompositeOperation = 'lighten'; mg.strokeStyle = 'rgb(255,24,70)'; mg.lineWidth = 27; brook(mg); mg.stroke(); mg.globalCompositeOperation = 'source-over';
+  mg.globalCompositeOperation = 'lighten'; mg.fillStyle = 'rgb(255,34,36)'; riverPath(mg, -0.5, stream.mouth + 14); mg.fill(); mg.globalCompositeOperation = 'source-over';
+  for (const o of stream.boulders) { const p = riverAt(o.s, o.t); mg.fillStyle = '#000'; mg.beginPath(); mg.ellipse(p.x, p.y, o.r * 1.02, o.r * 0.74, 0, 0, TAU); mg.fill(); }
   const rocks = [];
   for (let i = 0; i < 26; i++) { const a = rnd() * TAU, k2 = shoreWobble(a) * 1.005; rocks.push([lake.cx + Math.cos(a) * lake.rx * k2, lake.cy + Math.sin(a) * lake.ry * k2, 6 + rnd() * 13]); }
-  for (const [dx, dy, s] of [[-6, -24, 12], [9, -21, 8], [2, 26, 13], [17, 23, 9], [-12, 19, 7]]) rocks.push([mx + dx, my + dy, s]);   // around the brook
-  for (const [x, y, s] of rocks) if (!nearDock(x, y, 120)) { drawRock(b, x, y, s, rnd); mg.fillStyle = '#000'; mg.beginPath(); mg.ellipse(x, y, s * 1.05, s * 0.74, 0, 0, TAU); mg.fill(); }   // rocks are not water
+  for (const [up, side, s] of [[-4, -1, 12], [-16, -1.1, 8], [-2, 1, 13], [-15, 1.12, 9], [5, 1.35, 7]]) { const p = riverAt(stream.mouth + up); rocks.push([p.x - p.dy * p.hw * side * 1.12, p.y + p.dx * p.hw * side * 1.12, s]); }   // stones guarding the river mouth
+  rocks.forEach(([x, y, s], i) => { if (nearDock(x, y, 120)) return; if (i < 26 && onRiver(x, y, 4)) { drawRock(b, -999, -999, s, rnd); return; } drawRock(b, x, y, s, rnd); mg.fillStyle = '#000'; mg.beginPath(); mg.ellipse(x, y, s * 1.05, s * 0.74, 0, 0, TAU); mg.fill(); });   // rocks are not water
   layers.back = back;
 
   /* Front layer: things above the water surface */
@@ -920,17 +929,18 @@ function buildLayers() {
     const a = rnd() * TAU, t = 0.8 + rnd() * 0.08, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, n = 3 + rnd() * 4;
     for (let j = 0; j < n; j++) {
       const px = x + (rnd() - 0.5) * 100, py = y + (rnd() - 0.5) * 74, r = 9 + rnd() * 10, ang = rnd() * TAU, fl = rnd() < 0.24;
-      if (!nearDock(px, py, 150) && shoreT(px, py) < 0.96) { drawLily(f, px, py, r, ang, fl); pads.push({ x: px, y: py, r }); }
+      if (!nearDock(px, py, 150) && shoreT(px, py) < 0.96 && !onRiver(px, py, r + 4)) { drawLily(f, px, py, r, ang, fl); pads.push({ x: px, y: py, r }); }
     }
   }
   for (let i = 0; i < 520; i++) {                   // grass hanging over the edge of the bank
     const a = rnd() * TAU, o = 5 + rnd() * 24, k2 = shoreWobble(a), x = lake.cx + Math.cos(a) * (lake.rx * k2 + o), y = lake.cy + Math.sin(a) * (lake.ry * k2 + o), n = 4 + rnd() * 5;
     if (nearDock(x, y, 48)) continue;
+    f.globalAlpha = onRiver(x, y, 3) ? 0 : 1;
     for (let j = 0; j < n; j++) { const b2 = -1.57 + (rnd() - 0.5) * 2.4, q = 4 + rnd() * 9; f.lineCap = 'round'; f.lineWidth = 0.7 + rnd() * 0.8; f.strokeStyle = `hsl(${68 + rnd() * 34},${26 + rnd() * 18}%,${19 + rnd() * 27}%)`; f.beginPath(); f.moveTo(x + j, y); f.quadraticCurveTo(x + j + Math.cos(b2) * q * 0.3, y + Math.sin(b2) * q * 0.7, x + j + Math.cos(b2) * q, y + Math.sin(b2) * q); f.stroke(); }
   }
   for (let i = 0; i < 60; i++) {                    // reeds
     const a = rnd() * TAU, k2 = shoreWobble(a) * (0.99 + rnd() * 0.03), x = lake.cx + Math.cos(a) * lake.rx * k2, y = lake.cy + Math.sin(a) * lake.ry * k2;
-    const n = 5 + rnd() * 6;
+    const n = 5 + rnd() * 6; f.globalAlpha = onRiver(x, y, 6) ? 0 : 1;
     for (let j = 0; j < n; j++) {
       const ox = (rnd() - 0.5) * 20, oy = (rnd() - 0.5) * 14, lx = (rnd() - 0.3) * 15, ly = -9 - rnd() * 16, tone = 27 + rnd() * 19;
       if (nearDock(x, y, 80)) continue;
@@ -940,6 +950,12 @@ function buildLayers() {
       if (rnd() < 0.13) { f.strokeStyle = '#4b301b'; f.lineWidth = 3; f.beginPath(); f.moveTo(x + ox + lx * 0.7, y + oy + ly * 0.75); f.lineTo(x + ox + lx, y + oy + ly); f.stroke(); f.strokeStyle = 'rgba(190,140,90,.5)'; f.lineWidth = 0.8; f.stroke(); }
     }
   }
+  f.globalAlpha = 1;
+  const fr = seeded(4242);                          // grass and ferns leaning over the river
+  for (let i = 0; i < 190; i++) {
+    const side = i % 2 ? 1 : -1, s = fr() * (stream.mouth - 4), hw = riverAt(s).hw, p = riverAt(s, side * (hw + 4 + fr() * fr() * 20)), n = 4 + fr() * 5, fern = fr() < 0.13;
+    for (let j = 0; j < (fern ? 9 : n); j++) { const a = fern ? j / 9 * TAU : -1.57 + (fr() - 0.5) * 2.4, q = fern ? 6 + fr() * 4 : 4 + fr() * 9; f.lineCap = 'round'; f.lineWidth = fern ? 1.7 : 0.7 + fr() * 0.8; f.strokeStyle = `hsl(${(fern ? 88 : 68) + fr() * 30},${28 + fr() * 18}%,${19 + fr() * 25}%)`; f.beginPath(); f.moveTo(p.x + (fern ? 0 : j), p.y); f.quadraticCurveTo(p.x + j * (fern ? 0 : 1) + Math.cos(a) * q * 0.4, p.y + Math.sin(a) * q * 0.7 - (fern ? 1 : 0), p.x + (fern ? 0 : j) + Math.cos(a) * q, p.y + Math.sin(a) * q); f.stroke(); }
+  }
   const box = { x: dock.x - 72, y: dock.y - 34, w: 144, h: H - dock.y + 50 };   // the dock has its own picture, so the wind does not move it
   layers.dock = makeCanvas(box.w * k, box.h * k); layers.dock.box = box;
   const dg = layers.dock.getContext('2d'); dg.setTransform(k, 0, 0, k, -box.x * k, -box.y * k); drawDock(dg);
@@ -948,7 +964,7 @@ function buildLayers() {
   const trees = [];                                 // trees fill the land around the lake
   for (let i = 0; i < 700 && trees.length < 90; i++) {
     const x = rnd() * W, y = rnd() * H, r = 26 + rnd() * 36;
-    if (shoreT(x, y) < 1.03 + r / Math.min(lake.rx, lake.ry) || nearDock(x, y, 100) || [0, 0.35, 0.7, 1].some(q => { const p = streamAt(q); return Math.hypot(p.x - x, p.y - y) < r + 26; })) continue;
+    if (shoreT(x, y) < 1.03 + r / Math.min(lake.rx, lake.ry) || nearDock(x, y, 100) || onRiver(x, y, r * 0.92 + 5)) continue;
     if (trees.some(t => Math.hypot(t.x - x, t.y - y) < (t.r + r) * 0.72)) continue;
     trees.push({ x, y, r });
   }
@@ -1080,8 +1096,8 @@ function updateFish(dt) {
       if (f.z > 0.98 && f.life <= 0) { forgetFish(f); fishes.splice(i, 1); continue; }
       if (f.rest > 0) { f.rest -= dt; if (Math.random() < dt * 0.35) addRipple(f.x + Math.cos(f.angle) * f.len * 0.4, f.y + Math.sin(f.angle) * f.len * 0.4, 12 + f.len * 0.35, 0.28 * f.alpha); f.speed *= 1 - Math.min(1, dt); f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * 1.6; if (!inWater(f.x, f.y, 0.9)) f.rest = 0; continue; }
       if (!f.goal) f.goal = pickGoal(f);
-      steer(f, f.goal.x, f.goal.y, 24 + 10 * f.sp.fight, 1.1, dt);
-      if (Math.hypot(f.goal.x - f.x, f.goal.y - f.y) < 34) { f.goal = null; if (Math.random() < 0.45) f.rest = rand(1, 4); }
+      steer(f, f.goal.x, f.goal.y, (24 + 10 * f.sp.fight) * (0.4 + 0.55 * CONFIG.worldSpeed), 0.9, dt);
+      if (Math.hypot(f.goal.x - f.x, f.goal.y - f.y) < 34) { f.goal = null; if (Math.random() < 0.45) f.rest = rand(1.5, 5.5); }
     } else if (f.mode === 'leave') {
       steer(f, f.goal.x, f.goal.y, 62, 2.2, dt);
       f.alpha -= dt * 0.4;
@@ -1830,7 +1846,7 @@ function drawWakes() {
    If WebGL is missing, water.ok stays false and the simpler 2D drawing is used.
    ===================================================================== */
 const water = (() => {
-  const MAX_DROPS = 40, CELL = 3;                    // CELL = world units per simulation cell
+  const MAX_DROPS = 40, RIVER = 17, CELL = 3;                    // CELL = world units per simulation cell
   const HEAD = 'precision highp float;\n', QUAD = 'attribute vec2 a; varying vec2 uv; void main(){ uv = vec2(a.x*.5+.5, .5-a.y*.5); gl_Position = vec4(a,0.,1.); }';
   const PACK = `
     vec2 pack(float h){ float v = floor(clamp(h*.5+.5,0.,1.)*65535.+.5); float hi = floor(v/256.); return vec2(hi, v-hi*256.)/255.; }
@@ -1841,7 +1857,8 @@ const water = (() => {
     void main(){
       vec4 s = texture2D(state, vec2(uv.x,1.-uv.y)); float h = unpack(s.rg), old = unpack(s.ba);
       float lap = (H(vec2(1,0))+H(vec2(-1,0))+H(vec2(0,1))+H(vec2(0,-1)))*.2 + (H(vec2(1,1))+H(vec2(-1,1))+H(vec2(1,-1))+H(vec2(-1,-1)))*.05 - h;
-      float n = h + (h-old)*.988 + lap*.62; n *= .9965;
+      float n = h + (h-old)*.988 + lap*.40; n *= .9962;   // .40 sets how fast ripples travel
+     
       vec2 p = uv*size;
       for(int i=0;i<${MAX_DROPS};i++){ if(i>=count) break; vec2 d = p-drops[i].xy; float q = dot(d,d)/(drops[i].z*drops[i].z); n += drops[i].w*(1.-q)*exp(-q); }   // pushes water aside without adding or removing any
       n *= smoothstep(.1,.6,texture2D(mask,uv).r);
@@ -1858,7 +1875,7 @@ const water = (() => {
   const COPY = HEAD + 'varying vec2 uv; uniform sampler2D tex; void main(){ gl_FragColor = vec4(texture2D(tex, uv).rgb,1.); }';
   const SURFACE = HEAD + `
     varying vec2 uv; uniform sampler2D scene, front, slope, mask, tile, cloud, web;
-    uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season;
+    uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}], riverBox; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
     float clouds(vec2 p){ return texture2D(cloud, p/1500.+time*vec2(.0052,.0021)).r*.65 + texture2D(cloud, p/620.+time*vec2(.009,.002)).r*.35; }
     // Dress grass and trees for the season: x = spring, y = autumn, z = winter
     vec3 dress(vec3 c, vec2 p, float a, float tree){
@@ -1875,11 +1892,35 @@ const water = (() => {
       float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;       // patches of wind crossing the lake
       vec2 w1 = texture2D(tile, p/230.+time*vec2(.013,.009)).rg-.5, w2 = texture2D(tile, p/117.+time*vec2(-.019,.014)).rg-.5, w3 = texture2D(tile, p/51.+time*vec2(.031,-.022)).rg-.5;
       vec2 s = (w1*.75+w2*.5+w3*.24*(.3+gust))*(.26+.42*gust+.12*rain) + (texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*1.25;
+      // The river: find the nearest point on its line, then move everything along that line
+      float flow = 0., white = 0.; vec2 push = vec2(0.);
+      if(p.x > riverBox.x && p.y > riverBox.y && p.x < riverBox.z && p.y < riverBox.w && wet > .001){
+        float best = 1e9, S = 0., T = 0., HW = 1.; vec2 D = vec2(1.,0.);
+        for(int i=0;i<${RIVER - 1};i++){ vec4 a = river[i], b = river[i+1]; vec2 e = b.xy-a.xy; float k = clamp(dot(p-a.xy,e)/dot(e,e),0.,1.); vec2 o = p-a.xy-e*k; float d2 = dot(o,o); if(d2 < best){ best = d2; S = mix(a.w,b.w,k); HW = mix(a.z,b.z,k); D = normalize(e); T = dot(o, vec2(-D.y,D.x)); } }
+        float ac = abs(T)/HW, out1 = smoothstep(mouth-14., mouth+12., S), dying = 1.-smoothstep(mouth, mouth+150., S);
+        flow = mix(1.-smoothstep(1.1,1.4,ac), dying*(1.-smoothstep(.35,1.,ac)), out1);
+        if(flow > .002){
+          float v = time*1.; vec2 N = vec2(-D.y,D.x);
+          vec2 r1 = texture2D(tile, vec2((S-v*36.)/190., T/64.)).rg-.5, r2 = texture2D(tile, vec2((S-v*27.)/104.+.37, T/37.)).rg-.5, r3 = texture2D(tile, vec2((S-v*50.)/58.+.71, T/21.)).rg-.5;
+          float n = texture2D(cloud, vec2((S-v*40.)/150., T/40.)).r, n2 = texture2D(cloud, vec2((S-v*55.)/62.+.5, T/17.)).r;
+          float churn = 0.;
+          for(int i=0;i<2;i++){ float u = S-(i==0 ? falls.x : falls.y); float lip = exp(-u*u/46.), tail = step(0.,u)*exp(-u/30.); churn += lip+tail*.8; white += lip*smoothstep(.22,.58,n2*.62+n*.45) + tail*smoothstep(.47,.72,n*.5+n2*.52)*.95; }
+          for(int i=0;i<4;i++){ vec2 q = vec2(S,T)-boulders[i].xy; float R = boulders[i].z, ring = length(q)-R*1.12;                                    // water parts round each boulder
+            white += exp(-ring*ring/3.2)*(q.x < 0. ? .55 : .15)*smoothstep(.3,.6,n2);
+            if(q.x > 0.){ float arm = (abs(q.y)-R*.75-q.x*.13)/2.1; white += exp(-arm*arm)*exp(-q.x/40.)*.75*smoothstep(.32,.62,n2*.5+n*.5); } }
+          white += smoothstep(.57,.76, texture2D(cloud, vec2((S-v*38.)/420.+.2, T/24.)).r)*(1.-ac*.6)*mix(.34,.12,out1);                                                 // long streaks in the current
+          white += smoothstep(.70,1.,ac)*(1.-out1)*smoothstep(.42,.66,n)*.42;
+          white += out1*dying*smoothstep(.52,.76, n*.55+n2*.45)*.34;
+          vec2 ls = vec2((r1.x+r2.x)*.34+r3.x*.3, r1.y*.62+r2.y*.6+r3.y*.42)*(.62+.8*min(churn,1.))*(1.-.62*out1);
+          push = D*ls.x + N*ls.y; white = clamp(white*flow, 0., 1.);
+        }
+      }
+      s = mix(s, push*.8 + (texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*.6, flow);
       // Look down through the moving surface
       vec2 bent = uv - s*(3.+8.*m.g)/size; bent = mix(uv, bent, smoothstep(.3,.75,texture2D(mask,bent).r)*wet);
       vec3 col = texture2D(scene, vec2(bent.x,1.-bent.y)).rgb;
       if(wet > .001){
-        vec2 cp = p + s*26.; float c = min(texture2D(web, cp/125.+time*vec2(.016,.010)).a, texture2D(web, cp/163.-time*vec2(.014,.007)).a);
+        vec2 cp = p + s*26.; float c = min(texture2D(web, cp/125.+time*vec2(.016,.010)).a, texture2D(web, cp/163.-time*vec2(.014,.007)).a)*(1.-.8*flow);
         vec3 lit = col*(1. + c*1.2*sun*(1.-.86*m.g)) + vec3(.09,.10,.07)*c*sun*(1.-m.g)*smoothstep(.10,.42,dot(col,vec3(.34)));
         lit *= 1. + clamp(dot(s, vec2(-.62,-.78)),-.8,.9)*.8;
         vec2 broad = w1*.55+w2*.22+(texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*.5; float cl = clouds(p + broad*210.); vec3 sky = mix(vec3(.42,.58,.64), vec3(.93,.95,.93), smoothstep(.46,.66,cl));
@@ -1889,12 +1930,13 @@ const water = (() => {
         lit += vec3(.20,.42,.40)*shaft*smoothstep(.22,.7,m.g)*sun*.24*(1.-storm);
         vec3 n = normalize(vec3(-s*1.25,1.)); float g = pow(max(dot(n, normalize(vec3(-.30,-.40,1.))),0.), 520.);
         lit += vec3(1.,.96,.84)*g*(.2+1.*sun)*.7*(1.-.6*rain);
-        float lap = sin(m.b*15.-time*.85+w1.x*11.+w2.y*7.);                                              // small waves reaching the bank
-        lit += vec3(.80,.88,.82)*(smoothstep(.72,1.,lap)*smoothstep(.2,.85,m.b)*.17 + smoothstep(.88,1.,m.b)*.10);
+        float lap = sin(m.b*15.-time*.85+w1.x*4.5+w2.y*2.5);                                              // small waves reaching the bank
+        lit += vec3(.80,.88,.82)*(smoothstep(.45,1.,lap)*smoothstep(.2,.85,m.b)*.12 + smoothstep(.88,1.,m.b)*.10)*(1.-flow);
+        lit = mix(lit, vec3(.88,.95,.94)*(.62+.42*sun), white*.86);
         col = mix(col, lit, wet);
       }
       if(wet < .999) col = mix(dress(col, p, 1., 0.), col, wet);
-      float ice = season.z*smoothstep(.40,.60, m.b*.9+(texture2D(cloud,p/210.).r-.5)*.55)*wet*step(.3,m.b);           // ice grows in from the bank
+      float ice = season.z*smoothstep(.40,.60, m.b*.9+(texture2D(cloud,p/210.).r-.5)*.55)*wet*step(.3,m.b)*(1.-flow);           // ice grows in from the bank
       if(ice > .001){ float crack = texture2D(web, p/210.).a; col = mix(col, vec3(.70,.82,.88)+.16*texture2D(cloud,p/120.).r+crack*crack*.22, ice*.84); }
       float shade = smoothstep(.50,.68, clouds(p+vec2(150.,210.)))*sun;                                  // cloud shadows sliding over everything
       vec2 sway = vec2(sin(time*1.25+p.x*.011+p.y*.017), cos(time*1.05+p.x*.019))*(.35+1.5*gust+.5*wind) + vec2(sin(time*3.3+p.y*.09+p.x*.06), cos(time*2.9+p.x*.08))*.75*gust;
@@ -2024,7 +2066,13 @@ const water = (() => {
     drawSprites(items);
     const l = lanternPos(), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1), mix = seasonMix();
     use(prog.surface, null, { scene: scene.tex, front: me.tex.front, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web },
-      { size, time: now % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
+      { size, time: now * CONFIG.waterSpeed % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
+    const u = prog.surface.u, pts = stream.pts; if (me.riverOf !== pts) {
+      me.riverOf = pts; me.riverData = new Float32Array(RIVER * 4); for (let i = 0; i < RIVER; i++) { const p = pts[Math.min(i, pts.length - 1)], more = i >= pts.length ? i - pts.length + 1 : 0; me.riverData.set([p.x - more, p.y + more, p.hw, p.s + more], i * 4); }
+      const wide = Math.max(...pts.map(p => p.hw)); me.riverBox = new Float32Array([Math.min(...pts.map(p => p.x)) - wide, Math.min(...pts.map(p => p.y)) - wide, Math.max(...pts.map(p => p.x)) + wide, Math.max(...pts.map(p => p.y)) + wide]);
+      me.rockData = new Float32Array(stream.boulders.flatMap(o => [o.s, o.t, o.r]));
+    }
+    gl.uniform4fv(u.river, me.riverData); gl.uniform4fv(u.riverBox, me.riverBox); gl.uniform3fv(u.boulders, me.rockData); gl.uniform2fv(u.falls, stream.falls); gl.uniform1f(u.mouth, stream.mouth);
     fullScreen(prog.surface);
   };
   el.addEventListener('webglcontextlost', e => { e.preventDefault(); me.ok = false; el.hidden = true; sizeCanvas(); buildLayers(); });
@@ -2107,7 +2155,7 @@ function updateSpots(dt) {
 const visit = { kind: '', t: 0, next: 14, last: '' };
 const VISITORS = { heron: 30, otter: 26, deer: 32, shadow: 24 };
 function bankSpot() {                                  // a clear place on the bank, away from the dock and the brook
-  for (let i = 0; i < 40; i++) { const a = rand(-Math.PI, Math.PI), k = shoreWobble(a), x = lake.cx + Math.cos(a) * lake.rx * k, y = lake.cy + Math.sin(a) * lake.ry * k; if (x > 45 && x < view.W - 45 && y > lake.cy - lake.ry * 0.75 && y < dock.y + 20 && Math.abs(x - dock.x) > 130 && Math.hypot(x - stream.p2.x, y - stream.p2.y) > 110 && !pads.some(p => Math.hypot(p.x - x, p.y - y) < 34)) return { x, y, a: Math.atan2(y - lake.cy, x - lake.cx) }; }
+  for (let i = 0; i < 40; i++) { const a = rand(-Math.PI, Math.PI), k = shoreWobble(a), x = lake.cx + Math.cos(a) * lake.rx * k, y = lake.cy + Math.sin(a) * lake.ry * k; if (x > 45 && x < view.W - 45 && y > lake.cy - lake.ry * 0.75 && y < dock.y + 20 && Math.abs(x - dock.x) > 130 && !onRiver(x, y, 95) && !pads.some(p => Math.hypot(p.x - x, p.y - y) < 34)) return { x, y, a: Math.atan2(y - lake.cy, x - lake.cx) }; }
   return null;
 }
 function startVisit(kind) {
@@ -2117,7 +2165,7 @@ function startVisit(kind) {
   v.kind = v.last = kind; v.t = 0;
   if (kind === 'shadow') { const sp = speciesById.elder; v.fish = { sp, id: 'elder', kg: 400, seed: 77, len: Math.min(300, lake.rx * 0.62) }; paintFishTop(v.fish); if (game.state === 'idle') toast('Something enormous is moving down there.'); }
 }
-function endVisit() { if (visit.fish) { forgetFish(visit.fish); visit.fish = null; } visit.kind = ''; visit.next = rand(16, 38); }
+function endVisit() { if (visit.fish) { forgetFish(visit.fish); visit.fish = null; } visit.kind = ''; visit.next = rand(10, 24); }
 function updateVisit(dt) {
   const v = visit;
   if (!v.kind) { if ((v.next -= dt) <= 0) { const can = Object.keys(VISITORS).filter(k => k !== v.last); v.next = 5; startVisit(can[Math.floor(rand(0, can.length))]); } return; }
@@ -2191,10 +2239,79 @@ function drawSky(c, now) {
   c.globalAlpha = 1;
 }
 
-const life = { schools: [], ducks: [], flies: [], butterflies: [], birds: [], leaves: [], frogs: [], drops: [], bubbles: [], foam: [], turtle: null, jumpIn: 5, birdsIn: 9 };
+const life = { schools: [], ducks: [], flies: [], butterflies: [], birds: [], leaves: [], frogs: [], drops: [], bubbles: [], foam: [], turtle: null, raft: [], clock: 0, jumpIn: 5, birdsIn: 9 };
 let pads = [];                                         // lily pads, filled in when the scenery is painted
-const stream = { p0: null, p1: null, p2: null };       // the brook: start, bend, mouth
-const streamAt = t => { const u = 1 - t, { p0, p1, p2 } = stream; return { x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x, y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y }; };
+/* ---------- The river ----------
+   A winding line of points from beyond the screen edge, down past two small falls and out into
+   the lake, where its current spreads and dies away. Everything about the river (its bed, the
+   moving water, the leaves it carries) is measured along this line. s = distance downstream. */
+const stream = { pts: [], mouth: 0, falls: [], boulders: [], p2: null };
+function layRiver() {
+  const edge = (a, out) => { const k = shoreWobble(a), nx = Math.cos(a) / lake.rx, ny = Math.sin(a) / lake.ry, n = Math.hypot(nx, ny); return [lake.cx + Math.cos(a) * lake.rx * k + nx / n * out, lake.cy + Math.sin(a) * lake.ry * k + ny / n * out]; };
+  const m = edge(-0.36, -8), tight = view.W - m[0] < 62;                  // on a narrow screen it keeps closer to the lake
+  const a1 = tight ? edge(-0.53, 33) : edge(-0.475, 50), a2 = tight ? edge(-0.78, 74) : edge(-0.6, 84), far = [view.W + 46, a2[1] - (tight ? 74 : 112)], a3 = [(far[0] + a2[0]) / 2 + 6, (far[1] + a2[1]) / 2 - 13], up = [far[0] + 60, far[1] - 30];
+  const len = Math.hypot(m[0] - a1[0], m[1] - a1[1]), dx = lerp((m[0] - a1[0]) / len, -0.8, 0.45), dy = lerp((m[1] - a1[1]) / len, 0.6, 0.45), d = Math.hypot(dx, dy);
+  const into = k => [m[0] + dx / d * k, m[1] + dy / d * k], knots = [[...up, 15], [...far, 15], [...a3, 16], [...a2, 17], [...a1, 18], [...m, 25], [...into(62), 44], [...into(150), 74], [...into(230), 90]];
+  const pts = []; let s = 0;
+  for (let i = 1; i < knots.length - 2; i++) for (let j = 0, n = i < 5 ? 3 : 2; j < n; j++) {      // smooth curve through the knots
+    const t = j / n, [p, q, r, e] = [knots[i - 1], knots[i], knots[i + 1], knots[i + 2]], at = k => q[k] + 0.5 * t * (r[k] - p[k] + t * (2 * p[k] - 5 * q[k] + 4 * r[k] - e[k] + t * (3 * (q[k] - r[k]) + e[k] - p[k])));
+    const x = at(0), y = at(1), last = pts[pts.length - 1]; if (last) s += Math.hypot(x - last.x, y - last.y);
+    pts.push({ x, y, hw: at(2), s }); if (i === 5 && j === 0) stream.mouth = s;
+  }
+  const z = knots[knots.length - 2], last = pts[pts.length - 1]; pts.push({ x: z[0], y: z[1], hw: z[2], s: s + Math.hypot(z[0] - last.x, z[1] - last.y) });
+  stream.pts = pts; stream.falls = [stream.mouth * 0.5, stream.mouth * 0.79];
+  stream.boulders = [[0.3, -5, 5.5], [0.62, 6, 6], [0.68, -7, 4.5], [0.9, 4, 6.5]].map(([k, t, r]) => ({ s: stream.mouth * k, t, r }));
+  stream.p2 = riverAt(stream.mouth);
+}
+/** A point s units downstream and t units to the side, with the river's direction and half width there. */
+function riverAt(s, t = 0) {
+  const p = stream.pts; let i = 0; while (i < p.length - 2 && s > p[i + 1].s) i++;
+  const a = p[i], b = p[i + 1], k = (s - a.s) / (b.s - a.s), len = Math.hypot(b.x - a.x, b.y - a.y), dx = (b.x - a.x) / len, dy = (b.y - a.y) / len;
+  return { x: lerp(a.x, b.x, k) - dy * t, y: lerp(a.y, b.y, k) + dx * t, hw: lerp(a.hw, b.hw, k), dx, dy };
+}
+const onRiver = (x, y, pad = 0) => { for (let s = 0; s < stream.mouth + 40; s += 9) { const p = riverAt(s); if (Math.hypot(p.x - x, p.y - y) < Math.min(p.hw, 30) + pad) return true; } return false; };
+/** The river's outline, with slightly uneven banks. */
+function riverPath(c, grow, to = stream.mouth + 8) {
+  const side = k => { const out = []; for (let s = -20; s <= to; s += 6) { const p = riverAt(s), w = p.hw + grow + (noise(s / 17 + (k > 0 ? 40 : 0), 3) - 0.5) * 7; out.push([p.x - p.dy * w * k, p.y + p.dx * w * k]); } return out; };
+  c.beginPath(); for (const p of side(1)) c.lineTo(p[0], p[1]); for (const p of side(-1).reverse()) c.lineTo(p[0], p[1]); c.closePath();
+}
+/** Banks, painted before the lake. */
+function paintBanks(b, sand) {
+  for (let g = 30; g > 3; g -= 2.5) { b.globalAlpha = 0.13; b.fillStyle = sand; riverPath(b, g); b.fill(); }
+  for (let g = 8; g > 0; g -= 1.6) { b.globalAlpha = 0.16; b.fillStyle = '#33291b'; riverPath(b, g); b.fill(); }
+  b.globalAlpha = 1;
+}
+/** Gravel bed and ledges, on a layer of their own that fades out into the lake. The moving water is drawn live. */
+function paintRiverBed(b, sand) {
+  const r = seeded(808), end = stream.mouth + 78;
+  b.save(); riverPath(b, 0, end); b.clip();
+  b.fillStyle = '#8f8465'; b.fillRect(0, 0, view.W, view.H); b.globalAlpha = 0.7; b.fillStyle = sand; b.fillRect(0, 0, view.W, view.H); b.globalAlpha = 1;
+  for (let i = 0; i < 640; i++) {                    // gravel, larger towards the middle
+    const s = r() * end, p = riverAt(s, (r() - 0.5) * 2 * riverAt(s).hw), q = 0.8 + r() * r() * 5;
+    b.fillStyle = 'rgba(18,24,18,.42)'; b.beginPath(); b.ellipse(p.x + q * 0.35, p.y + q * 0.5, q, q * 0.78, 0, 0, TAU); b.fill();
+    b.fillStyle = `hsl(${28 + r() * 60},${6 + r() * 14}%,${34 + r() * 34}%)`; b.beginPath(); b.ellipse(p.x, p.y, q, q * 0.76, r() * 3, 0, TAU); b.fill();
+  }
+  b.lineCap = b.lineJoin = 'round';                  // deeper and greener along the middle
+  for (const [w, a] of [[1.7, 0.2], [1.25, 0.2], [0.8, 0.2], [0.4, 0.16]]) { b.globalAlpha = a; b.strokeStyle = '#17504c'; for (let s = -10; s < end; s += 7) { const p = riverAt(s), q = riverAt(s + 8); b.lineWidth = p.hw * w; b.beginPath(); b.moveTo(p.x, p.y); b.lineTo(q.x, q.y); b.stroke(); } }
+  b.globalAlpha = 1; b.save(); b.translate(6, 9); for (const w of [20, 13, 7]) { b.lineWidth = w; b.strokeStyle = 'rgba(8,26,24,.17)'; riverPath(b, 5, stream.mouth - 10); b.stroke(); } b.restore();   // shade under the near bank
+  for (const f of stream.falls) for (let j = 0; j < 2; j++) {                                    // ledges of flat stones that the water tumbles over
+    const p0 = riverAt(f - j * 5), n = Math.round(p0.hw / 3.4);
+    for (let i = 0; i <= n; i++) { const p = riverAt(f - j * 5 + (r() - 0.5) * 4, lerp(-1, 1, i / n) * p0.hw), q = 4 + r() * 3.4, tone = 36 + r() * 22; b.fillStyle = 'rgba(8,18,16,.5)'; b.beginPath(); blob(b, p.x + 2.5, p.y + 4, q, q * 0.8, seeded(i + j * 30)); b.fill(); b.fillStyle = `hsl(${50 + r() * 50},8%,${tone}%)`; b.beginPath(); blob(b, p.x, p.y, q, q * 0.78, seeded(i + j * 30)); b.fill(); }
+  }
+  b.restore();
+  const a = riverAt(stream.mouth - 6), z = riverAt(end), g = b.createLinearGradient(a.x, a.y, z.x, z.y); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.45, 'rgba(0,0,0,.55)'); g.addColorStop(0.95, 'rgba(0,0,0,1)');
+  b.globalCompositeOperation = 'destination-out'; b.fillStyle = g; b.beginPath(); const L = 90; b.moveTo(a.x - a.dy * L, a.y + a.dx * L); b.lineTo(a.x + a.dy * L, a.y - a.dx * L); b.lineTo(z.x + a.dy * L + a.dx * 60, z.y - a.dx * L + a.dy * 60); b.lineTo(z.x - a.dy * L + a.dx * 60, z.y + a.dx * L + a.dy * 60); b.closePath(); b.fill();
+  for (const side of [-1, 1]) for (let k = 0; k < 9; k++) { const p = riverAt(stream.mouth + 4 + k * 8), q = riverAt(stream.mouth + 4 + k * 8, side * p.hw), rad = 13 + k * 2.4, s = b.createRadialGradient(q.x, q.y, 0, q.x, q.y, rad); s.addColorStop(0, 'rgba(0,0,0,.8)'); s.addColorStop(1, 'rgba(0,0,0,0)'); b.fillStyle = s; b.fillRect(q.x - rad, q.y - rad, rad * 2, rad * 2); }   // soft sides once it is in the lake
+  b.globalCompositeOperation = 'source-over';
+}
+/** Stones along both banks and the boulders in midstream. */
+function paintRiverStones(b) {
+  const r = seeded(809);
+  for (let i = 0; i < 74; i++) {                     // stones along both banks
+    const side = i % 2 ? 1 : -1, s = r() * (stream.mouth - 6), p = riverAt(s), at = riverAt(s, side * (p.hw + (r() - 0.35) * 7)), big = r() < 0.36; drawRock(b, at.x, at.y, big ? 5 + r() * 6 : 1.8 + r() * 2.8, r);
+  }
+  for (const o of stream.boulders) { const p = riverAt(o.s, o.t); drawRock(b, p.x, p.y, o.r, r); }
+}
 const boatPos = () => ({ x: dock.x + 78, y: dock.y + 66 });
 
 function buildLifeArt() {
@@ -2246,6 +2363,7 @@ function populate() {
   l.leaves = Array.from({ length: 24 }, () => { const p = spot(0.93); return { x: p.x, y: p.y, angle: rand(0, TAU), spin: rand(-0.15, 0.15), kind: Math.floor(rand(0, 4)), petal: false, size: rand(0.7, 1.15), h: 0 }; });
   l.frogs = pads.length > 3 ? [0, 1, 2].map(i => ({ pad: pads[Math.floor(i / 3 * pads.length)], from: null, t: 0, wait: rand(3, 11), angle: rand(0, TAU) })) : [];
   const t = spot(0.6); l.turtle = { x: t.x, y: t.y, angle: rand(0, TAU), speed: 8, goal: null, phase: 0, z: 0.35 };
+  l.raft = Array.from({ length: 6 }, (_, i) => ({ s: i * 70 - 120, o: [-0.62, -0.08, 0.1, 0.66][i % 4], angle: rand(0, TAU), spin: rand(-0.7, 0.7), kind: i % 4, petal: false, size: rand(0.7, 1) }));
   l.foam = Array.from({ length: 22 }, () => ({ t: Math.random(), o: rand(-1, 1), v: rand(0.24, 0.42), s: rand(3, 8) }));
 }
 /** Droplets thrown up, each making its own ring where it falls. */
@@ -2260,17 +2378,19 @@ function scare(x, y, reach) {
 function updateLife(dt) {
   const l = life, w = weather, b = game.bobber, floating = game.state === 'waiting' || game.state === 'hooked';
   const cold = seasonMix().winter;
-  updateWeather(dt); updateSpots(dt); updateVisit(dt);
+  updateWeather(dt); updateSpots(dt);
+  const real = dt; dt *= CONFIG.worldSpeed; l.clock += dt;            // animals live at a gentler pace than the fishing
+  updateVisit(dt);
   if (w.rain > 0.03) for (let i = 0; i < 8; i++) if (Math.random() < w.rain * (1 - cold) * dt * (62 + 50 * w.storm) / 1.4) { const x = rand(0, view.W), y = rand(0, view.H); if (inWater(x, y, 0.97)) water.drop(x, y, 3.8, -0.075); }
   if (Math.random() < dt * 0.8) { const p = randomWater(0.9); bubbles(p.x, p.y, 1 + Math.floor(rand(0, 5))); }
 
   for (const s of l.schools) {
     if (!s.goal || Math.hypot(s.goal.x - s.x, s.goal.y - s.y) < 30) s.goal = randomWater(0.86);
-    s.a += angleDiff(s.a, Math.atan2(s.goal.y - s.y, s.goal.x - s.x)) * Math.min(1, dt * 0.9); const v = 17 + 11 * Math.sin(clock * 0.5 + s.fish[0].p);
+    s.a += angleDiff(s.a, Math.atan2(s.goal.y - s.y, s.goal.x - s.x)) * Math.min(1, dt * 0.9); const v = 17 + 11 * Math.sin(l.clock * 0.5 + s.fish[0].p);
     s.x += Math.cos(s.a) * v * dt; s.y += Math.sin(s.a) * v * dt; if (!inWater(s.x, s.y, 0.93)) s.goal = { x: lake.cx, y: lake.cy };
     for (const f of fishes) if (f.kg > 1.2 && f.z < 0.5 && Math.hypot(f.x - s.x, f.y - s.y) < f.len * 0.8 + 16) scare(f.x, f.y, 58 + f.len * 0.3);
     for (const m of s.fish) {
-      const tx = s.x + m.ox + Math.sin(clock * 0.9 + m.p) * 9, ty = s.y + m.oy + Math.cos(clock * 0.7 + m.p * 2) * 8;
+      const tx = s.x + m.ox + Math.sin(l.clock * 0.9 + m.p) * 9, ty = s.y + m.oy + Math.cos(l.clock * 0.7 + m.p * 2) * 8;
       m.vx += (tx - m.x) * 2.6 * dt; m.vy += (ty - m.y) * 2.6 * dt; const drag = Math.exp(-1.9 * dt); m.vx *= drag; m.vy *= drag;
       const nx = m.x + m.vx * dt, ny = m.y + m.vy * dt; if (inWater(nx, ny, 0.96)) { m.x = nx; m.y = ny; } else { m.vx *= -0.5; m.vy *= -0.5; }
       if (Math.hypot(m.vx, m.vy) > 2) m.angle += angleDiff(m.angle, Math.atan2(m.vy, m.vx)) * Math.min(1, dt * 9);
@@ -2288,29 +2408,33 @@ function updateLife(dt) {
     d.x += Math.cos(d.angle) * d.speed * dt; d.y += Math.sin(d.angle) * d.speed * dt; d.p += dt * (2 + d.speed * 0.3);
     if (d.speed > 3) water.drop(d.x + Math.cos(d.angle) * 6, d.y + Math.sin(d.angle) * 6, i < 2 ? 7 : 4.5, -0.0009 * d.speed * (i < 2 ? 1 : 0.7));
   });
-  const t = l.turtle; if (t) { if (!t.goal || Math.hypot(t.goal.x - t.x, t.goal.y - t.y) < 30) t.goal = randomWater(0.8); steer(t, t.goal.x, t.goal.y, 13, 0.5, dt); t.z = 0.38 + 0.3 * Math.sin(clock * 0.12); }
-  for (const f of l.flies) { if ((f.t -= dt) <= 0) { f.t = rand(0.6, 3.4); const p = randomWater(1.02); const k = Math.min(1, 210 / Math.hypot(p.x - f.x, p.y - f.y)); f.tx = f.x + (p.x - f.x) * k; f.ty = f.y + (p.y - f.y) * k; } const k = 1 - Math.exp(-4.2 * dt), dx = f.tx - f.x, dy = f.ty - f.y; if (Math.hypot(dx, dy) > 4) f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 12); f.x += dx * k; f.y += dy * k; }
-  for (const f of l.butterflies) { f.p += dt; f.a += dt * 0.035 * Math.sin(f.p * 0.21); const k = 1.02 + 0.07 * Math.sin(f.p * 0.33); f.x = lake.cx + Math.cos(f.a) * lake.rx * k + Math.sin(f.p * 1.3) * 16 + Math.sin(f.p * 4.1) * 4; f.y = lake.cy + Math.sin(f.a) * lake.ry * k + Math.cos(f.p * 1.1) * 14 + Math.cos(f.p * 5.3) * 5; }
+  const t = l.turtle; if (t) { if (!t.goal || Math.hypot(t.goal.x - t.x, t.goal.y - t.y) < 30) t.goal = randomWater(0.8); steer(t, t.goal.x, t.goal.y, 13, 0.5, dt); t.z = 0.38 + 0.3 * Math.sin(l.clock * 0.12); }
+  for (const f of l.flies) { if ((f.t -= dt) <= 0) { f.t = rand(1.3, 4.4); const p = randomWater(1.02); const k = Math.min(1, 135 / Math.hypot(p.x - f.x, p.y - f.y)); f.tx = f.x + (p.x - f.x) * k; f.ty = f.y + (p.y - f.y) * k; } const k = 1 - Math.exp(-2 * dt), dx = f.tx - f.x, dy = f.ty - f.y; if (Math.hypot(dx, dy) > 4) f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 7); f.x += dx * k; f.y += dy * k; }
+  for (const f of l.butterflies) { f.p += dt * 0.8; f.a += dt * 0.035 * Math.sin(f.p * 0.21); const k = 1.02 + 0.07 * Math.sin(f.p * 0.33); f.x = lake.cx + Math.cos(f.a) * lake.rx * k + Math.sin(f.p * 1.3) * 16 + Math.sin(f.p * 4.1) * 4; f.y = lake.cy + Math.sin(f.a) * lake.ry * k + Math.cos(f.p * 1.1) * 14 + Math.cos(f.p * 5.3) * 5; }
   const show = seasonMix(), leafy = 7 * show.summer + 24 * show.autumn + 18 * show.spring + 3 * show.winter;
   l.leaves.forEach((f, n) => {
     if (f.off) { if (n < leafy) { f.off = false; f.gone = true; f.h = 0; } else return; }
-    if (f.h > 0) { f.h -= dt * 24; f.x += dt * (22 + Math.sin(clock * 2 + f.angle) * 20); f.y += dt * 9; f.angle += dt * 2.2; if (f.h <= 0) { f.h = 0; if (inWater(f.x, f.y, 0.95)) water.drop(f.x, f.y, 4.5, -0.08); else f.gone = true; } return; }
-    f.x += dt * (3 + 6 * w.wind); f.y += dt * (1.4 + Math.sin(clock * 0.3 + f.spin * 30) * 2); f.angle += f.spin * dt;
+    if (f.h > 0) { f.h -= dt * 24; f.x += dt * (22 + Math.sin(l.clock * 2 + f.angle) * 20); f.y += dt * 9; f.angle += dt * 2.2; if (f.h <= 0) { f.h = 0; if (inWater(f.x, f.y, 0.95)) water.drop(f.x, f.y, 4.5, -0.08); else f.gone = true; } return; }
+    f.x += dt * (3 + 6 * w.wind); f.y += dt * (1.4 + Math.sin(l.clock * 0.3 + f.spin * 30) * 2); f.angle += f.spin * dt;
     if (f.gone || !inWater(f.x, f.y, 0.95)) { f.gone = false; if (n >= leafy) { f.off = true; return; } f.petal = Math.random() < show.spring * 0.9; const a = rand(1.9, 4.4), k = rand(0.35, 1.02); f.x = lake.cx + Math.cos(a) * lake.rx * k; f.y = lake.cy + Math.sin(a) * lake.ry * k; f.h = rand(60, 95); }
   });
   for (const f of l.frogs) {
     if (f.from) { f.t += dt * 1.9; if (f.t >= 1) { f.from = null; f.wait = rand(5, 16); water.drop(f.pad.x, f.pad.y, 9, -0.12); } }
     else if ((f.wait -= dt) <= 0) { const near = pads.filter(p => p !== f.pad && Math.hypot(p.x - f.pad.x, p.y - f.pad.y) < 130 && !l.frogs.some(o => o.pad === p)); if (near.length) { f.from = f.pad; f.pad = near[Math.floor(rand(0, near.length))]; f.t = 0; f.angle = Math.atan2(f.pad.y - f.from.y, f.pad.x - f.from.x); water.drop(f.from.x, f.from.y, 8, -0.1); } else f.wait = 6; }
   }
-  if ((l.birdsIn -= dt) <= 0 && !isNight()) { l.birdsIn = rand(18, 42); const left = Math.random() < 0.5, y = rand(0.1, 0.7) * view.H, a = (left ? 0 : Math.PI) + rand(-0.25, 0.25), n = 3 + Math.floor(rand(0, 5)); for (let i = 0; i < n; i++) { const s = Math.ceil(i / 2) * (i % 2 ? 1 : -1); l.birds.push({ x: (left ? -60 : view.W + 60) - Math.cos(a) * Math.abs(s) * 26, y: y + s * 27, a, p: rand(0, TAU), v: rand(88, 94) }); } }
+  if ((l.birdsIn -= real) <= 0 && !isNight()) { l.birdsIn = rand(18, 42); const left = Math.random() < 0.5, y = rand(0.1, 0.7) * view.H, a = (left ? 0 : Math.PI) + rand(-0.25, 0.25), n = 3 + Math.floor(rand(0, 5)); for (let i = 0; i < n; i++) { const s = Math.ceil(i / 2) * (i % 2 ? 1 : -1); l.birds.push({ x: (left ? -60 : view.W + 60) - Math.cos(a) * Math.abs(s) * 26, y: y + s * 27, a, p: rand(0, TAU), v: rand(88, 94) }); } }
   for (let i = l.birds.length - 1; i >= 0; i--) { const f = l.birds[i]; f.x += Math.cos(f.a) * f.v * dt; f.y += Math.sin(f.a) * f.v * dt; f.p += dt * 7; if (f.x < -260 || f.x > view.W + 260) l.birds.splice(i, 1); }
   // Leaping fish
-  if ((l.jumpIn -= dt) <= 0) { const can = fishes.filter(f => f.mode === 'wander' && !f.jump && f.z < 0.5 && f.life > 3 && f.len > 24 && inWater(f.x + Math.cos(f.angle) * 80, f.y + Math.sin(f.angle) * 80, 0.88) && !(f.y > dock.y - 40 && Math.abs(f.x - dock.x) < 120)); l.jumpIn = can.length ? rand(4, 10) : 1; if (can.length) { const f = can[Math.floor(rand(0, can.length))]; f.jump = 0.001; splash(f.x, f.y, f.len / 70); } }
-  for (const f of fishes) if (f.jump) { f.jump += dt / 0.95; f.x += Math.cos(f.angle) * 74 * dt; f.y += Math.sin(f.angle) * 74 * dt; f.phase += dt * 11; if (f.jump >= 1 || f.mode !== 'wander') { f.jump = 0; f.goal = null; f.zGoal = 0.6; splash(f.x, f.y, f.len / 48); sound.plop(); } }
-  for (let i = l.drops.length - 1; i >= 0; i--) { const d = l.drops[i]; d.vh -= 210 * dt; d.h += d.vh * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.h <= 0) { water.drop(d.x, d.y, 3.4, -0.05 * d.r); l.drops.splice(i, 1); } }
-  for (let i = l.bubbles.length - 1; i >= 0; i--) { const q = l.bubbles[i]; q.t += dt; if (q.t > q.life) { water.drop(q.x, q.y, 3.5, 0.045 * q.r); l.bubbles.splice(i, 1); } }
-  // The brook keeps the water moving where it enters
-  if (stream.p2) { const m = streamAt(1); water.drop(m.x + rand(-9, 9), m.y + rand(-9, 9), 5, rand(-0.035, 0.03)); for (const f of l.foam) { f.t += f.v * dt; if (f.t > 1.12) f.t = 0; } }
+  if ((l.jumpIn -= real) <= 0) { const can = fishes.filter(f => f.mode === 'wander' && !f.jump && f.z < 0.5 && f.life > 3 && f.len > 24 && inWater(f.x + Math.cos(f.angle) * 80, f.y + Math.sin(f.angle) * 80, 0.88) && !(f.y > dock.y - 40 && Math.abs(f.x - dock.x) < 120)); l.jumpIn = can.length ? rand(4, 10) : 1; if (can.length) { const f = can[Math.floor(rand(0, can.length))]; f.jump = 0.001; splash(f.x, f.y, f.len / 70); } }
+  for (const f of fishes) if (f.jump) { const air = real * 0.8; f.jump += air / 0.95; f.x += Math.cos(f.angle) * 74 * air; f.y += Math.sin(f.angle) * 74 * air; f.phase += air * 11; if (f.jump >= 1 || f.mode !== 'wander') { f.jump = 0; f.goal = null; f.zGoal = 0.6; splash(f.x, f.y, f.len / 48); sound.plop(); } }
+  for (let i = l.drops.length - 1; i >= 0; i--) { const d = l.drops[i]; d.vh -= 210 * real; d.h += d.vh * real; d.x += d.vx * real; d.y += d.vy * real; if (d.h <= 0) { water.drop(d.x, d.y, 3.4, -0.05 * d.r); l.drops.splice(i, 1); } }
+  for (let i = l.bubbles.length - 1; i >= 0; i--) { const q = l.bubbles[i]; q.t += real * 0.8; if (q.t > q.life) { water.drop(q.x, q.y, 3.5, 0.045 * q.r); l.bubbles.splice(i, 1); } }
+  // The river stirs the lake where it comes in, and carries leaves down with it
+  if (stream.p2) {
+    const m = riverAt(stream.mouth + rand(-6, 46), rand(-16, 16)); water.drop(m.x, m.y, rand(4, 7), rand(-0.026, 0.022));
+    for (const f of l.foam) { f.t += f.v * dt; if (f.t > 1.12) f.t = 0; }
+    for (const f of l.raft) { const p = riverAt(Math.max(0, f.s)); f.s += dt * (f.s > stream.mouth ? lerp(31, 7, smooth(0, 150, f.s - stream.mouth)) : 31 * (17 / p.hw)); f.angle += f.spin * dt; if (f.s > stream.mouth + 150) Object.assign(f, { s: -rand(10, 260), o: [-0.62, -0.08, 0.1, 0.66][Math.floor(rand(0, 4))], petal: Math.random() < show.spring * 0.8, kind: Math.floor(rand(0, 4)) }); }
+  }
   const bp = boatPos(); if (Math.random() < dt * 3) water.drop(bp.x + rand(-20, 20), bp.y + rand(-40, 40), 6, -0.018);
 }
 /** Fish, minnows and the turtle, handed to the graphics chip to draw under the surface. */
@@ -2327,8 +2451,8 @@ function floatingShadows() {
 }
 function swimmers() {
   const out = [];
-  for (const s of life.schools) for (const m of s.fish) out.push({ sprite: art.minnow, x: m.x, y: m.y, angle: m.angle, w: 11, h: 4.2, alpha: 0.9, z: 0.12, parts: 3, bend: x => Math.sin(clock * 13 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) });
-  const t = life.turtle; if (t) out.push({ sprite: art.turtle, x: t.x, y: t.y, angle: t.angle + Math.sin(clock * 1.8) * 0.05, w: 46, h: 38.6, alpha: 1, z: t.z });
+  for (const s of life.schools) for (const m of s.fish) out.push({ sprite: art.minnow, x: m.x, y: m.y, angle: m.angle, w: 11, h: 4.2, alpha: 0.9, z: 0.12, parts: 3, bend: x => Math.sin(life.clock * 14 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) });
+  const t = life.turtle; if (t) out.push({ sprite: art.turtle, x: t.x, y: t.y, angle: t.angle + Math.sin(life.clock * 1.8) * 0.05, w: 46, h: 38.6, alpha: 1, z: t.z });
   out.push(...floatingShadows());
   deepShadow(out);
   for (const f of fishes) {
@@ -2342,11 +2466,12 @@ const put = (c, img, x, y, angle, w, h) => { c.save(); c.translate(x, y); c.rota
 /** Things resting on the water. */
 function drawAfloat(c, now) {
   const l = life;
-  if (stream.p2) { c.lineCap = 'round'; c.strokeStyle = '#f3faf4'; for (const f of l.foam) { const p = streamAt(clamp(f.t, 0, 1)), q = streamAt(clamp(f.t + f.s * 0.006, 0, 1.1)), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, o = f.o * 9; c.globalAlpha = 0.42 * Math.sin(clamp(f.t / 1.12, 0, 1) * Math.PI); c.lineWidth = 1.3; c.beginPath(); c.moveTo(p.x - dy / d * o, p.y + dx / d * o); c.lineTo(q.x - dy / d * o, q.y + dx / d * o); c.stroke(); } c.globalAlpha = 1; }
+  if (stream.p2 && !water.ok) { c.lineCap = 'round'; c.strokeStyle = '#f3faf4'; for (const f of l.foam) { const p = riverAt(clamp(f.t, 0, 1) * stream.mouth), q = riverAt(clamp(f.t + f.s * 0.006, 0, 1.1) * stream.mouth), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, o = f.o * 9; c.globalAlpha = 0.42 * Math.sin(clamp(f.t / 1.12, 0, 1) * Math.PI); c.lineWidth = 1.3; c.beginPath(); c.moveTo(p.x - dy / d * o, p.y + dx / d * o); c.lineTo(q.x - dy / d * o, q.y + dx / d * o); c.stroke(); } c.globalAlpha = 1; }
   for (const s of spots) { c.globalAlpha = 0.17 * s.power * (0.8 + 0.2 * Math.sin(now * 2)); c.drawImage(softDot, s.x - s.r * 1.25, s.y - s.r * 1.1, s.r * 2.5, s.r * 2.2); c.lineWidth = 1.2; c.strokeStyle = '#fff3c4'; for (let i = 0; i < 2; i++) { const k = (now * 0.28 + i / 2) % 1; c.globalAlpha = 0.42 * s.power * (1 - k); c.beginPath(); c.ellipse(s.x, s.y, s.r * k, s.r * k * 0.92, 0, 0, TAU); c.stroke(); } } c.globalAlpha = 1;
   for (const q of l.bubbles) if (q.t > 0) { const k = q.t / q.life; c.globalAlpha = 0.75 * k; c.strokeStyle = '#eefaf6'; c.lineWidth = 0.6; c.beginPath(); c.arc(q.x + Math.sin(q.t * 7) * 1.4, q.y - k * 5, q.r * (0.4 + k * 0.6), 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(q.x - q.r * 0.3 + Math.sin(q.t * 7) * 1.4, q.y - k * 5 - q.r * 0.3, q.r * 0.22, 0, TAU); c.fill(); } c.globalAlpha = 1;
   for (const f of l.leaves) if (!f.h && !f.off) { c.globalAlpha = 0.16; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
   const warm = seasonMix().winter < 0.4;
+  for (const f of l.raft) if (f.s > 0) { const p0 = riverAt(f.s), p = riverAt(f.s, f.o * p0.hw), k = 1 - smooth(stream.mouth + 95, stream.mouth + 150, f.s); c.globalAlpha = 0.16 * k; c.drawImage(cloudDot, p.x - 5, p.y - 3, 15, 13); c.globalAlpha = k; put(c, f.petal ? art.petal : art.leaves[f.kind], p.x, p.y, f.angle, 12 * f.size, 7.8 * f.size); } c.globalAlpha = 1;
   if (warm) for (const f of l.frogs) { let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; c.drawImage(cloudDot, x - 4, y + (k - 1) * 26 - 3, 17, 15); c.globalAlpha = 1; } put(c, art.frog, x, y - (k - 1) * 18, f.angle, 14 * k, 12.3 * k); }
   const b = boatPos(), rock = Math.sin(now * 0.9) * 0.022, dx = Math.sin(now * 0.6) * 1.3, dy = Math.cos(now * 0.75) * 1.1;
   c.globalAlpha = 0.36; c.save(); c.translate(b.x + 4, b.y + 5); c.rotate(0.07 + rock); c.drawImage(cloudDot, -36, -66, 72, 134); c.restore(); c.globalAlpha = 1;
@@ -2362,8 +2487,8 @@ function drawAloft(c, now, sky) {
   for (const d of l.drops) { c.globalAlpha = 0.85; c.fillStyle = '#eefaf8'; c.beginPath(); c.arc(d.x, d.y - d.h * 0.6, d.r * (1 + d.h * 0.006), 0, TAU); c.fill(); } c.globalAlpha = 1;
   for (const f of l.leaves) if (f.h && !f.off) { c.globalAlpha = 0.3; c.drawImage(cloudDot, f.x + f.h * 0.4 - 6, f.y + f.h * 0.5 - 5, 14, 12); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y - f.h * 0.4, f.angle, 13 * f.size * (1 + f.h * 0.004), 8.4 * f.size * Math.abs(Math.cos(now * 3 + f.kind)) + 2); }
   if (day > 0.4 && weather.rain < 0.4 && seasonMix().winter < 0.4) {
-    for (const f of l.flies) { c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 7, f.y + 11, 18, 14); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y + Math.sin(now * 5 + f.hue) * 1.5); c.rotate(f.angle); c.fillStyle = 'rgba(232,246,250,.5)'; const flap = 0.22 * Math.sin(now * 70 + f.hue); for (const s of [-1, 1]) for (const [x, a] of [[2.2, 1.25], [-0.6, 1.8]]) { c.beginPath(); c.save(); c.translate(x, 0); c.rotate(s * (a + flap)); c.ellipse(6, 0, 6.4, 1.5, 0, 0, TAU); c.fill(); c.restore(); } c.lineCap = 'round'; c.strokeStyle = `hsl(${f.hue},62%,34%)`; c.lineWidth = 1.7; c.beginPath(); c.moveTo(3, 0); c.lineTo(-9, 0); c.stroke(); c.fillStyle = `hsl(${f.hue},50%,24%)`; c.beginPath(); c.arc(4.4, 0, 1.7, 0, TAU); c.fill(); c.restore(); }
-    for (const f of l.butterflies) { const flap = 0.25 + 0.75 * Math.abs(Math.sin(now * 9 + f.p)); c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 4, f.y + 8, 13, 11); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y); c.rotate(Math.sin(f.p * 0.7) * 1.4); c.fillStyle = f.color; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(1.3, s * 3 * flap, 2.9, 3.4 * flap, s * 0.3, 0, TAU); c.fill(); c.beginPath(); c.ellipse(-2, s * 2.3 * flap, 2.1, 2.5 * flap, 0, 0, TAU); c.fill(); } c.strokeStyle = '#2c2418'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3, 0); c.lineTo(-3, 0); c.stroke(); c.restore(); }
+    for (const f of l.flies) { c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 7, f.y + 11, 18, 14); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y + Math.sin(now * 5 + f.hue) * 1.5); c.rotate(f.angle); c.fillStyle = 'rgba(232,246,250,.5)'; const flap = 0.22 * Math.sin(now * 46 + f.hue); for (const s of [-1, 1]) for (const [x, a] of [[2.2, 1.25], [-0.6, 1.8]]) { c.beginPath(); c.save(); c.translate(x, 0); c.rotate(s * (a + flap)); c.ellipse(6, 0, 6.4, 1.5, 0, 0, TAU); c.fill(); c.restore(); } c.lineCap = 'round'; c.strokeStyle = `hsl(${f.hue},62%,34%)`; c.lineWidth = 1.7; c.beginPath(); c.moveTo(3, 0); c.lineTo(-9, 0); c.stroke(); c.fillStyle = `hsl(${f.hue},50%,24%)`; c.beginPath(); c.arc(4.4, 0, 1.7, 0, TAU); c.fill(); c.restore(); }
+    for (const f of l.butterflies) { const flap = 0.25 + 0.75 * Math.abs(Math.sin(now * 7.5 + f.p)); c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 4, f.y + 8, 13, 11); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y); c.rotate(Math.sin(f.p * 0.7) * 1.4); c.fillStyle = f.color; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(1.3, s * 3 * flap, 2.9, 3.4 * flap, s * 0.3, 0, TAU); c.fill(); c.beginPath(); c.ellipse(-2, s * 2.3 * flap, 2.1, 2.5 * flap, 0, 0, TAU); c.fill(); } c.strokeStyle = '#2c2418'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3, 0); c.lineTo(-3, 0); c.stroke(); c.restore(); }
   }
   for (const f of l.birds) { const wing = Math.sin(f.p) * 0.55; for (const pass of [0, 1]) { c.save(); c.translate(f.x + (pass ? 0 : 46), f.y + (pass ? 0 : 72)); c.rotate(f.a); c.globalAlpha = pass ? 1 : 0.17; c.fillStyle = pass ? '#ece8dc' : '#07191d'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(4, 0); c.quadraticCurveTo(3 + wing * 2, s * 8, -2 - wing * 3, s * (17 - Math.abs(wing) * 7)); c.quadraticCurveTo(-3, s * 7, -4, 0); c.fill(); if (pass) { c.fillStyle = '#4a4c4c'; c.beginPath(); c.ellipse(-1.4 - wing * 2.6, s * (15 - Math.abs(wing) * 6), 1.5, 3, s * 0.4, 0, TAU); c.fill(); c.fillStyle = '#ece8dc'; } } c.beginPath(); c.ellipse(0.5, 0, 8.4, 2.3, 0, 0, TAU); c.fill(); if (pass) { c.fillStyle = '#d99b3a'; c.beginPath(); c.ellipse(9.6, 0, 1.8, 0.8, 0, 0, TAU); c.fill(); } c.restore(); } } c.globalAlpha = 1;
   if (weather.rain * (1 - seasonMix().winter) > 0.03) { c.strokeStyle = '#dcebea'; c.lineWidth = 0.9; c.lineCap = 'round'; c.globalAlpha = 0.34 * weather.rain * (1 - seasonMix().winter); c.beginPath(); for (let i = 0; i < 70 + 70 * weather.storm; i++) { const k = (hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)) % 1, cyc = Math.floor(hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)), x = hash2(i, cyc % 97) * view.W, y = hash2(i + 50, cyc % 89) * view.H; c.moveTo(x + (1 - k) * 26, y - (1 - k) * 110); c.lineTo(x + (1 - k) * 26 - 4, y - (1 - k) * 110 + 17); } c.stroke(); c.globalAlpha = 1; }
@@ -2596,18 +2721,18 @@ function draw(now, dt = 1 / 60) {
     c.drawImage(layers.back, 0, 0, W, H);
     for (const it of floatingShadows()) { c.globalAlpha = it.alpha; put(c, it.sprite, it.x, it.y, it.angle, it.w, it.h); } c.globalAlpha = 1;
     for (const f of [...fishes].sort((a, b) => b.z - a.z)) if (!f.jump) drawFishTop(f);
-    drawCaustics(now, 0.25 + 0.75 * sky.sun);
-    drawSurface(now, sky.sun);
+    drawCaustics(now * CONFIG.waterSpeed, 0.25 + 0.75 * sky.sun);
+    drawSurface(now * CONFIG.waterSpeed, sky.sun);
     drawWakes();
     c.drawImage(layers.front, 0, 0, W, H);
   }
-  drawAfloat(c, now);
+  drawAfloat(c, life.clock);
   const box = layers.dock.box; c.drawImage(layers.dock, box.x, box.y, box.w, box.h);
   const snow = seasonMix().winter; if (snow > 0.02) { c.globalAlpha = snow; c.drawImage(layers.dockSnow, box.x, box.y, box.w, box.h); c.globalAlpha = 1; }
   const tip = rodTip();
   drawLineAndBobber(tip, now);
   drawAngler(tip, now);
-  drawAloft(c, now, sky);
+  drawAloft(c, life.clock, sky);
   // Time-of-day colour. Over the live water only the things drawn here need it.
   if (water.ok) {
     const [r, g, b] = sky.mul, low = Math.min(r, g, b), a = 1 - low / 255;
