@@ -94,7 +94,7 @@
   #card canvas { width: 100%; height: auto; aspect-ratio: 800 / 330; display: block; }
   #card h2 { margin: 2px 0 0; font: 700 28px/1.15 var(--face); }
   #cardRarity { font-size: 15px; }
-  #cardWeight { font: 700 34px/1.25 var(--face); }
+  #cardWeight { font: 700 31px/1.3 var(--face); }
   #cardNote { color: var(--accent); min-height: 1.4em; }
   #card .btns { display: flex; gap: 10px; margin-top: 12px; position: relative; }
   #card .btns button { flex: 1; }
@@ -112,6 +112,8 @@
   .item > div { flex: 1; min-width: 0; }
   .item small { display: block; color: var(--ink-dim); font-size: 14px; line-height: 1.3; }
   .item.far { opacity: .62; }
+  #panelBody h3 small { font-size: 15px; font-weight: 400; color: var(--ink-dim); }
+  .item { flex-wrap: wrap; } .item > .forms { flex: 1 0 100%; font-size: 14px; color: var(--ink-dim); } .forms i { display: inline-block; width: 11px; height: 11px; margin: 0 5px 0 10px; border-radius: 50%; border: 1px solid rgba(60,36,12,.5); vertical-align: -1px; } .forms i:first-child { margin-left: 2px; }
   .item canvas { width: 104px; height: 52px; flex: none; }
   .tag { color: var(--good); font-size: 15px; font-weight: 700; white-space: nowrap; }
   .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -206,14 +208,14 @@
 
 <script>
 'use strict';
-const VERSION = '1.5';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.6';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
 const CONFIG = {
   saveKey: 'stillwater-save-v1',  // change this to start a separate save
   dayLength: 480,                 // seconds for a full dawn-to-dawn cycle
-  ambientFish: 30,                // fish visibly swimming in the lake
+  ambientFish: 34,                // fish visibly swimming in the lake
   fishLife: [35, 100],            // seconds a fish stays up before sinking back to the bottom
   seasonDays: 1.25,               // game days in each season
   biteWait: [2.5, 7],             // seconds before a fish takes interest [min, max]
@@ -239,25 +241,52 @@ const RARITY = [
    depth:  [shallowest, deepest], 0..1   fight: strength for its weight
    base + perKg * weight = sale price    night: true = twice as likely at night
    Looks:  back/side/belly colours, tall = body height, wide = width from above,
-           mark = 'bars' | 'spots' | 'stripe' | 'patches' | '', barbels = whiskers */
+           ink = colour of the markings, barbels = whiskers, coats = several colour varieties */
 const SPECIES = [
-  { id:'bluegill', name:'Bluegill',        rarity:0, odds:30,  kg:[0.08,0.9], depth:[0,0.5],     fight:0.8,  base:4,  perKg:9,  back:'#3d5a55', side:'#6f9a8a', belly:'#e0a65c', tall:0.21,  wide:0.085, mark:'bars',    ink:'#2c4644' },
-  { id:'roach',    name:'Silver Roach',    rarity:0, odds:28,  kg:[0.1,1.4],  depth:[0,0.6],     fight:0.8,  base:4,  perKg:8,  back:'#5b7078', side:'#b9c8c8', belly:'#eef0e6', tall:0.15,  wide:0.08,  mark:'',        ink:'#445', fin:'#c9705a' },
-  { id:'perch',    name:'Yellow Perch',    rarity:0, odds:26,  kg:[0.1,1.8],  depth:[0,0.8],     fight:0.9,  base:5,  perKg:9,  back:'#5d6a34', side:'#c9b04e', belly:'#f1e6b8', tall:0.145, wide:0.085, mark:'bars',    ink:'#46502a', fin:'#d98146' },
-  { id:'tench',    name:'Tench',           rarity:1, odds:11,  kg:[0.5,4.5],  depth:[0,0.55],    fight:0.95, base:10, perKg:8,  back:'#3f4a2b', side:'#7d8344', belly:'#c9b56b', tall:0.15,  wide:0.105, mark:'',        ink:'#343c22', barbels:true },
-  { id:'bass',     name:'Largemouth Bass', rarity:1, odds:12,  kg:[0.4,6],    depth:[0.1,0.65],  fight:1.15, base:12, perKg:9,  back:'#3e5636', side:'#86a068', belly:'#e9ead0', tall:0.15,  wide:0.105, mark:'stripe',  ink:'#2b3d28' },
-  { id:'rainbow',  name:'Rainbow Trout',   rarity:1, odds:11,  kg:[0.4,8],    depth:[0.3,1],     fight:1.2,  base:14, perKg:10, back:'#506c62', side:'#c58f8d', belly:'#eeeadc', tall:0.12,  wide:0.085, mark:'spots',   ink:'#2f423d' },
-  { id:'walleye',  name:'Walleye',         rarity:1, odds:10,  kg:[0.6,9],    depth:[0.4,1],     fight:1.05, base:14, perKg:10, back:'#565230', side:'#b09a4c', belly:'#efe8cc', tall:0.115, wide:0.085, mark:'spots',   ink:'#403c22', night:true },
-  { id:'carp',     name:'Common Carp',     rarity:1, odds:9,   kg:[1.5,22],   depth:[0.15,0.7],  fight:1.05, base:12, perKg:7,  back:'#5e4c2a', side:'#ad8a4a', belly:'#e3cd92', tall:0.165, wide:0.115, mark:'spots',   ink:'#7b6234', barbels:true },
-  { id:'channel',  name:'Channel Catfish', rarity:1, odds:7,   kg:[1,20],     depth:[0.35,1],    fight:1.05, base:16, perKg:8,  back:'#47545a', side:'#849190', belly:'#dcdccf', tall:0.12, wide:0.12, mark:'spots',   ink:'#2f3a3f', barbels:true, night:true },
-  { id:'pike',     name:'Northern Pike',   rarity:2, odds:5,   kg:[2,22],     depth:[0.2,0.75],  fight:1.25, base:30, perKg:11, back:'#3c5230', side:'#7d9455', belly:'#e8e6c4', tall:0.085, wide:0.065, mark:'spots',   ink:'#d8dc9c' },
-  { id:'laker',    name:'Lake Trout',      rarity:2, odds:5,   kg:[2,30],     depth:[0.6,1],     fight:1.15, base:32, perKg:11, back:'#38504f', side:'#7a918a', belly:'#e6dfcb', tall:0.12,  wide:0.09,  mark:'spots',   ink:'#d5dccb', fin:'#cf8f5e' },
-  { id:'koi',      name:'Golden Koi',      rarity:2, odds:2.2, kg:[0.8,12],   depth:[0.05,0.6],  fight:1.0,  base:70, perKg:18, back:'#e08a35', side:'#f2b04e', belly:'#fbeccb', tall:0.145, wide:0.105, mark:'patches', ink:'#fdf4e2', barbels:true },
-  { id:'musky',    name:'Muskellunge',     rarity:3, odds:1.8, kg:[5,32],     depth:[0.45,1],    fight:1.4,  base:70, perKg:15, back:'#545c3c', side:'#a7a874', belly:'#eeead2', tall:0.085, wide:0.065, mark:'bars',    ink:'#5d5c38', fin:'#b5694a' },
-  { id:'wels',     name:'Wels Catfish',    rarity:3, odds:1.5, kg:[10,95],    depth:[0.6,1],     fight:1.1,  base:80, perKg:11, back:'#2f383a', side:'#5e6a62', belly:'#cfc9b0', tall:0.105, wide:0.12,  mark:'spots',   ink:'#252d2e', barbels:true, night:true },
-  { id:'sturgeon', name:'Lake Sturgeon',   rarity:3, odds:1.4, kg:[15,120],   depth:[0.75,1],    fight:1.15, base:90, perKg:12, back:'#4a4a42', side:'#85806c', belly:'#ddd5bd', tall:0.085, wide:0.085, mark:'stripe',  ink:'#d3cbaf', barbels:true },
-  { id:'moonkoi',  name:'Moon Koi',        rarity:4, odds:0.4, kg:[8,45],     depth:[0.5,1],     fight:1.3,  base:400,perKg:30, back:'#c9d6ea', side:'#eaf0f8', belly:'#ffffff', tall:0.14,  wide:0.105, mark:'patches', ink:'#7f95c4', barbels:true, night:true },
-  { id:'elder',    name:'The Old One',     rarity:4, odds:0.3, kg:[45,130],   depth:[0.8,1],     fight:1.3,  base:600,perKg:25, back:'#27483f', side:'#4f8069', belly:'#e3d08c', tall:0.125, wide:0.1,   mark:'spots',   ink:'#e6cf7e', barbels:true },
+  { id:'bluegill', name:'Bluegill',        rarity:0, odds:30,  kg:[0.08,0.9], depth:[0,0.5],     fight:0.8,  base:4,  perKg:9,  back:'#3d5a55', side:'#6f9a8a', belly:'#e0a65c', tall:0.21,  wide:0.085, ink:'#2c4644' },
+  { id:'roach',    name:'Silver Roach',    rarity:0, odds:28,  kg:[0.1,1.4],  depth:[0,0.6],     fight:0.8,  base:4,  perKg:8,  back:'#5b7078', side:'#b9c8c8', belly:'#eef0e6', tall:0.15,  wide:0.08,  ink:'#445', fin:'#c9705a' },
+  { id:'perch',    name:'Yellow Perch',    rarity:0, odds:26,  kg:[0.1,1.8],  depth:[0,0.8],     fight:0.9,  base:5,  perKg:9,  back:'#5d6a34', side:'#c9b04e', belly:'#f1e6b8', tall:0.145, wide:0.085, ink:'#46502a', fin:'#d98146' },
+  { id:'tench',    name:'Tench',           rarity:1, odds:11,  kg:[0.5,4.5],  depth:[0,0.55],    fight:0.95, base:10, perKg:8,  back:'#3f4a2b', side:'#7d8344', belly:'#c9b56b', tall:0.15,  wide:0.105, ink:'#343c22', barbels:true },
+  { id:'bass',     name:'Largemouth Bass', rarity:1, odds:12,  kg:[0.4,6],    depth:[0.1,0.65],  fight:1.15, base:12, perKg:9,  back:'#3e5636', side:'#86a068', belly:'#e9ead0', tall:0.15,  wide:0.105, ink:'#2b3d28' },
+  { id:'rainbow',  name:'Rainbow Trout',   rarity:1, odds:11,  kg:[0.4,8],    depth:[0.3,1],     fight:1.2,  base:14, perKg:10, back:'#506c62', side:'#c58f8d', belly:'#eeeadc', tall:0.12,  wide:0.085, ink:'#2f423d' },
+  { id:'walleye',  name:'Walleye',         rarity:1, odds:10,  kg:[0.6,9],    depth:[0.4,1],     fight:1.05, base:14, perKg:10, back:'#565230', side:'#b09a4c', belly:'#efe8cc', tall:0.115, wide:0.085, ink:'#403c22', night:true },
+  { id:'carp',     name:'Common Carp',     rarity:1, odds:9,   kg:[1.5,22],   depth:[0.15,0.7],  fight:1.05, base:12, perKg:7,  back:'#5e4c2a', side:'#ad8a4a', belly:'#e3cd92', tall:0.165, wide:0.115, ink:'#7b6234', barbels:true },
+  { id:'channel',  name:'Channel Catfish', rarity:1, odds:7,   kg:[1,20],     depth:[0.35,1],    fight:1.05, base:16, perKg:8,  back:'#47545a', side:'#849190', belly:'#dcdccf', tall:0.12, wide:0.12, ink:'#2f3a3f', barbels:true, night:true },
+  { id:'pike',     name:'Northern Pike',   rarity:2, odds:5,   kg:[2,22],     depth:[0.2,0.75],  fight:1.25, base:30, perKg:11, back:'#3c5230', side:'#7d9455', belly:'#e8e6c4', tall:0.085, wide:0.065, ink:'#d8dc9c' },
+  { id:'laker',    name:'Lake Trout',      rarity:2, odds:5,   kg:[2,30],     depth:[0.6,1],     fight:1.15, base:32, perKg:11, back:'#38504f', side:'#7a918a', belly:'#e6dfcb', tall:0.12,  wide:0.09,  ink:'#d5dccb', fin:'#cf8f5e' },
+  { id:'koi',      name:'Golden Koi',      rarity:2, odds:2.2, kg:[0.8,12],   depth:[0.05,0.6],  fight:1.0,  base:70, perKg:18, back:'#e08a35', side:'#f2b04e', belly:'#fbeccb', tall:0.145, wide:0.105, ink:'#fdf4e2', barbels:true, plain:true,
+    coats:[['#e08a35','#f2b04e','#fbeccb','#fdf4e2','#e9973f'], ['#cf5423','#ee7a35','#fbdcc0','#fffaf2','#e0622b'], ['#d9b02c','#f4d957','#fff6cf','#fffdf0','#e6c23e'], ['#c97a2a','#eda43f','#f8e2b8','#2a2622','#c9842f']] },
+  { id:'musky',    name:'Muskellunge',     rarity:3, odds:1.8, kg:[5,32],     depth:[0.45,1],    fight:1.4,  base:70, perKg:15, back:'#545c3c', side:'#a7a874', belly:'#eeead2', tall:0.085, wide:0.065, ink:'#5d5c38', fin:'#b5694a' },
+  { id:'wels',     name:'Wels Catfish',    rarity:3, odds:1.5, kg:[10,95],    depth:[0.6,1],     fight:1.1,  base:80, perKg:11, back:'#2f383a', side:'#5e6a62', belly:'#cfc9b0', tall:0.105, wide:0.12,  ink:'#252d2e', barbels:true, night:true },
+  { id:'sturgeon', name:'Lake Sturgeon',   rarity:3, odds:1.4, kg:[15,120],   depth:[0.75,1],    fight:1.15, base:90, perKg:12, back:'#4a4a42', side:'#85806c', belly:'#ddd5bd', tall:0.085, wide:0.085, ink:'#d3cbaf', barbels:true },
+  { id:'moonkoi',  name:'Moon Koi',        rarity:4, odds:0.4, kg:[8,45],     depth:[0.5,1],     fight:1.3,  base:400,perKg:30, back:'#c9d6ea', side:'#eaf0f8', belly:'#ffffff', tall:0.14,  wide:0.105, ink:'#7f95c4', barbels:true, night:true },
+  { id:'elder',    name:'The Old One',     rarity:4, odds:0.3, kg:[45,130],   depth:[0.8,1],     fight:1.3,  base:600,perKg:25, back:'#27483f', side:'#4f8069', belly:'#e3d08c', tall:0.125, wide:0.1,   ink:'#e6cf7e', barbels:true },
+  { id:'pumpkinseed',name:'Pumpkinseed',   rarity:0, odds:22,  kg:[0.08,0.7], depth:[0,0.45],    fight:0.8,  base:4,  perKg:11, back:'#4f5a35', side:'#c0913f', belly:'#e8843a', tall:0.205, wide:0.085, ink:'#3f8a9c' },
+  { id:'crappie',  name:'Black Crappie',   rarity:0, odds:20,  kg:[0.15,1.9], depth:[0.1,0.7],   fight:0.8,  base:5,  perKg:9,  back:'#3c4a48', side:'#a9b5aa', belly:'#e9ecdf', tall:0.185, wide:0.075, ink:'#26322f' },
+  { id:'shiner',   name:'Golden Shiner',   rarity:0, odds:22,  kg:[0.05,0.6], depth:[0,0.7],     fight:0.7,  base:3,  perKg:12, back:'#6b6a35', side:'#d8c36a', belly:'#f5efcf', tall:0.145, wide:0.07,  ink:'#6b5a22', fin:'#d9a24e', plain:true },
+  { id:'dace',     name:'Redbelly Dace',   rarity:0, odds:20,  kg:[0.04,0.4], depth:[0,0.5],     fight:0.75, base:4,  perKg:14, back:'#4a4a2c', side:'#cdb064', belly:'#c8402f', tall:0.115, wide:0.075, ink:'#2a2a1c', fin:'#d9b84e' },
+  { id:'smallmouth',name:'Smallmouth Bass',rarity:1, odds:10,  kg:[0.4,5],    depth:[0.15,0.8],  fight:1.25, base:13, perKg:10, back:'#5a4f2e', side:'#a58f52', belly:'#ece2c2', tall:0.14,  wide:0.1,   ink:'#4a3f22' },
+  { id:'brown',    name:'Brown Trout',     rarity:1, odds:9,   kg:[0.4,9],    depth:[0.25,0.9],  fight:1.2,  base:15, perKg:10, back:'#5d4a28', side:'#c49a4a', belly:'#f2e3b0', tall:0.125, wide:0.088, ink:'#3a2a1c' },
+  { id:'brook',    name:'Brook Trout',     rarity:1, odds:8,   kg:[0.3,5],    depth:[0.3,0.95],  fight:1.15, base:17, perKg:11, back:'#3d4a38', side:'#6f7a58', belly:'#d9713a', tall:0.128, wide:0.09,  ink:'#cfcf8e', fin:'#d9713a' },
+  { id:'grayling', name:'Grayling',        rarity:1, odds:7,   kg:[0.3,2.8],  depth:[0.3,0.9],   fight:1.1,  base:20, perKg:13, back:'#4e5a72', side:'#8e9ab0', belly:'#dfe0d6', tall:0.12,  wide:0.078, ink:'#333a52', fin:'#7d5f93' },
+  { id:'bullhead', name:'Brown Bullhead',  rarity:1, odds:9,   kg:[0.3,3],    depth:[0.1,0.8],   fight:0.95, base:9,  perKg:9,  back:'#40361f', side:'#8a7440', belly:'#e2cf8c', tall:0.115, wide:0.12,  ink:'#2f2614', barbels:true, night:true },
+  { id:'drum',     name:'Freshwater Drum', rarity:1, odds:7,   kg:[0.6,10],   depth:[0.35,1],    fight:1.05, base:12, perKg:8,  back:'#6d7478', side:'#b4bcbd', belly:'#eeefe9', tall:0.155, wide:0.09,  ink:'#50585c' },
+  { id:'eel',      name:'River Eel',       rarity:2, odds:4.2, kg:[0.4,6],    depth:[0.3,1],     fight:1.15, base:30, perKg:16, back:'#2f3526', side:'#6c6f45', belly:'#d9cf98', tall:0.043, wide:0.04,  ink:'#23281c', night:true },
+  { id:'burbot',   name:'Burbot',          rarity:2, odds:3.8, kg:[0.6,8],    depth:[0.55,1],    fight:1.0,  base:28, perKg:12, back:'#4a4028', side:'#8d7c4e', belly:'#ddd2ac', tall:0.085, wide:0.088, ink:'#2c2617', night:true },
+  { id:'char',     name:'Arctic Char',     rarity:2, odds:3.8, kg:[0.8,11],   depth:[0.6,1],     fight:1.2,  base:34, perKg:13, back:'#3a4c5c', side:'#77868a', belly:'#e06a34', tall:0.122, wide:0.088, ink:'#f0cfae', fin:'#cf5f34' },
+  { id:'bowfin',   name:'Bowfin',          rarity:2, odds:3.8, kg:[1,9],      depth:[0.05,0.6],  fight:1.3,  base:28, perKg:11, back:'#3d4630', side:'#7d8452', belly:'#d8d4a0', tall:0.1,   wide:0.098, ink:'#2a3020', fin:'#5f7a48' },
+  { id:'gar',      name:'Longnose Gar',    rarity:2, odds:3.4, kg:[2,18],     depth:[0.15,0.8],  fight:1.15, base:32, perKg:12, back:'#5a5a3a', side:'#a8a268', belly:'#eeead0', tall:0.054, wide:0.052, ink:'#2f2f1e' },
+  { id:'mirror',   name:'Mirror Carp',     rarity:2, odds:2.6, kg:[3,28],     depth:[0.15,0.7],  fight:1.1,  base:45, perKg:9,  back:'#4f3f28', side:'#a07c4c', belly:'#dcc08c', tall:0.18,  wide:0.12,  ink:'#e6cf96', barbels:true },
+  { id:'salmon',   name:'Silver Salmon',   rarity:2, odds:3,   kg:[3,28],     depth:[0.4,1],     fight:1.35, base:36, perKg:12, back:'#3c5262', side:'#b5c0c4', belly:'#f0f0ea', tall:0.118, wide:0.085, ink:'#26333c' },
+  { id:'butterfly',name:'Butterfly Koi',   rarity:3, odds:1.4, kg:[1,14],     depth:[0.05,0.7],  fight:1.05, base:140,perKg:22, back:'#f2e8da', side:'#fbf6ee', belly:'#ffffff', tall:0.125, wide:0.095, ink:'#d2432a', barbels:true, plain:true,
+    coats:[['#f2e8da','#fbf6ee','#ffffff','#d2432a','#fbeee2'], ['#e8a32c','#f6c65a','#fff0c8','#fffaf0','#f3b84a'], ['#2b2d36','#4a4e5c','#c9ccd2','#e9e4da','#33353f'], ['#f0ece6','#fbfaf7','#ffffff','#24262e','#eceae6']] },
+  { id:'paddlefish',name:'Paddlefish',     rarity:3, odds:1.2, kg:[10,75],    depth:[0.6,1],     fight:1.15, base:85, perKg:12, back:'#4c565c', side:'#8b9699', belly:'#dfe2de', tall:0.09,  wide:0.085, ink:'#353d42' },
+  { id:'alligator',name:'Alligator Gar',   rarity:3, odds:1.1, kg:[18,125],   depth:[0.35,0.9],  fight:1.08, base:95, perKg:12, back:'#43452f', side:'#7f7b56', belly:'#dad3b2', tall:0.075, wide:0.082, ink:'#26281a' },
+  // One legend for each season. only = the season it can be found in
+  { id:'blossom',  name:'Blossom Koi',     rarity:4, odds:0.5, kg:[5,30],     depth:[0.1,0.85],  fight:1.25, base:420,perKg:34, back:'#e58fab', side:'#f7c6d2', belly:'#fff4f4', tall:0.14,  wide:0.105, ink:'#fffafa', fin:'#f3b3c6', barbels:true, only:'spring' },
+  { id:'ember',    name:'Ember Pike',      rarity:4, odds:0.5, kg:[8,40],     depth:[0.2,0.95],  fight:1.4,  base:420,perKg:32, back:'#2a1c1a', side:'#5a2c20', belly:'#c9582a', tall:0.088, wide:0.067, ink:'#ffa23f', fin:'#b5421f', only:'summer' },
+  { id:'maple',    name:'Maple King',      rarity:4, odds:0.5, kg:[10,50],    depth:[0.2,0.95],  fight:1.2,  base:420,perKg:28, back:'#8a3a1c', side:'#cf7a2a', belly:'#f0c866', tall:0.168, wide:0.115, ink:'#b5301c', fin:'#c9501f', barbels:true, only:'autumn' },
+  { id:'frost',    name:'Frostfin',        rarity:4, odds:0.5, kg:[4,28],     depth:[0.35,1],    fight:1.3,  base:420,perKg:36, back:'#4f7da3', side:'#b5dbe8', belly:'#f4fcff', tall:0.122, wide:0.088, ink:'#ffffff', fin:'#a9d8ec', only:'winter' },
 ];
 
 /* How each species is built and marked. The paint code in section 9 reads these.
@@ -265,15 +294,24 @@ const SPECIES = [
    dorsal: single | spiny | long | rear | tiny | scutes | flow
    marks:  painted in order, each [kind, strength]   scales: size of the scales, 0 = smooth skin
    eye:    iris colour               extra:  small features special to the species */
+/* Rare colour forms. About one fish in fifteen wears one.
+   chance = how often, worth = sale price multiplier, colors = back, side, belly, markings, fins */
+const FORMS = {
+  dark:   { name:'Midnight', chance:0.019, worth:1.6, colors:['#14181a','#2c3235','#5b605d','#080a0b','#1b2022'] },
+  pied:   { name:'Piebald',  chance:0.016, worth:2 },
+  golden: { name:'Golden',   chance:0.015, worth:2.5, colors:['#c4811f','#f0b83a','#fdebae','#a35f18','#e8952e'] },
+  blue:   { name:'Sapphire', chance:0.009, worth:3.2, colors:['#1f447a','#5a90cb','#deebf7','#18325e','#3a6db0'] },
+  albino: { name:'Albino',   chance:0.007, worth:4,   colors:['#f3e1d9','#fcf4ef','#ffffff','#efc8bb','#f7c2b2'], eye:'#d93a48' },
+};
 const LOOKS = {
   bluegill: { body:'pan',      tail:'fork',   dorsal:'spiny',  scales:1.1, eye:'#7a3b22', marks:[['bars',0.4]], extra:'earflap' },
-  roach:    { body:'slim',     tail:'fork',   dorsal:'single', scales:1.3, eye:'#c4502e', marks:[] },
+  roach:    { body:'slim',     tail:'fork',   dorsal:'single', scales:1.3, eye:'#c4502e', marks:[['backspots',0.2]] },
   perch:    { body:'pan',      tail:'fork',   dorsal:'spiny',  scales:0.8, eye:'#c79a35', marks:[['wedges',0.75]] },
   tench:    { body:'stout',    tail:'square', dorsal:'single', scales:0.5, eye:'#c23f22', marks:[['speckle',0.3]] },
   bass:     { body:'bass',     tail:'fork',   dorsal:'spiny',  scales:1.0, eye:'#a5813a', marks:[['blotch',0.75],['speckle',0.35]], extra:'bigmouth' },
   rainbow:  { body:'trout',    tail:'square', dorsal:'single', scales:0.4, eye:'#b9a368', marks:[['blush',0.7],['spots',0.85]], extra:'adipose' },
   walleye:  { body:'trout',    tail:'fork',   dorsal:'spiny',  scales:0.7, eye:'#dfe6da', marks:[['saddles',0.45],['speckle',0.6]], extra:'whitetip' },
-  carp:     { body:'carp',     tail:'fork',   dorsal:'long',   scales:2.0, eye:'#a3772c', marks:[] },
+  carp:     { body:'carp',     tail:'fork',   dorsal:'long',   scales:2.0, eye:'#a3772c', marks:[['backspots',0.18]] },
   channel:  { body:'cat',      tail:'fork',   dorsal:'tiny',   scales:0,   eye:'#4d5254', marks:[['spots',0.4]], extra:'adipose' },
   pike:     { body:'pike',     tail:'fork',   dorsal:'rear',   scales:0.4, eye:'#d6b340', marks:[['beans',0.8]], extra:'duckbill' },
   laker:    { body:'trout',    tail:'fork',   dorsal:'single', scales:0.3, eye:'#b7a56c', marks:[['pale',0.75]], extra:'adipose' },
@@ -283,6 +321,30 @@ const LOOKS = {
   sturgeon: { body:'sturgeon', tail:'shark',  dorsal:'scutes', scales:0,   eye:'#8a7d52', marks:[['scutes',0.85]] },
   moonkoi:  { body:'carp',     tail:'flow',   dorsal:'flow',   scales:1.6, eye:'#33456e', marks:[['patches',0.7],['shimmer',0.8]] },
   elder:    { body:'elder',    tail:'round',  dorsal:'spiny',  scales:1.8, eye:'#f0cf5e', marks:[['marble',0.5],['shimmer',0.6],['pale',0.5]], extra:'moss' },
+  pumpkinseed:{ body:'pan',    tail:'fork',   dorsal:'spiny',  scales:1.1, eye:'#a33a22', marks:[['mottle',0.35],['cheek',0.95]], extra:'redear' },
+  crappie:  { body:'pan',      tail:'fork',   dorsal:'spiny',  scales:0.9, eye:'#b39a52', marks:[['mottle',0.8]], extra:'bigmouth' },
+  shiner:   { body:'slim',     tail:'fork',   dorsal:'single', scales:1.4, eye:'#d3b04a', marks:[['shimmer',0.7]] },
+  dace:     { body:'trout',    tail:'fork',   dorsal:'single', scales:0.5, eye:'#c9a24a', marks:[['stripes',0.85],['speckle',0.4]] },
+  smallmouth:{ body:'bass',    tail:'fork',   dorsal:'spiny',  scales:0.9, eye:'#b5402a', marks:[['bars',0.5],['speckle',0.3],['cheek',0.4]], extra:'bigmouth' },
+  brown:    { body:'trout',    tail:'square', dorsal:'single', scales:0.4, eye:'#b98f3c', marks:[['halo',0.95]], extra:'adipose' },
+  brook:    { body:'trout',    tail:'square', dorsal:'single', scales:0.3, eye:'#a98a46', marks:[['worms',0.75],['halo',0.7]], extra:'whiteedge' },
+  grayling: { body:'trout',    tail:'fork',   dorsal:'sail',   scales:1.0, eye:'#c9a852', marks:[['frontspots',0.8],['shimmer',0.35]], extra:'adipose' },
+  bullhead: { body:'cat',      tail:'square', dorsal:'tiny',   scales:0,   eye:'#5c5236', marks:[['mottle',0.5]], extra:'adipose' },
+  drum:     { body:'hump',     tail:'round',  dorsal:'spiny',  scales:1.3, eye:'#8f8a6a', marks:[['shimmer',0.4]] },
+  eel:      { body:'eel',      tail:'ribbon', dorsal:'ribbon', scales:0,   eye:'#b9a04a', marks:[['speckle',0.35]] },
+  burbot:   { body:'burbot',   tail:'round',  dorsal:'twin',   scales:0,   eye:'#a8925a', marks:[['marble',0.6],['speckle',0.4]], extra:'chin' },
+  char:     { body:'trout',    tail:'fork',   dorsal:'single', scales:0.3, eye:'#c9a24a', marks:[['pale',0.6]], extra:'whiteedge' },
+  bowfin:   { body:'bowfin',   tail:'round',  dorsal:'bow',    scales:1.2, eye:'#b98b3a', marks:[['marble',0.35],['eyespot',1]], extra:'bigmouth' },
+  gar:      { body:'gar',      tail:'round',  dorsal:'rear',   scales:0.9, eye:'#c9b45a', marks:[['spots',0.8]], extra:'needle' },
+  mirror:   { body:'carp',     tail:'fork',   dorsal:'long',   scales:0,   eye:'#9a7434', marks:[['mirrors',1]] },
+  salmon:   { body:'salmon',   tail:'fork',   dorsal:'single', scales:0.5, eye:'#a99a62', marks:[['backspots',0.8],['shimmer',0.4]], extra:'kype' },
+  butterfly:{ body:'slim',     tail:'veil',   dorsal:'flow',   scales:1.4, eye:'#3a2a20', marks:[['patches',0.95],['inkspots',0.85]] },
+  paddlefish:{ body:'paddle',  tail:'shark',  dorsal:'rear',   scales:0,   eye:'#3b3f38', marks:[['speckle',0.45]] },
+  alligator:{ body:'broadgar', tail:'round',  dorsal:'rear',   scales:2.1, eye:'#c9a13a', marks:[['spots',0.45]], extra:'needle' },
+  blossom:  { body:'carp',     tail:'veil',   dorsal:'flow',   scales:1.6, eye:'#7a2f4a', marks:[['petals',0.95],['shimmer',0.7]] },
+  ember:    { body:'pike',     tail:'fork',   dorsal:'rear',   scales:0.4, eye:'#ffc14a', marks:[['cracks',1]], extra:'duckbill' },
+  maple:    { body:'carp',     tail:'flow',   dorsal:'long',   scales:1.9, eye:'#e9b23a', marks:[['leaves',0.9],['shimmer',0.4]] },
+  frost:    { body:'trout',    tail:'flow',   dorsal:'sail',   scales:0.8, eye:'#dff6ff', marks:[['crystals',0.95],['shimmer',0.8]] },
 };
 /* Outlines: height of the back and belly at eight points from nose to tail, 1 = full height */
 const BODIES = {
@@ -296,6 +358,15 @@ const BODIES = {
   pike:     { top:[0.17,0.32,0.60,0.88,1.00,0.98,0.66,0.36], bot:[0.25,0.38,0.64,0.90,1.00,0.92,0.58,0.36], wide:[0.44,0.56,0.88,0.98,1.00,0.90,0.52,0.20] },
   sturgeon: { top:[-0.22,0.22,0.72,1.00,0.92,0.70,0.44,0.24], bot:[0.5,0.64,0.76,0.86,0.76,0.52,0.34,0.20], wide:[0.22,0.52,0.90,1.00,0.92,0.68,0.40,0.16] },
   elder:    { top:[0.44,0.76,0.98,1.12,1.06,0.80,0.54,0.38], bot:[0.52,0.8,0.90,0.98,0.92,0.72,0.50,0.38], wide:[0.6,0.88,1.00,1.04,0.98,0.80,0.54,0.26] },
+  // gill and eye say where the head ends and the eye sits, for fish with long snouts or small heads
+  hump:     { top:[0.36,0.70,1.04,1.22,1.02,0.66,0.38,0.24], bot:[0.40,0.52,0.66,0.80,0.80,0.60,0.34,0.22], wide:[0.44,0.76,0.94,1.00,0.92,0.68,0.40,0.16] },
+  eel:      { top:[0.44,0.86,0.98,1.00,1.00,0.96,0.80,0.46], bot:[0.44,0.86,0.98,1.02,1.00,0.92,0.74,0.42], wide:[0.55,0.92,1.00,1.00,0.98,0.90,0.68,0.26], gill:0.12, eye:0.045 },
+  burbot:   { top:[0.42,0.76,0.98,1.00,0.86,0.64,0.44,0.30], bot:[0.50,0.84,1.04,1.06,0.80,0.56,0.40,0.28], wide:[0.62,1.00,1.06,0.96,0.74,0.54,0.36,0.16], gill:0.2, eye:0.085 },
+  bowfin:   { top:[0.42,0.74,0.94,1.00,0.98,0.90,0.74,0.52], bot:[0.48,0.78,0.94,1.00,0.96,0.86,0.68,0.50], wide:[0.58,0.92,1.02,1.00,0.96,0.82,0.58,0.26], gill:0.2, eye:0.075 },
+  gar:      { top:[0.14,0.16,0.20,0.62,0.94,1.02,1.04,1.00,0.82,0.56], bot:[0.16,0.18,0.24,0.66,0.96,1.02,1.02,0.94,0.76,0.54], wide:[0.16,0.18,0.30,0.72,0.98,1.02,1.00,0.92,0.64,0.24], gill:0.36, eye:0.262 },
+  broadgar: { top:[0.26,0.30,0.52,0.86,1.02,1.06,1.02,0.84,0.60], bot:[0.32,0.36,0.58,0.88,1.02,1.04,0.98,0.80,0.56], wide:[0.46,0.50,0.70,0.94,1.04,1.04,0.94,0.66,0.26], gill:0.31, eye:0.2 },
+  paddle:   { top:[0.13,0.16,0.17,0.19,0.58,0.90,1.04,1.00,0.78,0.50,0.28], bot:[0.13,0.14,0.15,0.19,0.76,1.02,1.04,0.86,0.60,0.41,0.24], wide:[0.66,0.76,0.66,0.52,0.82,1.02,1.04,0.92,0.66,0.38,0.16], gill:0.48, eye:0.36 },
+  salmon:   { top:[0.30,0.52,0.78,1.04,1.02,0.78,0.48,0.32], bot:[0.40,0.58,0.76,0.96,0.94,0.72,0.44,0.31], wide:[0.40,0.72,0.90,1.02,0.98,0.76,0.46,0.18] },
 };
 
 /* Rods: cast = reach in metres, maxKg = heaviest fish it handles comfortably */
@@ -349,10 +420,13 @@ const FIGHT_STYLES = {
   zigzag: { speed:1.45, rest:0.4,  reach:0.75, pull:0.92, dive:1,    fake:0.35, hint:'Quick and full of tricks' },
   bull:   { speed:0.72, rest:0.75, reach:1.1,  pull:1.08, dive:1,    fake:0,    hint:'Slow, but very heavy. Mind the line' },
   diver:  { speed:0.95, rest:1,    reach:0.95, pull:0.98, dive:0.74, fake:0,    hint:'It dives. The green will shrink' },
+  roller: { speed:1.12, rest:0.05, reach:1.1,  pull:1.04,   dive:1,    fake:0,    hint:'It twists and never rests' },
   wild:   { hint:'Old and cunning. Expect anything' },          // switches between all of the others
 };
 const FIGHTS_LIKE = { bluegill:'steady', roach:'steady', perch:'zigzag', tench:'bull', bass:'dart', rainbow:'zigzag', walleye:'diver', carp:'bull', channel:'bull',
-  pike:'dart', laker:'diver', koi:'zigzag', musky:'dart', wels:'bull', sturgeon:'diver', moonkoi:'wild', elder:'wild' };
+  pike:'dart', laker:'diver', koi:'zigzag', musky:'dart', wels:'bull', sturgeon:'diver', moonkoi:'wild', elder:'wild',
+  pumpkinseed:'steady', crappie:'steady', shiner:'zigzag', dace:'zigzag', smallmouth:'dart', brown:'zigzag', brook:'zigzag', grayling:'zigzag', bullhead:'bull', drum:'bull', eel:'roller', burbot:'roller', char:'diver',
+  bowfin:'dart', gar:'dart', mirror:'bull', salmon:'dart', butterfly:'zigzag', paddlefish:'bull', alligator:'bull', blossom:'wild', ember:'wild', maple:'wild', frost:'wild' };
 
 /* Time-of-day tint: t = 0..1 through the day, mul = colour multiplied over the scene */
 const SKY = [
@@ -430,7 +504,7 @@ function readSave(text) {
     if (raw.records && typeof raw.records === 'object')
       for (const id in raw.records) {
         const r = raw.records[id];
-        if (speciesById[id] && r) s.records[id] = { count: num(r.count, 1), best: num(r.best, 0), seed: seedOf({ kg: num(r.best, 1), seed: r.seed }) };
+        if (speciesById[id] && r) s.records[id] = { count: num(r.count, 1), best: num(r.best, 0), seed: seedOf({ kg: num(r.best, 1), seed: r.seed }), forms: Array.isArray(r.forms) ? r.forms.filter(k => FORMS[k]) : [] };
       }
     if (fishOk(raw.last)) s.last = cleanFish(raw.last);
     s.muted = !!raw.muted;
@@ -484,9 +558,10 @@ function fmtKg(kg) {
   const v = save.units === 'lb' ? kg * 2.20462 : kg;
   return (v < 10 ? v.toFixed(2) : v < 1000 ? v.toFixed(1) : Math.round(v).toLocaleString()) + ' ' + save.units;
 }
+const fmtLength = cm => save.units === 'lb' ? Math.round(cm / 2.54) + ' in' : Math.round(cm) + ' cm';
 const fmtLimit = kg => Math.round(save.units === 'lb' ? kg * 2.20462 : kg) + ' ' + save.units;
 const fmtCoins = n => Math.round(n).toLocaleString();
-const valueOf = f => Math.max(1, Math.round((speciesById[f.id].base + speciesById[f.id].perKg * f.kg) * (1 + (f.bonus || 0)) * CONFIG.sellMultiplier));
+const valueOf = f => Math.max(1, Math.round((speciesById[f.id].base + speciesById[f.id].perKg * f.kg) * (1 + (f.bonus || 0)) * (formOf(f) ? FORMS[formOf(f)].worth : 1) * CONFIG.sellMultiplier));
 
 /* =====================================================================
    4. THE LAKE - geometry. World units: the short screen side sets the scale.
@@ -557,30 +632,44 @@ function buildSoftDot() {
   return c;
 }
 
-/** Low-resolution image of the lake bed and water colour, smoothly enlarged. */
+/** How deep the water looks at a point: a narrow beach, a steep drop-off, then a slope into the basin.
+    Only for drawing. Which fish live where still goes by depthAt. */
+function plunge(x, y) {
+  const t = 1 - shoreT(x, y); if (t <= 0) return 0;
+  const e = t + (noise(x / 58 + 3, y / 58) - 0.5) * 0.075 * smooth(0, 0.09, t);
+  const bx = (x - view.W * 0.5) / (view.W * 0.4), by = ((dock.y - y) / dock.m - 36) / 19;
+  return clamp(smooth(0, 0.05, e) * 0.12 + smooth(0.04, 0.2, e) * 0.27 + smooth(0.1, 0.42, e) * (0.08 + 0.47 * Math.exp(-(bx * bx + by * by))), 0, 1);
+}
+/** Where something in the water throws its shadow on the bed. z: 0 = at the surface, 1 = on the bottom.
+    The higher above the bed, the further the shadow falls, and the softer and fainter it gets. */
+const SUN = { x: 0.44, y: 0.66 };
+function bedShadow(x, y, z = 0) {
+  const deep = plunge(x, y), rise = 7 + 86 * deep * (1 - z * 0.94);
+  return { x: x + rise * SUN.x, y: y + rise * SUN.y, soft: smooth(16, 78, rise), size: 1.04 + rise * 0.0042, alpha: (0.94 - 0.2 * smooth(10, 90, rise)) * lerp(1, 0.8, deep) };
+}
+/** The lake bed in its own colours, shaded like a landscape by the sun, and the water that lies over it. */
 function buildWater() {
-  const q = 3.5, w = Math.ceil(view.W / q), h = Math.ceil(view.H / q);
-  const water = makeCanvas(w, h), mask = makeCanvas(w, h), whole = makeCanvas(w, h);
-  const wg = water.getContext('2d'), mg = mask.getContext('2d');
-  const wi = wg.createImageData(w, h), mi = mg.createImageData(w, h), hi = mg.createImageData(w, h);
-  const stops = [[0, 158, 143, 102], [0.09, 122, 137, 104], [0.24, 70, 124, 111], [0.48, 34, 96, 100], [0.78, 17, 66, 80], [1, 9, 42, 58]];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const X = x * q, Y = y * q, i = (y * w + x) * 4;
-    const bed = noise(X / 80, Y / 80) * 0.5 + noise(X / 27 + 9, Y / 27) * 0.3 + noise(X / 10, Y / 10 + 5) * 0.2;
-    const d = clamp(depthAt(X, Y) + (bed - 0.5) * 0.17, 0, 1);
-    let s = 0; while (s < stops.length - 2 && d > stops[s + 1][0]) s++;
-    const a = stops[s], b = stops[s + 1], t = (d - a[0]) / (b[0] - a[0]);
-    // Slightly brighter towards the sun (upper left), with weed patches in the shallows
-    const light = 1.07 - 0.13 * (X / view.W * 0.6 + Y / view.H * 0.4) - Math.max(0, bed - 0.5) * 1.1 * (1 - d) + (0.5 - bed) * 0.12;
-    for (let ch = 1; ch < 4; ch++) wi.data[i + ch - 1] = lerp(a[ch], b[ch], t) * light;
-    wi.data[i + 3] = 255;
-    hi.data[i + 3] = 255 * smooth(1, 0.94, shoreT(X, Y));
-    mi.data[i + 3] = 255 * smooth(1, 0.93, shoreT(X, Y)) * lerp(1, 0.3, smooth(0.15, 0.9, d));
+  const q = 3.2, w = Math.ceil(view.W / q), h = Math.ceil(view.H / q), deep = new Float32Array(w * h), high = new Float32Array(w * h), shore = new Float32Array(w * h), grain = new Float32Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const X = x * q, Y = y * q, t = shoreT(X, Y); shore[i] = t; if (t > 1.06) continue;
+    deep[i] = plunge(X, Y); const big = noise(X / 52 + 9, Y / 52), small = noise(X / 14, Y / 14 + 5);
+    grain[i] = big * 0.6 + small * 0.4; high[i] = -deep[i] + (big - 0.5) * 0.17 + (small - 0.5) * 0.045;
   }
-  wg.putImageData(wi, 0, 0); mg.putImageData(mi, 0, 0); whole.getContext('2d').putImageData(hi, 0, 0);
-  layers.causticMask = mask; layers.waterMask = whole;
-  layers.mask = paintPixels(w, h, (x, y) => { const t = shoreT(x * q, y * q); return [255 * smooth(1.004, 0.985, t), 255 * depthAt(x * q, y * q), 255 * smooth(0.86, 1, t)]; });   // red = water, green = depth, blue = nearness to the bank
-  return water;
+  const near = (x, y) => high[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+  const bed = paintPixels(w, h, (x, y) => {
+    const i = y * w + x, d = deep[i], gx = (near(x + 1, y) - near(x - 1, y)) * 9.5, gy = (near(x, y + 1) - near(x, y - 1)) * 9.5;
+    const light = clamp((0.62 + gx * 0.5 + gy * 0.6) / Math.sqrt(1 + gx * gx + gy * gy) / 0.62, 0.46, 1.24);      // slopes facing the sun are bright, the others fall into shade
+    const silt = smooth(0.1, 0.6, d), weed = smooth(0.54, 0.72, grain[i]) * smooth(0.04, 0.2, d) * 0.62;
+    return [lerp(lerp(186, 128, silt), 62, weed) * light, lerp(lerp(168, 122, silt), 84, weed) * light, lerp(lerp(124, 92, silt), 46, weed) * light];
+  });
+  const volume = paintPixels(w, h, (x, y) => {
+    const d = deep[y * w + x], a = smooth(0.05, 0.5, d), b = smooth(0.45, 1, d);
+    return [lerp(lerp(74, 26, a), 6, b), lerp(lerp(156, 112, a), 45, b), lerp(lerp(140, 114, a), 66, b), 255 * 0.95 * (1 - Math.exp(-2.05 * d))];
+  });
+  const fade = (from, to, more) => paintPixels(w, h, (x, y) => { const i = y * w + x; return [0, 0, 0, 255 * smooth(from, to, shore[i]) * (more ? lerp(1, 0.18, smooth(0.1, 0.85, deep[i])) : 1)]; });
+  layers.causticMask = fade(1, 0.93, true); layers.waterMask = fade(1, 0.94, false);
+  layers.mask = paintPixels(w, h, (x, y) => { const i = y * w + x, t = shore[i]; return [255 * smooth(1.004, 0.985, t), 255 * deep[i], 255 * smooth(0.86, 1, t)]; });   // red = water, green = depth, blue = nearness to the bank
+  return { bed, volume };
 }
 
 /* ---------- Materials: painted once at start-up, then reused everywhere ---------- */
@@ -686,7 +775,7 @@ function drawRock(c, x, y, r, rnd) {
 }
 function drawLily(c, x, y, r, a, flower) {
   const rnd = seeded(Math.round(x * 13 + y)), hue = 82 + rnd() * 26, notch = 0.34;
-  c.globalAlpha = 0.6; c.drawImage(cloudDot, x - r * 0.95, y - r * 0.75, r * 2.5, r * 2.5); c.globalAlpha = 1;
+  c.globalAlpha = 0.34; c.drawImage(cloudDot, x - r * 1.05, y - r * 0.95, r * 2.35, r * 2.35); c.globalAlpha = 1;
   const pad = () => { c.beginPath(); c.moveTo(x, y); for (let i = 0; i <= 26; i++) { const b = a + notch / 2 + i / 26 * (TAU - notch), k = r * (1 + Math.sin(i * 1.7 + x) * 0.022); c.lineTo(x + Math.cos(b) * k, y + Math.sin(b) * k * 0.96); } c.closePath(); };
   const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r * 1.1);
   g.addColorStop(0, `hsl(${hue - 8},37%,49%)`); g.addColorStop(0.6, `hsl(${hue},36%,35%)`); g.addColorStop(1, `hsl(${hue + 6},34%,24%)`);
@@ -706,7 +795,7 @@ function drawLily(c, x, y, r, a, flower) {
 }
 function drawDock(c) {
   const w = 74, x0 = dock.x - w / 2, y0 = dock.y - 6, len = view.H - y0 + 20, r = seeded(5);
-  c.fillStyle = 'rgba(4,24,28,.06)'; for (let k = 6; k < 23; k += 1.6) c.fillRect(x0 + k, y0 + k * 1.1, w, len);
+  c.fillStyle = 'rgba(4,24,28,.06)'; for (let k = 5; k < 12; k += 1.6) c.fillRect(x0 + k, y0 + k * 1.1, w, len);
   c.fillStyle = '#1c1712'; c.fillRect(x0 + 1, y0 + 1, w - 2, len);
   for (let y = 0; y < len; y += 13.4) {              // weathered planks with real grain
     const x = x0 - r() * 3.5, pw = w + 1 + r() * 5, ph = 12.3 + r() * 0.5, sy = r() * 95, tilt = (r() - 0.5) * 0.008;
@@ -775,24 +864,44 @@ function buildLayers() {
   b.save();
   lakePath(b); b.clip();
   b.imageSmoothingQuality = 'high';
-  b.drawImage(buildWater(), 0, 0, W, H);
+  const water2 = buildWater(); b.drawImage(water2.bed, 0, 0, W, H);
   b.globalCompositeOperation = 'soft-light'; b.globalAlpha = 0.55; b.fillStyle = sand; b.fillRect(0, 0, W, H);
   b.globalCompositeOperation = 'source-over'; b.globalAlpha = 1;
   for (let i = 0; i < 330; i++) {                   // stones on the bed, dimmer with depth
     const a = rnd() * TAU, t = 0.76 + Math.sqrt(rnd()) * 0.23, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, s = 1.5 + rnd() * rnd() * 11, d = depthAt(x, y);
-    b.globalAlpha = clamp(0.62 - d * 1.5, 0, 0.6); if (b.globalAlpha < 0.05) continue;
-    b.fillStyle = '#1b2c25'; b.beginPath(); blob(b, x + s * 0.25, y + s * 0.35, s, s * 0.8, seeded(i + 1)); b.fill();
+    if (0.62 - d * 1.5 < 0.05) continue;
+    b.globalAlpha = 0.5; b.fillStyle = '#1b2419'; b.beginPath(); blob(b, x + s * 0.32, y + s * 0.48, s * 1.02, s * 0.82, seeded(i + 1)); b.fill(); b.globalAlpha = 0.94;
     b.fillStyle = `hsl(${50 + rnd() * 60},${9 + rnd() * 9}%,${32 + rnd() * 24}%)`; b.beginPath(); blob(b, x, y, s, s * 0.8, seeded(i + 1)); b.fill();
   }
   b.lineCap = 'round';
   for (let i = 0; i < 130; i++) {                   // water weed leaning with the current
     const a = rnd() * TAU, t = 0.58 + rnd() * 0.36, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, d = depthAt(x, y), n = 7 + rnd() * 9;
-    for (let j = 0; j < n; j++) { const q = 9 + rnd() * 24, px = x + (rnd() - 0.5) * 20, py = y + (rnd() - 0.5) * 14; b.globalAlpha = clamp(0.4 - d * 0.42, 0.05, 0.4); b.strokeStyle = `hsl(${88 + rnd() * 45},${28 + rnd() * 14}%,${13 + rnd() * 17}%)`; b.lineWidth = 1 + rnd() * 1.6; b.beginPath(); b.moveTo(px, py); b.quadraticCurveTo(px + q * 0.4, py - q * 0.15 + (rnd() - 0.5) * 8, px + q, py - q * 0.4 + (rnd() - 0.5) * 12); b.stroke(); }
+    for (let j = 0; j < n; j++) { const q = 9 + rnd() * 24, px = x + (rnd() - 0.5) * 20, py = y + (rnd() - 0.5) * 14; b.globalAlpha = 0.46; b.strokeStyle = `hsl(${88 + rnd() * 45},${28 + rnd() * 14}%,${13 + rnd() * 17}%)`; b.lineWidth = 1 + rnd() * 1.6; b.beginPath(); b.moveTo(px, py); b.quadraticCurveTo(px + q * 0.4, py - q * 0.15 + (rnd() - 0.5) * 8, px + q, py - q * 0.4 + (rnd() - 0.5) * 12); b.stroke(); }
   }
-  b.globalAlpha = 1;
-  b.translate(5, 7);                                // the bank's own shadow on the water
-  b.lineWidth = 1;
-  for (const w of [26, 17, 9]) { b.lineWidth = w; b.strokeStyle = 'rgba(16,44,40,.12)'; lakePath(b, 3); b.stroke(); }
+  // Boulders and sunken trunks further out, each with its shadow. The water laid over them does the fading.
+  const deepRnd = seeded(515);
+  for (let i = 0; i < 34; i++) {
+    const a = deepRnd() * TAU, t = 0.22 + Math.sqrt(deepRnd()) * 0.62, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, s = 6 + deepRnd() * deepRnd() * 25, tone = 34 + deepRnd() * 20, hue = 38 + deepRnd() * 50;
+    b.fillStyle = 'rgba(8,16,14,.17)'; for (const k of [0.75, 0.6, 0.45, 0.3]) { b.beginPath(); blob(b, x + s * k, y + s * k * 1.45, s * 1.05, s * 0.86, seeded(i + 700)); b.fill(); }
+    const g = b.createRadialGradient(x - s * 0.4, y - s * 0.5, s * 0.1, x, y, s * 1.2); g.addColorStop(0, `hsl(${hue},11%,${tone + 22}%)`); g.addColorStop(0.5, `hsl(${hue},10%,${tone}%)`); g.addColorStop(1, `hsl(${hue + 30},14%,${tone * 0.36}%)`);
+    b.fillStyle = g; b.beginPath(); blob(b, x, y, s, s * 0.82, seeded(i + 700)); b.fill();
+  }
+  for (const [fx, fy, turn, len, thick] of [[-0.46, 0.34, 0.5, 128, 15], [0.42, -0.08, -0.7, 150, 17], [-0.2, -0.42, 0.16, 118, 13], [0.3, 0.52, 2.5, 92, 11]]) {
+    const x = lake.cx + fx * lake.rx, y = lake.cy + fy * lake.ry;
+    b.save(); b.translate(x, y); b.lineCap = 'round';
+    for (const k of [22, 16, 11, 7]) { b.save(); b.translate(k * 0.8, k * 1.15); b.rotate(turn); b.strokeStyle = 'rgba(6,14,12,.2)'; b.lineWidth = thick * 1.1; b.beginPath(); b.moveTo(-len / 2, 0); b.quadraticCurveTo(0, thick * 0.5, len / 2, 0); b.stroke(); b.restore(); }
+    b.rotate(turn); const g = b.createLinearGradient(0, -thick / 2, 0, thick / 2), up = Math.cos(turn) > 0; g.addColorStop(up ? 0 : 1, '#a88a62'); g.addColorStop(0.5, '#6d5238'); g.addColorStop(up ? 1 : 0, '#281b11');
+    b.strokeStyle = g; b.lineWidth = thick; b.beginPath(); b.moveTo(-len / 2, 0); b.quadraticCurveTo(0, thick * 0.5, len / 2, 0); b.stroke();
+    b.lineWidth = thick * 0.34; b.strokeStyle = '#5d452e'; for (const [p, q, a] of [[-0.2, 26, -0.9], [0.14, 32, 0.8], [0.32, 20, -0.7]]) { b.beginPath(); b.moveTo(len * p, 0); b.lineTo(len * p + Math.cos(a) * q, Math.sin(a) * q); b.stroke(); }
+    b.lineWidth = 0.8; b.strokeStyle = 'rgba(30,18,10,.5)'; for (let i = -2; i < 3; i++) { b.beginPath(); b.moveTo(-len * 0.46, i * thick * 0.17); b.quadraticCurveTo(0, thick * 0.5 + i * thick * 0.17, len * 0.46, i * thick * 0.17); b.stroke(); }
+    b.restore();
+  }
+  b.globalAlpha = 1; b.drawImage(water2.volume, 0, 0, W, H);      // the body of water over everything on the bed
+  // The bank and the dock stand well above the bed, so their shadows reach out over it
+  b.save(); b.translate(13, 20); for (let w2 = 58; w2 > 6; w2 -= 5) { b.lineWidth = w2; b.strokeStyle = 'rgba(4,26,30,.052)'; lakePath(b, 5); b.stroke(); } b.restore();
+  for (let y = dock.y - 2; y < H; y += 7) { const s = bedShadow(dock.x, y); b.globalAlpha = 0.13; b.drawImage(cloudDot, s.x - 66, s.y - 22, 132, 54); b.fillStyle = '#04191e'; b.globalAlpha = 0.045; b.fillRect(s.x - 36, s.y, 73, 26); } b.globalAlpha = 1;
+  b.translate(5, 7);
+  for (const w of [22, 14, 7]) { b.lineWidth = w; b.strokeStyle = 'rgba(10,36,34,.13)'; lakePath(b, 3); b.stroke(); }
   b.restore();
   b.strokeStyle = 'rgba(238,244,226,.2)'; b.lineWidth = 2.6; lakePath(b, -1.5); b.stroke(); b.strokeStyle = 'rgba(244,248,234,.16)'; b.lineWidth = 0.8; lakePath(b, -0.5); b.stroke();
   const mg = layers.mask.getContext('2d'), nearDock = (x, y, r) => Math.abs(x - dock.x) < r && y > dock.y - r;
@@ -909,24 +1018,26 @@ const isNight = () => save.time > 0.72 && save.time < 0.97;
 function rollSpecies(depth, hot) {
   const weights = SPECIES.map(s => {
     const miss = Math.max(s.depth[0] - depth, depth - s.depth[1], 0);
-    return miss > 0.08 ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1) * Math.pow(2, likesNow(s)) * (hot ? 1 + s.rarity * 0.9 : 1);
+    return miss > 0.08 || s.only && s.only !== seasonNow() ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1) * Math.pow(2, likesNow(s)) * (hot ? 1 + s.rarity * 0.9 : 1);
   });
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < SPECIES.length; i++) { r -= weights[i]; if (r < 0) return SPECIES[i]; }
   return SPECIES[0];
 }
 function rollWeight(sp, hot) {
+  if (Math.random() < 0.014) return Math.round(sp.kg[1] * rand(1.02, 1.28) * 100) / 100;            // now and then, a true giant
   return Math.round(lerp(sp.kg[0], sp.kg[1], Math.pow(Math.random(), CONFIG.weightSkew * (hot ? 0.7 : 1))) * 100) / 100;
 }
 const tooHeavy = f => f.kg > rod().maxKg * 1.25;    // beyond this a fish will not commit to the bait
-const fishLength = kg => 14 + 26 * Math.pow(kg, 0.34);
+/** Size in the lake. Long thin species are drawn longer for their weight than deep round ones. */
+const fishLength = (kg, sp) => (14 + 26 * Math.pow(kg, 0.34)) * (sp ? clamp(Math.pow(0.0126 / (sp.tall * sp.wide), 0.27), 0.84, 1.62) : 1);
 
 function makeFish(x, y, mustFitRod, hot = false) {
   const depth = depthAt(x, y);
   let sp, kg, tries = 0;
   do { sp = rollSpecies(depth, hot); kg = rollWeight(sp, hot); } while (mustFitRod && tooHeavy({ kg }) && ++tries < 60);
   if (mustFitRod && tooHeavy({ kg })) { sp = SPECIES[0]; kg = rollWeight(sp); }
-  return { id: sp.id, sp, kg, seed: 1 + Math.floor(Math.random() * 1e9), wake: [], len: fishLength(kg), x, y, angle: rand(0, TAU), speed: 14, phase: rand(0, TAU), z: 1, zGoal: rand(0.04, 0.4), zWait: rand(6, 18), jump: 0,   // z: 0 = just under the surface, 1 = out of sight on the bottom
+  return { id: sp.id, sp, kg, seed: 1 + Math.floor(Math.random() * 1e9), wake: [], len: fishLength(kg, sp), x, y, angle: rand(0, TAU), speed: 14, phase: rand(0, TAU), z: 1, zGoal: rand(0.04, 0.4), zWait: rand(6, 18), jump: 0,   // z: 0 = just under the surface, 1 = out of sight on the bottom
            alpha: 0, mode: 'wander', goal: null, rest: 0, life: rand(...CONFIG.fishLife), shy: 0 };
 }
 function randomWater(margin = 0.86) {
@@ -966,7 +1077,7 @@ function updateFish(dt) {
     if (f.mode === 'wander') {
       f.life -= dt;
       f.alpha = smooth(1, 0.72, f.z);
-      if (f.z > 0.98 && f.life <= 0) { water.forget(f.sprite); water.forget(f.shade); fishes.splice(i, 1); continue; }
+      if (f.z > 0.98 && f.life <= 0) { forgetFish(f); fishes.splice(i, 1); continue; }
       if (f.rest > 0) { f.rest -= dt; if (Math.random() < dt * 0.35) addRipple(f.x + Math.cos(f.angle) * f.len * 0.4, f.y + Math.sin(f.angle) * f.len * 0.4, 12 + f.len * 0.35, 0.28 * f.alpha); f.speed *= 1 - Math.min(1, dt); f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * 1.6; if (!inWater(f.x, f.y, 0.9)) f.rest = 0; continue; }
       if (!f.goal) f.goal = pickGoal(f);
       steer(f, f.goal.x, f.goal.y, 24 + 10 * f.sp.fight, 1.1, dt);
@@ -974,7 +1085,7 @@ function updateFish(dt) {
     } else if (f.mode === 'leave') {
       steer(f, f.goal.x, f.goal.y, 62, 2.2, dt);
       f.alpha -= dt * 0.4;
-      if (f.alpha <= 0) { water.forget(f.sprite); water.forget(f.shade); fishes.splice(i, 1); }
+      if (f.alpha <= 0) { forgetFish(f); fishes.splice(i, 1); }
     }
     // 'approach' and 'hooked' fish are moved by the game loop below
   }
@@ -1010,7 +1121,7 @@ function newFight(fish, rodStats, reelStats, dist, angle) {
 const hardness = (pair, f) => lerp(pair[0], pair[1], f.hard);
 /** Half the zone's width. It opens up a little as the fish tires. */
 const zoneHalf = f => hardness(REEL_GAME.zoneWidth, f) / 2 * (1 + 0.3 * (1 - f.stamina)) * lerp(1, f.mood.dive || 1, f.wild);
-function pickMood(f) { const all = ['steady', 'dart', 'zigzag', 'bull', 'diver']; f.mood = FIGHT_STYLES[f.style === 'wild' ? all[Math.floor(Math.random() * all.length)] : f.style]; }
+function pickMood(f) { const all = Object.keys(FIGHT_STYLES).filter(k => k !== 'wild'); f.mood = FIGHT_STYLES[f.style === 'wild' ? all[Math.floor(Math.random() * all.length)] : f.style]; }
 
 function stepFight(f, holding, dt) {
   if (holding && !f.started) { f.started = true; pickMood(f); }
@@ -1208,10 +1319,11 @@ function updateHooked(dt) {
   if (fi.dist <= 2.6) land();
 }
 function land() {
-  water.forget(game.fish.sprite); water.forget(game.fish.shade); splash(game.bobber.x, game.bobber.y, 0.8);
+  forgetFish(game.fish); splash(game.bobber.x, game.bobber.y, 0.8);
   const f = game.fish, rec = save.records[f.id], isFirst = !rec, isBest = !!rec && f.kg > rec.best;
   fishes.splice(fishes.indexOf(f), 1);
-  save.records[f.id] = { count: (rec ? rec.count : 0) + 1, best: Math.max(f.kg, rec ? rec.best : 0), seed: !rec || f.kg > rec.best ? f.seed : rec.seed };
+  save.records[f.id] = { count: (rec ? rec.count : 0) + 1, best: Math.max(f.kg, rec ? rec.best : 0), seed: !rec || f.kg > rec.best ? f.seed : rec.seed, forms: rec && rec.forms ? rec.forms : [] };
+  const form = formOf(f), newForm = form && !save.records[f.id].forms.includes(form); if (newForm) save.records[f.id].forms.push(form);
   save.totalKg += f.kg; save.totalCaught++;
   const bonus = catchBonus(game.fight);
   save.last = { id: f.id, kg: f.kg, seed: f.seed };
@@ -1219,10 +1331,10 @@ function land() {
   save.basket.push({ ...save.last });               // saved at once, so closing the tab never loses it
   persist();
   addRipple(game.bobber.x, game.bobber.y, 80, 0.7);
-  sound.caught(f.sp.rarity);
+  sound.caught(form ? 4 : f.sp.rarity);
   game.fish = null; game.fight = null; game.holding = false;
   setState('caught');
-  showCard(save.last, [bonus && `${bonus.name}, worth ${Math.round(bonus.extra * 100)}% more`, isFirst ? 'First of its kind in your journal' : isBest && 'New personal best'].filter(Boolean));
+  showCard(save.last, [form && `Rare colour form, worth ${FORMS[form].worth} times as much`, bonus && `${bonus.name}, worth ${Math.round(bonus.extra * 100)}% more`, isFirst ? 'First of its kind in your journal' : isBest && 'New personal best'].filter(Boolean));
   refreshHud();
 }
 function closeCard(sell) {
@@ -1286,24 +1398,65 @@ function update(dt) {
 /* ---------- Fish painting ----------
    Every fish carries a seed. The seed decides its exact colouring, build, markings and
    scars, so the fish you see in the lake is the same one on the card and in the basket. */
-const traitCache = new Map();
+const traitCache = new Map(), coatCache = new Map();
+/** Everything that makes one fish different from the next, grown from its seed. */
 function traitsOf(seed) {
   let t = traitCache.get(seed);
   if (!t) {
-    const r = seeded(seed * 7919 + 13);
-    t = { seed, hue: (r() - 0.5) * 18, light: (r() - 0.5) * 16, sat: (r() - 0.5) * 22, build: 0.91 + r() * 0.18,
-          density: 0.65 + r() * 0.75, scar: r() < 0.16, nick: r() < 0.18, pose: r() };
-    if (traitCache.size > 400) traitCache.clear();
+    const r = seeded(seed * 7919 + 13), wide = (lo, hi) => lerp(lo, hi, r());
+    t = { seed, hue: (r() - 0.5) * 26, light: (r() - 0.5) * 21, sat: (r() - 0.5) * 32, build: 0.85 + r() * 0.3,
+          density: 0.5 + r() * 1.05, scar: r() < 0.16, nick: r() < 0.18, pose: r() };
+    // Water colour, body shape, fins and markings all vary on their own
+    Object.assign(t, { tone: wide(-1, 1), hump: wide(-0.1, 0.16), belly: wide(-0.1, 0.16), head: wide(-0.1, 0.1), fins: wide(0.8, 1.32), tail: wide(0.86, 1.22), finTone: r(), finMix: r() * 0.34,
+      markSize: 0.68 + Math.pow(r(), 1.5) * 1.05, skew: wide(0.72, 1.45), low: wide(0.55, 1.15), coat: r(), torn: r() < 0.13, form: '' });
+    let roll = r(); for (const id in FORMS) if ((roll -= FORMS[id].chance) < 0) { t.form = id; break; }
+    if (traitCache.size > 500) traitCache.clear();
     traitCache.set(seed, t);
   }
   return t;
 }
+const formOf = f => { const sp = speciesById[f.id]; return sp.plain || sp.coats || sp.rarity > 3 ? '' : traitsOf(seedOf(f)).form; };
+const fishName = f => { const form = formOf(f); return (form ? FORMS[form].name + ' ' : '') + speciesById[f.id].name; };
+/** 0 = the smallest of its kind, 1 = the largest. Young and old fish are built differently. */
+const ageOf = (sp, kg) => Math.pow(clamp((kg - sp.kg[0]) / (sp.kg[1] - sp.kg[0]), 0, 1), 0.6);
+/** Length in centimetres, worked out from weight and build, so a stout fish is shorter than a slim one. */
+const lengthCm = f => { const sp = speciesById[f.id], t = traitsOf(seedOf(f)); return 100 * Math.cbrt(f.kg / (2100 * sp.tall * sp.wide * t.build * t.build)); };
 /** A short description of what sets this fish apart. */
-function describeFish(t) {
-  const parts = [t.light < -4.5 ? 'dark' : t.light > 4.5 ? 'pale' : t.sat > 7 ? 'richly coloured' : t.sat < -7 ? 'muted' : '',
-                 t.build > 1.05 ? 'stout' : t.build < 0.95 ? 'slender' : '', t.density > 1.2 ? 'heavily marked' : t.density < 0.8 ? 'lightly marked' : ''].filter(Boolean);
-  const text = parts.length ? parts.slice(0, 2).join(' and ') : 'a fine even specimen';
-  return text + (t.scar ? ', with an old scar' : t.nick ? ', with a nicked tail' : '');
+function describeFish(f) {
+  const sp = speciesById[f.id], t = traitsOf(seedOf(f)), age = ageOf(sp, f.kg), parts = [f.kg > sp.kg[1] ? 'a true giant' : age > 0.8 ? 'old' : age < 0.14 ? 'young' : ''];
+  if (!formOf(f)) parts.push(t.light < -6 ? 'dark' : t.light > 6 ? 'pale' : t.sat > 10 ? 'richly coloured' : t.tone > 0.6 ? 'silvery' : t.tone < -0.6 ? 'bronzed' : t.sat < -10 ? 'muted' : '');
+  parts.push(t.build > 1.08 ? 'stout' : t.build < 0.92 ? 'slender' : t.fins > 1.2 ? 'long-finned' : t.hump > 0.12 ? 'high-backed' : '', t.density > 1.32 ? 'heavily marked' : t.density < 0.7 ? 'lightly marked' : '');
+  const words = parts.filter(Boolean).slice(0, 3), text = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0] || 'a fine even specimen';
+  return text + (t.scar ? ', with an old scar' : t.torn ? ', with a torn fin' : t.nick ? ', with a nicked tail' : '');
+}
+/** Blend two #rrggbb colours. */
+function mixHex(a, b, k) {
+  const p = h => { if (h.length === 4) h = '#' + [...h.slice(1)].map(ch => ch + ch).join(''); const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }, x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(lerp(v, y[i], k)).toString(16).padStart(2, '0')).join('');
+}
+/** The colours one fish wears: its species' own, shifted by the water it grew up in, or a rare colour form. */
+function coatOf(sp, seed) {
+  const key = sp.id + seed; let c = coatCache.get(key);
+  if (!c) {
+    const t = traitsOf(seed), form = FORMS[formOf({ id: sp.id, seed, kg: 1 })]; let [back, side, belly, ink, fin] = [sp.back, sp.side, sp.belly, sp.ink, sp.fin || sp.back];
+    if (sp.coats) [back, side, belly, ink, fin] = sp.coats[Math.floor(t.coat * sp.coats.length)];
+    if (form && form.colors) [back, side, belly, ink, fin] = form.colors;
+    else if (!sp.coats && sp.rarity < 4) {
+      const k = Math.abs(t.tone), to = t.tone > 0 ? ['#7f9090', '#d5dcd8', '#fafaf4'] : ['#3c2c16', '#99702f', '#e2bd74'];
+      back = mixHex(back, to[0], k * 0.3); side = mixHex(side, to[1], k * 0.34); belly = mixHex(belly, to[2], k * 0.28);
+      fin = mixHex(fin, ['#d5703c', '#d3b24c', '#8a4a3a', '#5d6d6a'][Math.floor(t.finTone * 4)], t.finMix);
+    }
+    c = { back, side, belly, ink, fin, pied: !!form && !form.colors, eye: form && form.eye };
+    if (coatCache.size > 500) coatCache.clear();
+    coatCache.set(key, c);
+  }
+  return c;
+}
+/** A species' outline, bent to the individual: humped, deep-bellied, big-headed, young or old. */
+function shapeOf(look, t, age) {
+  const base = BODIES[look.body], n = base.top.length - 1, near = (u, at, w) => Math.exp(-Math.pow((u - at) / w, 2)), old = age - 0.4;
+  const f = (list, at, k) => list.map((v, i) => { const u = i / n; return v * (1 + k * near(u, at, 0.19)) * (1 + (t.head - old * 0.12) * near(u, 0.05, 0.13)); });
+  return { top: f(base.top, 0.33, t.hump + old * 0.2), bot: f(base.bot, 0.42, t.belly + old * 0.16), wide: f(base.wide, 0.4, (t.belly + t.hump) * 0.5 + old * 0.14), gill: base.gill || 0.225, eye: base.eye };
 }
 /** Adjust a #rrggbb colour. dh = hue degrees, ds and dl = percent, a = opacity. */
 function tint(hex, dh = 0, ds = 0, dl = 0, a = 1) {
@@ -1311,7 +1464,7 @@ function tint(hex, dh = 0, ds = 0, dl = 0, a = 1) {
   const n = parseInt(hex.slice(1), 16), R = (n >> 16) / 255, G = (n >> 8 & 255) / 255, B = (n & 255) / 255;
   const hi = Math.max(R, G, B), lo = Math.min(R, G, B), l = (hi + lo) / 2, d = hi - lo;
   const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0, h = d ? 60 * (hi === R ? ((G - B) / d + 6) % 6 : hi === G ? (B - R) / d + 2 : (R - G) / d + 4) : 0;
-  return `hsla(${(h + dh + 360) % 360},${clamp(s * 100 + (s > 0.03 ? ds : 0), 0, 100)}%,${clamp(l * 100 + dl, 0, 100)}%,${a})`;
+  return `hsla(${(h + dh + 360) % 360},${clamp(s * 100 + (s > 0.03 ? ds * Math.min(1, s * 2.5) : 0), 0, 100)}%,${clamp(l * 100 + dl, 0, 100)}%,${a})`;
 }
 /** Smooth curve through evenly spaced values. */
 function along(list, u) {
@@ -1329,16 +1482,16 @@ function blob(c, x, y, rx, ry, r) {
   for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; c.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + q[0]) / 2, (p[i][1] + q[1]) / 2); }
 }
 /** A fin with rays. A, B = where it joins the body; P, Q = its outer corners. */
-function drawFin(c, A, B, P, Q, color, { rays = 9, spiny = 0, bulge = 0.09, tip = null, nick = false } = {}) {
+function drawFin(c, A, B, P, Q, color, { rays = 9, spiny = 0, bulge = 0.09, tip = null, nick = false, edge = null } = {}) {
   const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
-  const mid = mix(A, B, 0.5), out = mix(P, Q, 0.5), nx = out[0] - mid[0], ny = out[1] - mid[1], edge = [];
+  const mid = mix(A, B, 0.5), out = mix(P, Q, 0.5), nx = out[0] - mid[0], ny = out[1] - mid[1], rim = [];
   for (let i = 0; i <= rays; i++) {
     const t = i / rays, e = mix(P, Q, t), k = bulge * Math.sin(Math.PI * t) - (nick && i === Math.round(rays * 0.45) ? 0.42 : 0);
-    e[0] += nx * k; e[1] += ny * k; edge.push(e);
+    e[0] += nx * k; e[1] += ny * k; rim.push(e);
   }
-  c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(edge[0][0], edge[0][1]);
+  c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(rim[0][0], rim[0][1]);
   for (let i = 1; i <= rays; i++) {
-    const a = edge[i - 1], b = edge[i], m = mix(mix(a, b, 0.5), mix(A, B, (i - 0.5) / rays), spiny || 0.03);
+    const a = rim[i - 1], b = rim[i], m = mix(mix(a, b, 0.5), mix(A, B, (i - 0.5) / rays), spiny || 0.03);
     c.quadraticCurveTo(m[0], m[1], b[0], b[1]);
   }
   c.lineTo(B[0], B[1]); c.closePath();
@@ -1346,19 +1499,23 @@ function drawFin(c, A, B, P, Q, color, { rays = 9, spiny = 0, bulge = 0.09, tip 
   g.addColorStop(0, tint(color, 0, 0, -9, 0.98)); g.addColorStop(0.55, tint(color, 0, 0, 0, 0.9)); g.addColorStop(1, tip || tint(color, 0, -6, 9, 0.62));
   c.fillStyle = g; c.fill();
   c.lineWidth = Math.max(0.4, Math.hypot(nx, ny) * 0.022); c.strokeStyle = tint(color, 0, 0, -20, 0.5); c.beginPath();
-  for (let i = 0; i <= rays; i++) { const a = mix(A, B, i / rays); c.moveTo(a[0], a[1]); c.lineTo(edge[i][0], edge[i][1]); }
+  for (let i = 0; i <= rays; i++) { const a = mix(A, B, i / rays); c.moveTo(a[0], a[1]); c.lineTo(rim[i][0], rim[i][1]); }
   c.stroke();
+  if (edge) { c.strokeStyle = edge; c.lineWidth = Math.max(0.8, Math.hypot(nx, ny) * 0.065); c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(rim[0][0], rim[0][1]); c.stroke(); }
 }
 /** Markings, shared by the side and top views. at(u, v) maps nose-to-tail and back-to-belly to a point. */
-function paintMarks(c, sp, look, t, at, L, top) {
-  const r = seeded(t.seed * 31 + sp.name.length), ink = tint(sp.ink, t.hue * 0.5, 0, t.light * 0.4), size = L * 0.0062, D = t.density;
-  const low = top ? 1 : 0.45, V = () => lerp(-0.95, low, r());
-  for (const [kind, strength] of look.marks) {
+function paintMarks(c, sp, look, t, at, L, top, coat, age) {
+  const r = seeded(t.seed * 31 + sp.name.length), ink = tint(coat.ink, t.hue * 0.5, 0, t.light * 0.4), size = L * 0.0062 * t.markSize, big = Math.sqrt(t.markSize), D = t.density / Math.sqrt(t.markSize);
+  const low = top ? 1 : 0.45 * t.low, V = () => lerp(-0.95, low, r()), U = (from, to) => from + Math.pow(r(), t.skew) * (to - from);
+  const marks = look.marks.slice();
+  if (look.body === 'trout' && age < 0.16 && !top) marks.push(['parr', 0.3]);        // young trout wear thumbprints
+  if (coat.pied) marks.push(['pied', 0.96]);
+  for (const [kind, strength] of marks) {
     c.globalAlpha = strength; c.fillStyle = ink; c.strokeStyle = ink; c.beginPath();
     if (kind === 'bars' || kind === 'wedges' || kind === 'saddles') {
       const n = kind === 'bars' ? Math.round(8 + D * 4) : 6, w = kind === 'bars' ? 0.013 : kind === 'wedges' ? 0.034 : 0.045;
       for (let i = 0; i < n; i++) {
-        const u = 0.25 + i / n * 0.7 + (r() - 0.5) * 0.03, end = (kind === 'saddles' ? 0.05 : 0.5) + r() * 0.3, lean = (r() - 0.5) * 0.03, W = w * (0.75 + r() * 0.6);
+        const u = 0.25 + i / n * 0.7 + (r() - 0.5) * 0.03, end = (kind === 'saddles' ? 0.05 : 0.5) + r() * 0.3, lean = (r() - 0.5) * 0.03, W = w * big * (0.75 + r() * 0.6);
         for (const side of top ? [-1, 1] : [1]) {
           const y0 = top ? 0 : -1.1, y1 = side * end, a = at(u - W, y0), b = at(u + W, y0), m1 = at(u + W * 0.9 + lean, (y0 + y1) / 2), e = at(u + lean, y1), m2 = at(u - W * 0.9 + lean, (y0 + y1) / 2);
           c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.quadraticCurveTo(m1[0], m1[1], e[0], e[1]); c.quadraticCurveTo(m2[0], m2[1], a[0], a[1]);
@@ -1367,7 +1524,7 @@ function paintMarks(c, sp, look, t, at, L, top) {
       c.fill();
     } else if (kind === 'spots' || kind === 'speckle') {
       const n = (kind === 'spots' ? 95 : 150) * D * (top ? 0.7 : 1), k = kind === 'spots' ? 1 : 0.5;
-      for (let i = 0; i < n; i++) { const p = at(0.1 + r() * 0.92, V()), q = size * k * (0.5 + r() * 0.8); blob(c, p[0], p[1], q, q * 0.85, r); }
+      for (let i = 0; i < n; i++) { const p = at(U(0.1, 1.02), V()), q = size * k * (0.5 + r() * 0.8); blob(c, p[0], p[1], q, q * 0.85, r); }
       c.fill();
     } else if (kind === 'pale' || kind === 'beans') {
       const rows = kind === 'beans' ? 6 : 9;
@@ -1377,16 +1534,16 @@ function paintMarks(c, sp, look, t, at, L, top) {
       }
       c.fill();
     } else if (kind === 'blotch') {
-      for (let i = 0; i < 15; i++) { const p = at(0.22 + i * 0.053, (r() - 0.5) * 0.16 - 0.02); blob(c, p[0], p[1], L * 0.026 * (0.7 + r() * 0.6), L * 0.017 * (0.5 + r()), r); }
+      for (let i = 0; i < 15; i++) { const p = at(0.22 + i * 0.053, (r() - 0.5) * 0.16 - 0.02); blob(c, p[0], p[1], L * 0.026 * big * (0.7 + r() * 0.6), L * 0.017 * big * (0.5 + r()), r); }
       c.fill();
     } else if (kind === 'marble') {
-      for (let i = 0; i < 46 * D; i++) { const p = at(0.04 + r() * 0.95, V()); blob(c, p[0], p[1], L * (0.008 + r() * 0.02), L * (0.005 + r() * 0.011), r); }
+      for (let i = 0; i < 46 * D; i++) { const p = at(U(0.04, 0.99), V()); blob(c, p[0], p[1], L * big * (0.008 + r() * 0.02), L * big * (0.005 + r() * 0.011), r); }
       c.fill();
     } else if (kind === 'patches') {
       const n = 3 + Math.round(D * 2);
       for (let i = 0; i < n; i++) {
         const u = 0.08 + (i + r() * 0.7) / n * 0.86, v = top ? (r() - 0.5) * 0.7 : -0.65 + r() * 0.4;
-        for (let j = 0; j < 4; j++) { const p = at(u + (r() - 0.5) * 0.09, v + (r() - 0.5) * 0.45); blob(c, p[0], p[1], L * (0.025 + r() * 0.03), L * (0.018 + r() * 0.022), r); }
+        for (let j = 0; j < 4; j++) { const p = at(u + (r() - 0.5) * 0.09, v + (r() - 0.5) * 0.45); blob(c, p[0], p[1], L * big * (0.025 + r() * 0.03), L * big * (0.018 + r() * 0.022), r); }
       }
       c.fill();
     } else if (kind === 'scutes') {
@@ -1401,8 +1558,60 @@ function paintMarks(c, sp, look, t, at, L, top) {
       g.addColorStop(0, 'rgba(206,84,98,0)'); g.addColorStop(0.5, 'rgba(206,84,98,.85)'); g.addColorStop(1, 'rgba(206,84,98,0)');
       c.fillStyle = g; c.fillRect(b[0], a[1] - L * 0.035, a[0] - b[0], L * 0.07);
     } else if (kind === 'shimmer') {
-      c.fillStyle = tint(sp.belly, 0, 10, 4); 
+      c.fillStyle = tint(coat.belly, 0, 10, 4);
       for (let i = 0; i < 70 * D; i++) { const p = at(0.18 + r() * 0.8, V()), q = size * (0.3 + r() * 0.5); blob(c, p[0], p[1], q * 1.5, q * 0.6, r); }
+      c.fill();
+    } else if (kind === 'mottle') {
+      for (let i = 0; i < 105 * D; i++) { const p = at(U(0.08, 1), V()); blob(c, p[0], p[1], L * big * (0.004 + r() * 0.012), L * big * (0.003 + r() * 0.008), r); }
+      c.fill();
+    } else if (kind === 'frontspots' || kind === 'backspots') {
+      const front = kind === 'frontspots';
+      for (let i = 0; i < 46 * D; i++) { const p = at(front ? 0.2 + r() * 0.34 : U(0.12, 1), top ? (r() - 0.5) * 1.5 : -0.95 + r() * 0.55), q = size * (0.6 + r() * 0.7); blob(c, p[0], p[1], q, q * 0.85, r); }
+      c.fill();
+    } else if (kind === 'inkspots') {
+      c.fillStyle = '#20222b';
+      for (let i = 0; i < 9 * D; i++) { const p = at(0.08 + r() * 0.88, top ? (r() - 0.5) * 1.3 : -0.9 + r() * 0.9); blob(c, p[0], p[1], L * big * (0.006 + r() * 0.02), L * big * (0.005 + r() * 0.012), r); }
+      c.fill();
+    } else if (kind === 'halo') {                      // dark and red spots, each in a pale ring
+      const dots = []; for (let i = 0; i < 40 * D; i++) dots.push([...at(U(0.2, 1), top ? V() * 0.95 : lerp(-0.9, 0.42, r())), size * (0.75 + r() * 0.75), r() < 0.36]);
+      c.fillStyle = tint(coat.belly, 0, 0, 0, 0.5); for (const [x, y, q] of dots) blob(c, x, y, q * 1.65, q * 1.5, r); c.fill();
+      for (const red of [false, true]) { c.beginPath(); c.fillStyle = red ? '#bf3a22' : tint('#33251a', 0, 0, t.light * 0.3); for (const [x, y, q, isRed] of dots) if (isRed === red) blob(c, x, y, q, q * 0.9, r); c.fill(); }
+    } else if (kind === 'worms') {                     // winding pale lines over the back
+      c.lineCap = 'round'; c.lineWidth = L * 0.0042 * big;
+      for (let i = 0; i < 74 * D; i++) { let p = at(0.12 + r() * 0.84, top ? V() * 0.9 : -0.95 + r() * 0.75), a = r() * TAU; c.moveTo(p[0], p[1]); for (let j = 0; j < 3; j++) { a += (r() - 0.5) * 2.4; const q = [p[0] + Math.cos(a) * L * 0.011, p[1] + Math.sin(a) * L * 0.006]; c.quadraticCurveTo(p[0] + L * 0.004, p[1], q[0], q[1]); p = q; } }
+      c.stroke();
+    } else if (kind === 'stripes') {
+      for (const [v, w] of top ? [[-0.62, 0.014], [0.62, 0.014], [0, 0.007]] : [[0.02, 0.015], [-0.5, 0.007]]) { c.beginPath(); c.lineWidth = L * w * big; for (let i = 0; i <= 24; i++) { const p = at(0.05 + i / 24 * 0.94, v + Math.sin(i * 1.3 + t.pose * 9) * 0.03); c.lineTo(p[0], p[1]); } c.stroke(); }
+    } else if (kind === 'cheek') {                     // bright winding lines on the cheek
+      c.lineCap = 'round'; c.lineWidth = L * 0.0042;
+      for (let i = 0; i < 5; i++) { const v = top ? (i - 2) * 0.32 : -0.28 + i * 0.2; c.beginPath(); for (let j = 0; j <= 8; j++) { const p = at(0.045 + j * 0.021, v + Math.sin(j * 1.5 + i * 2 + t.pose * 6) * 0.07); c.lineTo(p[0], p[1]); } c.stroke(); }
+    } else if (kind === 'eyespot') {
+      const p = at(0.93, top ? 0.3 : -0.42), q = L * 0.0135; c.fillStyle = '#e29a3a'; c.arc(p[0], p[1], q * 1.5, 0, TAU); c.fill(); c.beginPath(); c.fillStyle = '#12140f'; c.arc(p[0], p[1], q, 0, TAU); c.fill();
+    } else if (kind === 'mirrors') {                   // a few huge scales scattered like coins
+      const row = top ? [[-0.5, 9], [0.5, 9]] : [[-0.8, 15], [0.02, Math.round(5 + D * 6)], [0.5, 4]];
+      for (const [v, n] of row) for (let i = 0; i < n; i++) {
+        const p = at(0.27 + (i + r() * 0.6) / n * 0.7, v + (r() - 0.5) * 0.22), q = L * (0.011 + r() * 0.012) * big, g = c.createRadialGradient(p[0] - q * 0.3, p[1] - q * 0.4, 0, p[0], p[1], q * 1.25);
+        g.addColorStop(0, tint(coat.ink, 0, 0, 10)); g.addColorStop(0.6, tint(coat.side, t.hue, 0, 8)); g.addColorStop(1, tint(coat.back, t.hue, 0, -6)); c.fillStyle = g; c.beginPath(); c.ellipse(p[0], p[1], q, q * (top ? 0.8 : 1.05), 0, 0, TAU); c.fill();
+      }
+    } else if (kind === 'cracks') {                    // embers glowing through dark skin
+      const lines = []; for (let i = 0; i < 30 * D; i++) { let p = at(0.08 + r() * 0.88, V()), a = r() * TAU; const line = [p]; for (let j = 0; j < 4; j++) { a += (r() - 0.5) * 1.9; p = [p[0] + Math.cos(a) * L * 0.018, p[1] + Math.sin(a) * L * 0.009]; line.push(p); } lines.push(line); }
+      for (const [w, col, k] of [[0.018, '#e2511f', 0.28], [0.008, '#ff8a2e', 0.7], [0.0032, '#ffe6a0', 1]]) { c.globalAlpha = strength * k; c.strokeStyle = col; c.lineWidth = L * w; c.beginPath(); for (const line of lines) line.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); }
+    } else if (kind === 'crystals') {
+      c.lineCap = 'round'; c.lineWidth = L * 0.0026;
+      for (let i = 0; i < 52 * D; i++) { const p = at(U(0.1, 1), V()), q = L * (0.006 + r() * 0.013), a0 = r() * TAU; for (let j = 0; j < 3; j++) { const a = a0 + j * TAU / 6; c.moveTo(p[0] - Math.cos(a) * q, p[1] - Math.sin(a) * q); c.lineTo(p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q); } }
+      c.stroke();
+    } else if (kind === 'petals') {
+      for (let i = 0; i < 17 * D; i++) { const p = at(U(0.12, 1), V()), q = L * (0.008 + r() * 0.008), a0 = r() * TAU; for (let j = 0; j < 5; j++) { const a = a0 + j * TAU / 5; c.moveTo(p[0] + Math.cos(a) * q + q * 0.6, p[1] + Math.sin(a) * q); c.arc(p[0] + Math.cos(a) * q, p[1] + Math.sin(a) * q, q * 0.62, 0, TAU); } }
+      c.fill(); 
+    } else if (kind === 'leaves') {
+      const cols = ['#b5301c', '#e8a92e', '#d9611f', '#7c2314'];
+      for (let i = 0; i < 40 * D; i++) { const p = at(U(0.1, 1), V()), q = L * (0.012 + r() * 0.016), a = r() * TAU, x = Math.cos(a) * q, y = Math.sin(a) * q * 0.8; c.fillStyle = cols[Math.floor(r() * 4)]; c.beginPath(); c.moveTo(p[0] - x, p[1] - y); c.quadraticCurveTo(p[0] - y * 0.9, p[1] + x * 0.9, p[0] + x, p[1] + y); c.quadraticCurveTo(p[0] + y * 0.9, p[1] - x * 0.9, p[0] - x, p[1] - y); c.fill(); }
+    } else if (kind === 'parr') {
+      for (let i = 0; i < 8; i++) { const p = at(0.28 + i * 0.085, 0); c.moveTo(p[0] + L * 0.016, p[1]); c.ellipse(p[0], p[1], L * 0.016, L * 0.034, 0, 0, TAU); }
+      c.fill();
+    } else if (kind === 'pied') {                      // large unpigmented patches
+      c.fillStyle = '#f8f1e8'; const n = 3 + Math.floor(r() * 3);
+      for (let i = 0; i < n; i++) { const u = 0.1 + r() * 0.85, v = top ? (r() - 0.5) * 1.2 : -0.7 + r() * 1.3; for (let j = 0; j < 5; j++) { const p = at(clamp(u + (r() - 0.5) * 0.13, 0, 1), v + (r() - 0.5) * 0.5); blob(c, p[0], p[1], L * (0.03 + r() * 0.045), L * (0.022 + r() * 0.03), r); } }
       c.fill();
     }
   }
@@ -1420,46 +1629,59 @@ function paintScales(c, x0, x1, y0, y1, s, dark, light) {
 }
 
 /** Detailed side view, facing right. L = length in pixels. hidden = draw only an ink silhouette. */
-function drawFishSide(c, sp, x, y, L, hidden, seed = 1) {
-  const t = traitsOf(seed), look = LOOKS[sp.id] || LOOKS.roach, shape = BODIES[look.body], h = L * sp.tall * (hidden ? 1 : t.build), fine = L > 220;
+const PLAIN = { hue: 0, light: 0, sat: 0, build: 1, density: 1, tone: 0, hump: 0, belly: 0, head: 0, fins: 1, tail: 1 };       // for silhouettes
+function drawFishSide(c, sp, x, y, L, hidden, seed = 1, age = 0.4) {
+  const t = hidden ? PLAIN : traitsOf(seed), look = LOOKS[sp.id] || LOOKS.roach, coat = coatOf(sp, hidden ? 1 : seed), shape = shapeOf(look, t, hidden ? 0.4 : age), gill = shape.gill, h = L * sp.tall * (hidden ? 1 : t.build), fine = L > 220;
   const X = u => L * (0.465 - 0.8 * u), mid = u => h * (along(shape.bot, u) - along(shape.top, u)) / 2,
     T = u => mid(u) - (mid(u) + h * along(shape.top, u)) * noseCurve(u), B = u => mid(u) + (h * along(shape.bot, u) - mid(u)) * noseCurve(u);
   const at = (u, v) => [X(u), v < 0 ? -v * T(u) : v * B(u)], pt = (u, v, dx = 0, dy = 0) => { const p = at(u, v); return [p[0] + dx * L, p[1] + dy * L]; };
-  const ink = '#4a3a26', back = tint(sp.back, t.hue, t.sat, t.light), side = tint(sp.side, t.hue, t.sat, t.light), belly = tint(sp.belly, t.hue * 0.5, t.sat * 0.5, t.light * 0.4);
-  const fin = hidden ? ink : sp.fin || sp.back, F = (a, b, p, q, o) => hidden ? drawFin(c, a, b, p, q, ink, { ...o, tip: ink }) : drawFin(c, a, b, p, q, fin, o);
+  const ink = '#4a3a26', back = tint(coat.back, t.hue, t.sat, t.light), side = tint(coat.side, t.hue, t.sat, t.light), belly = tint(coat.belly, t.hue * 0.5, t.sat * 0.5, t.light * 0.4);
+  const fin = hidden ? ink : coat.fin, white = '#f8f4ea', F = (a, b, p, q, o) => hidden ? drawFin(c, a, b, p, q, ink, { ...o, tip: ink }) : drawFin(c, a, b, p, q, fin, o);
   const body = () => { c.beginPath(); const U = i => Math.pow(i / 44, 1.7); for (let i = 0; i <= 44; i++) c.lineTo(X(U(i)), T(U(i))); for (let i = 44; i >= 0; i--) c.lineTo(X(U(i)), B(U(i))); c.closePath(); };
   c.save(); c.translate(x, y); c.lineJoin = c.lineCap = 'round';
   if (hidden) c.globalAlpha = 0.4;
 
   // Tail
-  const tt = pt(0.97, -1), tb = pt(0.97, 1), tm = [(tt[0] + tb[0]) / 2, (tt[1] + tb[1]) / 2], s = Math.max(h * 0.72, L * 0.07), nick = t.nick && !hidden, white = look.extra === 'whitetip' ? 'rgba(248,246,232,.95)' : null;
-  const E = (dx, dy) => [tm[0] + dx * L, tm[1] + dy * s];
-  if (look.tail === 'fork') { F(tt, tm, E(-0.165, -1.12), E(-0.075, -0.05), { nick }); F(tm, tb, E(-0.075, 0.05), E(-0.165, 1.12), { tip: white }); }
+  const tt = pt(0.97, -1), tb = pt(0.97, 1), tm = [(tt[0] + tb[0]) / 2, (tt[1] + tb[1]) / 2], s = Math.max(h * 0.72, L * 0.07), nick = t.nick && !hidden, pale = look.extra === 'whitetip' ? 'rgba(248,246,232,.95)' : null;
+  const E = (dx, dy) => [tm[0] + dx * L * t.tail, tm[1] + dy * s * lerp(1, t.tail, 0.6)];
+  if (look.tail === 'fork') { F(tt, tm, E(-0.165, -1.12), E(-0.075, -0.05), { nick }); F(tm, tb, E(-0.075, 0.05), E(-0.165, 1.12), { tip: pale }); }
   else if (look.tail === 'square') F(tt, tb, E(-0.135, -0.98), E(-0.135, 0.98), { rays: 14, bulge: -0.07, nick });
   else if (look.tail === 'round') F(tt, tb, E(-0.1, -0.85), E(-0.1, 0.85), { rays: 15, bulge: 0.4, nick });
+  else if (look.tail === 'ribbon') F(tt, tb, E(-0.05, -0.32), E(-0.05, 0.32), { rays: 12, bulge: 0.55 });
+  else if (look.tail === 'veil') { F(tt, tm, E(-0.2, -1.9), E(-0.12, 0.1), { rays: 16, bulge: 0.2, nick }); F(tm, tb, E(-0.12, 0.1), E(-0.19, 2.1), { rays: 16, bulge: 0.24 }); }
   else if (look.tail === 'shark') { F(tt, tm, E(-0.21, -1.75), E(-0.06, -0.1), { rays: 11, nick }); F(tm, tb, E(-0.06, 0.1), E(-0.1, 1.05), {}); }
   else { F(tt, tm, E(-0.2, -1.35), E(-0.09, 0), { rays: 13, bulge: 0.12, nick }); F(tm, tb, E(-0.09, 0), E(-0.2, 1.4), { rays: 13, bulge: 0.12 }); }
 
   // Fins along the back
-  const fan = (u0, u1, p, q, o) => F(pt(u0, -0.9), pt(u1, -0.9), pt(u0, -1, p[0], p[1]), pt(u1, -1, q[0], q[1]), o);
-  if (look.dorsal === 'single') fan(0.4, 0.58, [-0.055, -0.085], [-0.045, -0.025], { rays: 10 });
+  const fan = (u0, u1, p, q, o) => F(pt(u0, -0.9), pt(u1, -0.9), pt(u0, -1, p[0] * t.fins, p[1] * t.fins), pt(u1, -1, q[0] * t.fins, q[1] * t.fins), o);
+  if (look.dorsal === 'single') fan(0.4, 0.58, [-0.055, -0.085], [-0.045, -0.025], { rays: 10, nick: t.torn });
+  else if (look.dorsal === 'ribbon') fan(0.34, 0.985, [-0.05, -0.006], [-0.03, -0.014], { rays: 44, bulge: 0.75 });
+  else if (look.dorsal === 'bow') fan(0.33, 0.9, [-0.045, -0.034], [-0.035, -0.03], { rays: 32, bulge: 0.35, nick: t.torn });
+  else if (look.dorsal === 'twin') { fan(0.33, 0.4, [-0.02, -0.036], [-0.018, -0.018], { rays: 6 }); fan(0.44, 0.94, [-0.045, -0.026], [-0.03, -0.024], { rays: 30, bulge: 0.3 }); }
+  else if (look.dorsal === 'sail') {
+    fan(0.3, 0.64, [-0.05, -0.135], [-0.1, -0.1], { rays: 19, bulge: 0.14, nick: t.torn });
+    if (!hidden) for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const p = pt(0.34 + i * 0.035, -1, (-0.02 - j * 0.02) * t.fins, (-0.03 - j * 0.032) * t.fins); c.fillStyle = j % 2 ? 'rgba(226,120,84,.75)' : 'rgba(108,190,206,.75)'; c.beginPath(); c.ellipse(p[0], p[1], L * 0.0062, L * 0.0045, 0.3, 0, TAU); c.fill(); }
+  }
   else if (look.dorsal === 'spiny') { fan(0.33, 0.56, [-0.025, -0.055], [-0.015, -0.032], { rays: 9, spiny: 0.42, bulge: 0.25 }); fan(0.58, 0.78, [-0.03, -0.062], [-0.035, -0.02], { rays: 9 }); }
   else if (look.dorsal === 'long') fan(0.36, 0.75, [-0.035, -0.075], [-0.04, -0.028], { rays: 17, bulge: -0.15 });
   else if (look.dorsal === 'flow') fan(0.34, 0.74, [-0.07, -0.12], [-0.1, -0.05], { rays: 18, bulge: 0.1 });
   else if (look.dorsal === 'rear') fan(0.76, 0.9, [-0.045, -0.062], [-0.035, -0.025], { rays: 10, bulge: 0.15 });
   else if (look.dorsal === 'tiny') fan(0.32, 0.39, [-0.04, -0.07], [-0.03, -0.03], { rays: 6 });
   else if (look.dorsal === 'scutes') fan(0.8, 0.9, [-0.05, -0.055], [-0.03, -0.015], { rays: 8 });
-  if (look.extra === 'adipose') fan(0.82, 0.86, [-0.03, -0.03], [-0.022, -0.012], { rays: 3 });
+  if (look.extra === 'adipose' || look.extra === 'whiteedge' || look.extra === 'kype') fan(0.82, 0.86, [-0.03, -0.03], [-0.022, -0.012], { rays: 3 });
   // Fins underneath
-  const under = (u0, u1, p, q, o) => F(pt(u0, 0.86), pt(u1, 0.86), pt(u0, 1, p[0], p[1]), pt(u1, 1, q[0], q[1]), o);
-  if (look.extra === 'longanal') under(0.52, 0.94, [-0.03, 0.05], [-0.02, 0.04], { rays: 24 });
+  const rimmed = look.extra === 'whiteedge' && !hidden ? { edge: white } : {}, under = (u0, u1, p, q, o) => F(pt(u0, 0.86), pt(u1, 0.86), pt(u0, 1, p[0] * t.fins, p[1] * t.fins), pt(u1, 1, q[0] * t.fins, q[1] * t.fins), { ...o, ...rimmed });
+  if (look.dorsal === 'ribbon') under(0.44, 0.985, [-0.05, 0.005], [-0.03, 0.012], { rays: 38, bulge: 0.75 });
+  else if (look.dorsal === 'twin') under(0.52, 0.94, [-0.04, 0.022], [-0.03, 0.022], { rays: 26, bulge: 0.3 });
+  else if (look.extra === 'longanal') under(0.52, 0.94, [-0.03, 0.05], [-0.02, 0.04], { rays: 24 });
   else if (look.dorsal === 'rear') under(0.78, 0.9, [-0.045, 0.06], [-0.035, 0.02], { rays: 9, bulge: 0.12 });
-  else under(0.7, 0.81, [-0.045, look.dorsal === 'flow' ? 0.095 : 0.06], [-0.035, 0.02], { rays: 8 });
-  under(look.body === 'pike' || look.body === 'trout' ? 0.54 : 0.42, look.body === 'pike' || look.body === 'trout' ? 0.6 : 0.49, [-0.045, 0.058], [-0.045, 0.02], { rays: 7 });
+  else under(0.7, 0.81, [-0.045, look.dorsal === 'flow' ? (look.tail === 'veil' ? 0.13 : 0.095) : 0.06], [-0.035, 0.02], { rays: 8 });
+  const back2 = ['pike', 'trout', 'salmon', 'gar', 'broadgar', 'paddle'].includes(look.body); if (look.dorsal !== 'ribbon') under(look.dorsal === 'twin' ? 0.24 : back2 ? 0.54 : 0.42, look.dorsal === 'twin' ? 0.28 : back2 ? 0.6 : 0.49, [-0.045, look.tail === 'veil' ? 0.1 : 0.058], [-0.045, 0.02], { rays: 7 });
 
   // Whiskers
+  if (look.extra === 'chin') { const p = pt(0.045, 1); c.strokeStyle = hidden ? ink : tint(coat.back, 0, 0, 4); c.lineWidth = L * 0.0055; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] + L * 0.004, p[1] + L * 0.02, p[0] - L * 0.012, p[1] + L * 0.034); c.stroke(); }
   if (sp.barbels) {
-    const cat = look.body === 'cat', beard = look.body === 'sturgeon'; c.strokeStyle = hidden ? ink : tint(sp.back, 0, 0, -6);
+    const cat = look.body === 'cat', beard = look.body === 'sturgeon'; c.strokeStyle = hidden ? ink : tint(coat.back, 0, 0, -6);
     for (const [u, len, drop] of cat ? [[0.05, 0.17, 0.05], [0.07, 0.1, 0.09], [0.1, 0.07, 0.08]] : beard ? [[0.06, 0.01, 0.045], [0.08, 0.005, 0.045]] : [[0.03, 0.02, 0.035], [0.05, 0.005, 0.03]]) {
       const p = pt(u, 0.7); c.lineWidth = L * (cat ? 0.0055 : 0.004); c.beginPath(); c.moveTo(p[0], p[1]);
       c.bezierCurveTo(p[0] + L * len * 0.4, p[1] + L * drop * 0.2, p[0] + L * len * 0.5, p[1] + L * drop, p[0] + L * len * (cat ? 0.2 : 0.8) - (cat ? L * 0.06 : 0), p[1] + L * drop * 1.35); c.stroke();
@@ -1469,39 +1691,42 @@ function drawFishSide(c, sp, x, y, L, hidden, seed = 1) {
 
   // Body: colour from back to belly, then scales, markings and light
   const r = seeded(seed * 101 + 7), g = c.createLinearGradient(0, -h * 1.05, 0, h);
-  g.addColorStop(0, tint(sp.back, t.hue, t.sat, t.light - 7)); g.addColorStop(0.2, back); g.addColorStop(0.5, side); g.addColorStop(0.74, tint(sp.side, t.hue, t.sat * 0.6, t.light + 9)); g.addColorStop(0.93, belly); g.addColorStop(1, tint(sp.belly, 0, -8, -14));
+  g.addColorStop(0, tint(coat.back, t.hue, t.sat, t.light - 7)); g.addColorStop(0.2, back); g.addColorStop(0.5, side); g.addColorStop(0.74, tint(mixHex(coat.side, coat.belly, 0.35), t.hue, t.sat * 0.6, t.light + 5)); g.addColorStop(0.93, belly); g.addColorStop(1, tint(coat.belly, 0, -8, -14));
   body(); c.fillStyle = g; c.fill();
   c.save(); body(); c.clip();
-  if (look.scales) paintScales(c, X(0.97), X(0.2), -h * 1.2, h * 1.1, Math.max(L * 0.0115 * look.scales, fine ? 2.5 : 3), tint(sp.back, t.hue, 0, -8, fine ? 0.34 : 0.2), 'rgba(255,255,240,.2)');
-  paintMarks(c, sp, look, t, at, L, false);
+  if (look.scales) paintScales(c, X(0.97), X(gill - 0.025), -h * 1.3, h * 1.2, Math.max(L * 0.0115 * look.scales, fine ? 2.5 : 3), tint(coat.back, t.hue, 0, -8, fine ? 0.34 : 0.2), 'rgba(255,255,240,.2)');
+  paintMarks(c, sp, look, t, at, L, false, coat, age);
   if (look.extra === 'moss') for (let i = 0; i < 40; i++) { const p = at(0.1 + r() * 0.8, -1 + r() * 0.4); c.strokeStyle = `rgba(${70 + r() * 40},${110 + r() * 30},60,.5)`; c.lineWidth = L * 0.004; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] - L * 0.01, p[1] + L * 0.012, p[0] - L * 0.024, p[1] + L * 0.01); c.stroke(); }
   // Rounding: dark along the edges, wet light along the upper flank
   for (const [w, a] of [[0.05, 0.1], [0.03, 0.12], [0.014, 0.16]]) { body(); c.strokeStyle = `rgba(24,26,18,${a})`; c.lineWidth = L * w; c.stroke(); }
   c.beginPath(); for (let i = 0; i <= 20; i++) { const p = at(0.1 + i * 0.04, -0.62); c.lineTo(p[0], p[1]); } for (let i = 20; i >= 0; i--) { const p = at(0.1 + i * 0.04, -0.4 - 0.12 * Math.sin(i / 20 * Math.PI)); c.lineTo(p[0], p[1]); }
   c.fillStyle = 'rgba(255,255,248,.23)'; c.fill();
-  c.strokeStyle = tint(sp.back, t.hue, 0, -10, 0.5); c.lineWidth = L * 0.0028; c.setLineDash([L * 0.007, L * 0.004]);   // lateral line
-  c.beginPath(); for (let i = 0; i <= 20; i++) { const u = 0.24 + i * 0.037, p = at(u, -0.12 - 0.22 * Math.sin((1 - i / 20) * 1.7)); c.lineTo(p[0], p[1]); } c.stroke(); c.setLineDash([]);
-  if (t.scar) { const p = at(0.45 + r() * 0.25, -0.3 + r() * 0.4); c.lineWidth = L * 0.005; c.strokeStyle = 'rgba(246,226,206,.7)'; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] - L * 0.03, p[1] - h * 0.1, p[0] - L * 0.055, p[1] + h * 0.16); c.stroke(); }
+  c.strokeStyle = tint(coat.back, t.hue, 0, -10, 0.5); c.lineWidth = L * 0.0028; c.setLineDash([L * 0.007, L * 0.004]);   // lateral line
+  c.beginPath(); for (let i = 0; i <= 20; i++) { const u = gill + 0.015 + i * (0.74 - gill + 0.225) / 20, p = at(u, -0.12 - 0.22 * Math.sin((1 - i / 20) * 1.7)); c.lineTo(p[0], p[1]); } c.stroke(); c.setLineDash([]);
+  for (let n = (t.scar ? 1 : 0) + (age > 0.82 ? 1 + Math.round(t.pose) : 0); n > 0; n--) { const p = at(0.45 + r() * 0.25, -0.3 + r() * 0.4); c.lineWidth = L * 0.005; c.strokeStyle = 'rgba(246,226,206,.7)'; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] - L * 0.03, p[1] - h * 0.1, p[0] - L * 0.055, p[1] + h * 0.16); c.stroke(); }
   // Head: smooth skin, gill cover, mouth
-  const gill = 0.225, gx = X(gill), hg = c.createLinearGradient(gx - L * 0.02, 0, gx + L * 0.05, 0);
-  hg.addColorStop(0, tint(sp.side, t.hue, 0, t.light - 4, 0)); hg.addColorStop(1, tint(sp.side, t.hue, t.sat, t.light - 2, 0.75));
+  const gx = X(gill), hg = c.createLinearGradient(gx - L * 0.02, 0, gx + L * 0.05, 0);
+  hg.addColorStop(0, tint(coat.side, t.hue, 0, t.light - 4, 0)); hg.addColorStop(1, tint(coat.side, t.hue, t.sat, t.light - 2, look.marks.some(m => m[0] === 'cheek') ? 0.12 : coat.pied ? 0.2 : 0.7));
   c.fillStyle = hg; c.fillRect(gx - L * 0.02, -h * 0.35, L, h * 1.1);
   for (const [k, a] of [[0.014, 0.12], [0.004, 0.36]]) { c.strokeStyle = `rgba(28,26,18,${a})`; c.lineWidth = L * k; c.beginPath(); c.moveTo(X(gill - 0.02), T(gill) * 0.66); c.quadraticCurveTo(X(gill + 0.055), h * 0.05, X(gill - 0.035), B(gill) * 0.92); c.stroke(); }
   c.strokeStyle = 'rgba(28,26,18,.2)'; c.lineWidth = L * 0.004; c.beginPath(); c.moveTo(X(gill - 0.06), T(gill) * 0.35); c.quadraticCurveTo(X(gill - 0.03), h * 0.1, X(gill - 0.08), B(gill) * 0.7); c.stroke();
+  if (look.extra === 'redear') { const p = at(gill + 0.014, -0.1); c.fillStyle = '#161a20'; c.beginPath(); blob(c, p[0], p[1], L * 0.017, L * 0.016, r); c.fill(); c.fillStyle = '#d5321f'; c.beginPath(); c.arc(p[0] - L * 0.015, p[1] + L * 0.002, L * 0.0075, 0, TAU); c.fill(); }
   if (look.extra === 'earflap') { const p = at(gill + 0.012, -0.12); c.fillStyle = '#1d2230'; c.beginPath(); blob(c, p[0], p[1], L * 0.02, L * 0.017, r); c.fill(); c.fillStyle = 'rgba(70,140,180,.5)'; c.beginPath(); blob(c, X(0.13), B(0.13) * 0.55, L * 0.03, L * 0.012, r); c.fill(); }
-  const my = mid(0) + h * 0.05 + (look.body === 'sturgeon' ? h * 0.34 : 0), ml = look.extra === 'bigmouth' ? 0.17 : look.extra === 'duckbill' ? 0.13 : look.body === 'cat' ? 0.08 : look.body === 'sturgeon' ? 0 : 0.055;
-  if (ml) { c.strokeStyle = 'rgba(30,18,12,.75)'; c.lineWidth = L * 0.0045; c.beginPath(); c.moveTo(X(0.002), my); c.quadraticCurveTo(X(ml * 0.5), my + h * 0.02, X(ml), my + h * (look.extra === 'bigmouth' ? 0.24 : 0.1)); c.stroke(); }
-  c.fillStyle = 'rgba(20,18,12,.55)'; c.beginPath(); c.ellipse(X(0.05), T(0.05) * 0.45, L * 0.004, L * 0.0028, 0, 0, TAU); c.fill();
+  const my = mid(0) + h * 0.05 + (look.body === 'sturgeon' ? h * 0.34 : 0), ml = look.extra === 'bigmouth' ? 0.17 : look.extra === 'needle' ? shape.eye * 0.95 : look.extra === 'duckbill' ? 0.13 : look.extra === 'kype' ? 0.11 : look.body === 'eel' ? 0.05 : look.body === 'paddle' ? 0 : look.body === 'cat' ? 0.08 : look.body === 'sturgeon' ? 0 : 0.055;
+  if (ml) { c.strokeStyle = 'rgba(30,18,12,.75)'; c.lineWidth = L * 0.0045; c.beginPath(); c.moveTo(X(0.002), my); c.quadraticCurveTo(X(ml * 0.5), my + h * 0.02, X(ml), my + h * (look.extra === 'bigmouth' ? 0.24 : look.extra === 'needle' ? 0.02 : 0.1)); c.stroke(); }
+  if (look.extra === 'needle') { c.strokeStyle = 'rgba(250,246,226,.8)'; c.lineWidth = L * 0.002; c.beginPath(); for (let u = 0.015; u < ml; u += 0.012) { c.moveTo(X(u), my + h * 0.02); c.lineTo(X(u + 0.003), my + h * 0.02 + L * 0.0055); } c.stroke(); }
+  if (look.extra === 'kype' && age > 0.55) { c.strokeStyle = tint(coat.back, t.hue, 0, -4); c.lineWidth = L * 0.012; c.beginPath(); c.moveTo(X(0.03), B(0.04) * 0.86); c.quadraticCurveTo(X(-0.004), B(0.05) * 0.8, X(0.006), my + h * 0.03); c.stroke(); }
+  c.fillStyle = 'rgba(20,18,12,.55)'; c.beginPath(); c.ellipse(X(look.body === 'eel' ? 0.018 : look.body === 'gar' ? 0.012 : 0.05), T(0.05) * 0.45, L * 0.004, L * 0.0028, 0, 0, TAU); c.fill();
   c.restore();
 
   // Pectoral fin over the body
-  const pf = pt(gill + 0.03, 0.42); F([pf[0], pf[1] - h * 0.05], [pf[0] + L * 0.006, pf[1] + h * 0.07], [pf[0] - L * (look.dorsal === 'flow' ? 0.14 : 0.1), pf[1] - h * 0.02], [pf[0] - L * 0.07, pf[1] + h * 0.42], { rays: 8, bulge: 0.2 });
+  const pf = pt(gill + 0.03, 0.42); F([pf[0], pf[1] - h * 0.05], [pf[0] + L * 0.006, pf[1] + h * 0.07], [pf[0] - L * (look.tail === 'veil' ? 0.17 : look.dorsal === 'flow' ? 0.14 : look.body === 'eel' ? 0.04 : 0.1) * t.fins, pf[1] - h * 0.02], [pf[0] - L * (look.body === 'eel' ? 0.03 : 0.07) * t.fins, pf[1] + h * 0.42 * t.fins], { rays: 8, bulge: 0.2, ...rimmed });
   // Eye
-  const ep = at(look.extra === 'duckbill' ? 0.145 : 0.105, look.body === 'cat' ? -0.42 : -0.38), er = clamp(h * 0.115, L * 0.0095, L * (look.body === 'pan' ? 0.021 : 0.0165)) * (look.extra === 'whitetip' ? 1.3 : 1);
+  const ep = at(shape.eye || (look.extra === 'duckbill' ? 0.145 : 0.105), look.body === 'cat' ? -0.42 : -0.38), er = clamp(h * 0.115, L * (look.body === 'eel' ? 0.0075 : 0.0095), L * (look.body === 'pan' ? 0.021 : 0.0165)) * (look.extra === 'whitetip' ? 1.3 : look.body === 'paddle' ? 0.6 : 1) * lerp(1.24, 0.9, age), iris = coat.eye || look.eye;
   c.fillStyle = 'rgba(20,18,12,.4)'; c.beginPath(); c.arc(ep[0], ep[1], er * 1.35, 0, TAU); c.fill();
-  const eg = c.createRadialGradient(ep[0], ep[1], er * 0.3, ep[0], ep[1], er * 1.1); eg.addColorStop(0, tint(look.eye, 0, 0, 14)); eg.addColorStop(1, tint(look.eye, 0, 0, -14));
+  const eg = c.createRadialGradient(ep[0], ep[1], er * 0.3, ep[0], ep[1], er * 1.1); eg.addColorStop(0, tint(iris, 0, 0, 14)); eg.addColorStop(1, tint(iris, 0, 0, -14));
   c.fillStyle = eg; c.beginPath(); c.arc(ep[0], ep[1], er * 1.1, 0, TAU); c.fill();
-  c.fillStyle = '#0d1010'; c.beginPath(); c.ellipse(ep[0] + er * 0.08, ep[1], er * 0.58, er * 0.62, 0, 0, TAU); c.fill();
+  c.fillStyle = coat.eye ? '#7a1620' : '#0d1010'; c.beginPath(); c.ellipse(ep[0] + er * 0.08, ep[1], er * 0.58, er * 0.62, 0, 0, TAU); c.fill();
   c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(ep[0] - er * 0.25, ep[1] - er * 0.35, er * 0.22, 0, TAU); c.fill();
   c.restore();
 }
@@ -1510,47 +1735,52 @@ function drawFishSide(c, sp, x, y, L, hidden, seed = 1) {
 const SPRITE_W = 1.24, SPRITE_H = 0.62;          // sprite size relative to the fish's length
 function paintFishTop(f) {
   const L = clamp(f.len * view.scale * view.pr * 1.15, 54, 300), c0 = makeCanvas(L * SPRITE_W, L * SPRITE_H), c = c0.getContext('2d');
-  const sp = f.sp, t = traitsOf(f.seed), look = LOOKS[sp.id] || LOOKS.roach, shape = BODIES[look.body], w = L * sp.wide * t.build * 1.08, r = seeded(f.seed * 3 + 5);
-  const X = u => L * (0.5 - 0.84 * u), W = u => w * Math.max(0.03, along(shape.wide, u)) * noseCurve(u), at = (u, v) => [X(u), v * W(u)], fin = sp.fin || sp.back;
+  const sp = f.sp, t = traitsOf(f.seed), look = LOOKS[sp.id] || LOOKS.roach, coat = coatOf(sp, f.seed), age = ageOf(sp, f.kg), shape = shapeOf(look, t, age), gill = shape.gill, w = L * sp.wide * t.build * 1.08, r = seeded(f.seed * 3 + 5);
+  const X = u => L * (0.5 - 0.84 * u), W = u => w * Math.max(0.03, along(shape.wide, u)) * noseCurve(u), at = (u, v) => [X(u), v * W(u)], fin = coat.fin;
   const body = () => { c.beginPath(); const U = i => Math.pow(i / 34, 1.7); for (let i = 0; i <= 34; i++) c.lineTo(X(U(i)), -W(U(i))); for (let i = 34; i >= 0; i--) c.lineTo(X(U(i)), W(U(i))); c.closePath(); };
   c.translate(c0.width / 2, c0.height / 2); c.lineJoin = c.lineCap = 'round';
   for (const s of [-1, 1]) {                       // paired fins, spread and see-through
-    const flow = look.tail === 'flow' ? 1.35 : 1, a = at(0.22, s * 0.85), b = at(0.3, s * 0.85), p = at(0.44, s * 0.85), q = at(0.5, s * 0.8);
-    drawFin(c, a, b, [a[0] - L * 0.055 * flow, a[1] + s * L * 0.085 * flow], [b[0] - L * 0.075 * flow, b[1] + s * L * 0.03], fin, { rays: 7, bulge: 0.12 });
-    drawFin(c, p, q, [p[0] - L * 0.05, p[1] + s * L * 0.045], [q[0] - L * 0.045, q[1] + s * L * 0.012], fin, { rays: 5 });
+    const flow = (look.tail === 'veil' ? 1.7 : look.tail === 'flow' ? 1.35 : look.body === 'eel' ? 0.42 : 1) * t.fins, a = at(gill - 0.005, s * 0.85), b = at(gill + (look.body === 'eel' ? 0.03 : 0.075), s * 0.85), p = at(gill + 0.215, s * 0.85), q = at(gill + 0.275, s * 0.8), rimmed = look.extra === 'whiteedge' ? { edge: '#f8f4ea' } : {};
+    drawFin(c, a, b, [a[0] - L * 0.055 * flow, a[1] + s * L * 0.085 * flow], [b[0] - L * 0.075 * flow, b[1] + s * L * 0.03], fin, { rays: 7, bulge: 0.12, ...rimmed });
+    if (look.body !== 'eel') drawFin(c, p, q, [p[0] - L * 0.05 * t.fins, p[1] + s * L * 0.045 * t.fins], [q[0] - L * 0.045 * t.fins, q[1] + s * L * 0.012], fin, { rays: 5, ...rimmed });
   }
-  const tw = look.tail === 'flow' ? 0.075 : look.tail === 'round' ? 0.045 : 0.034, te = X(0.98), tl = (look.tail === 'flow' ? 0.2 : 0.15) * L;
+  const tw = (look.tail === 'veil' ? 0.1 : look.tail === 'flow' ? 0.075 : look.tail === 'round' ? 0.045 : look.tail === 'ribbon' ? 0.012 : 0.034) * t.tail, te = X(0.98), tl = (look.tail === 'veil' ? 0.23 : look.tail === 'flow' ? 0.2 : look.tail === 'ribbon' ? 0.06 : 0.15) * L * Math.min(1.1, t.tail);
   drawFin(c, [te, -W(1)], [te, W(1)], [te - tl, -tw * L], [te - tl * 0.93, tw * L], fin, { rays: 8, bulge: look.tail === 'round' ? 0.15 : -0.12, nick: t.nick });
-  if (sp.barbels) { c.strokeStyle = tint(sp.back, 0, 0, -4); c.lineWidth = Math.max(0.7, L * 0.006); for (const s of [-1, 1]) { const p = at(0.03, s * 0.8), k = look.body === 'cat' ? 1 : 0.4; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] + L * 0.07 * k, p[1] + s * L * 0.04 * k, p[0] + L * 0.03 * k, p[1] + s * L * 0.12 * k); c.stroke(); } }
-  const back = tint(sp.back, t.hue, t.sat, t.light), flank = tint(sp.side, t.hue, t.sat, t.light), g = c.createLinearGradient(0, -w, 0, w);
-  g.addColorStop(0, tint(sp.side, t.hue, t.sat, t.light + 8)); g.addColorStop(0.2, flank); g.addColorStop(0.42, back); g.addColorStop(0.58, back); g.addColorStop(0.8, tint(sp.side, t.hue, t.sat, t.light - 6)); g.addColorStop(1, tint(sp.side, t.hue, t.sat, t.light - 16));
+  if (sp.barbels) { c.strokeStyle = tint(coat.back, 0, 0, -4); c.lineWidth = Math.max(0.7, L * 0.006); for (const s of [-1, 1]) { const p = at(0.03, s * 0.8), k = look.body === 'cat' ? 1 : 0.4; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] + L * 0.07 * k, p[1] + s * L * 0.04 * k, p[0] + L * 0.03 * k, p[1] + s * L * 0.12 * k); c.stroke(); } }
+  const back = tint(coat.back, t.hue, t.sat, t.light), flank = tint(coat.side, t.hue, t.sat, t.light), g = c.createLinearGradient(0, -w, 0, w);
+  g.addColorStop(0, tint(coat.side, t.hue, t.sat, t.light + 8)); g.addColorStop(0.2, flank); g.addColorStop(0.42, back); g.addColorStop(0.58, back); g.addColorStop(0.8, tint(coat.side, t.hue, t.sat, t.light - 6)); g.addColorStop(1, tint(coat.side, t.hue, t.sat, t.light - 16));
   body(); c.fillStyle = g; c.fill();
   c.save(); body(); c.clip();
-  if (look.scales && L > 90) paintScales(c, X(0.97), X(0.2), -w * 1.1, w * 1.1, Math.max(2.6, L * 0.016 * look.scales), tint(sp.back, t.hue, 0, -10, 0.3), 'rgba(255,255,240,.13)');
-  paintMarks(c, sp, look, t, at, L, true);
+  if (look.scales && L > 90) paintScales(c, X(0.97), X(gill - 0.025), -w * 1.2, w * 1.2, Math.max(2.6, L * 0.016 * look.scales), tint(coat.back, t.hue, 0, -10, 0.3), 'rgba(255,255,240,.13)');
+  paintMarks(c, sp, look, t, at, L, true, coat, age);
   c.strokeStyle = 'rgba(16,20,14,.3)'; c.lineWidth = L * 0.018; body(); c.stroke();
-  c.strokeStyle = 'rgba(16,20,14,.28)'; c.lineWidth = L * 0.008; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(X(0.21), s * w * 0.15); c.quadraticCurveTo(X(0.25), s * w * 0.6, X(0.2), s * w); c.stroke(); }
+  c.strokeStyle = 'rgba(16,20,14,.28)'; c.lineWidth = L * 0.008; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(X(gill - 0.015), s * w * 0.15); c.quadraticCurveTo(X(gill + 0.025), s * w * 0.6, X(gill - 0.025), s * w); c.stroke(); }
   c.fillStyle = 'rgba(255,255,250,.2)'; c.beginPath(); c.ellipse(X(0.4), -w * 0.42, L * 0.26, w * 0.13, 0.02, 0, TAU); c.fill();       // wet light
   c.restore();
-  if (look.dorsal !== 'tiny' && look.dorsal !== 'scutes') { const u = look.dorsal === 'rear' ? 0.78 : 0.38, n = look.dorsal === 'long' || look.dorsal === 'flow' ? 0.36 : 0.22; c.strokeStyle = tint(sp.back, 0, 0, -12, 0.55); c.lineWidth = L * 0.01; c.beginPath(); c.moveTo(X(u), 0); c.quadraticCurveTo(X(u + n / 2), w * 0.05, X(Math.min(0.97, u + n)), w * 0.1 * (r() - 0.5)); c.stroke(); }
-  const eu = look.extra === 'duckbill' ? 0.13 : 0.09;
-  for (const s of [-1, 1]) { const p = at(eu, s * 0.82), e = Math.max(1, L * 0.0125); c.fillStyle = tint(look.eye, 0, 0, -8); c.beginPath(); c.arc(p[0], p[1], e, 0, TAU); c.fill(); c.fillStyle = '#0c1010'; c.beginPath(); c.arc(p[0], p[1], e * 0.62, 0, TAU); c.fill(); }
+  if (look.dorsal !== 'tiny' && look.dorsal !== 'scutes') { const u = look.dorsal === 'rear' ? 0.78 : look.dorsal === 'sail' ? 0.3 : 0.38, n = { long: 0.36, flow: 0.36, sail: 0.34, bow: 0.5, ribbon: 0.58, twin: 0.55 }[look.dorsal] || 0.22; c.strokeStyle = look.dorsal === 'sail' ? tint(fin, 0, 0, 4, 0.85) : tint(coat.back, 0, 0, -12, 0.55); c.lineWidth = L * (look.dorsal === 'sail' ? 0.02 : 0.01); c.beginPath(); c.moveTo(X(u), 0); c.quadraticCurveTo(X(u + n / 2), w * 0.05, X(Math.min(0.97, u + n)), w * 0.1 * (r() - 0.5)); c.stroke(); }
+  const eu = shape.eye || (look.extra === 'duckbill' ? 0.13 : 0.09), iris = coat.eye || look.eye;
+  for (const s of [-1, 1]) { const p = at(eu, s * 0.82), e = Math.max(1, L * (look.body === 'eel' || look.body === 'paddle' ? 0.008 : 0.0125)); c.fillStyle = tint(iris, 0, 0, -8); c.beginPath(); c.arc(p[0], p[1], e, 0, TAU); c.fill(); c.fillStyle = '#0c1010'; c.beginPath(); c.arc(p[0], p[1], e * 0.62, 0, TAU); c.fill(); }
   f.sprite = c0;
-  // Tiny dark copy: enlarging it gives a soft shadow
-  const sh = makeCanvas(40, 20), sg = sh.getContext('2d'); sg.drawImage(c0, 3, 2, 34, 16); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#03171c'; sg.fillRect(0, 0, 40, 20);
-  f.shade = sh;
+  // Two dark copies: a clear one for fish near the bed, and a very soft one for fish high above it
+  const dark = (w2, h2, pad, blur) => { const s = makeCanvas(w2, h2), g2 = s.getContext('2d'); g2.globalAlpha = blur ? 0.2 : 1; for (const [dx, dy] of blur ? [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]] : [[0, 0]]) g2.drawImage(c0, pad + dx, pad / 2 + dy, w2 - pad * 2, h2 - pad); g2.globalAlpha = 1; g2.globalCompositeOperation = 'source-in'; g2.fillStyle = '#03171c'; g2.fillRect(0, 0, w2, h2); return s; };
+  f.shade = dark(64, 32, 2, false); f.soft = dark(44, 22, 3, true);
+}
+const forgetFish = f => { for (const k of ['sprite', 'shade', 'soft']) water.forget(f[k]); };
+/** How a body moves: eels wind like a rope, most fish flick their tail. */
+function swimBend(f) {
+  const L = f.len, snake = f.sp.id === 'eel' ? 1 : f.sp.id === 'burbot' ? 0.45 : 0, waves = lerp(3.1, 7.5, snake), size = lerp(0.06, 0.066, snake), lead = lerp(1.35, 0.5, snake);
+  return x => { const u = clamp(0.5 - x / L, 0, 1.15); return Math.sin(f.phase - u * waves) * L * size * Math.pow(u, lead); };
 }
 function drawFishTop(f) {
   if (!f.sprite) paintFishTop(f);
-  const d = depthAt(f.x, f.y), a = clamp(f.alpha, 0, 1), c = ctx, L = f.len, W = L * SPRITE_W, H = L * SPRITE_H, co = Math.cos(f.angle), si = Math.sin(f.angle);
-  c.save();                                        // soft shadow on the bed, further away in deeper water
-  c.translate(f.x + 6 + 17 * d, f.y + 8 + 21 * d); c.transform(co, si, -si, co, 0, 0);
-  c.globalAlpha = a * lerp(0.5, 0.26, d); c.drawImage(f.shade, -W * 0.58, -H * 0.58, W * 1.16, H * 1.16);
+  const d = depthAt(f.x, f.y), a = clamp(f.alpha, 0, 1), c = ctx, L = f.len, W = L * SPRITE_W, H = L * SPRITE_H, co = Math.cos(f.angle), si = Math.sin(f.angle), sh = bedShadow(f.x, f.y, f.z);
+  c.save(); c.translate(sh.x, sh.y); c.transform(co, si, -si, co, 0, 0);          // shadow on the bed
+  for (const [img, k] of [[f.shade, 1 - sh.soft], [f.soft, sh.soft]]) if (k > 0.03) { c.globalAlpha = a * sh.alpha * k; c.drawImage(img, -W * sh.size / 2, -H * sh.size / 2, W * sh.size, H * sh.size); }
   c.restore();
   c.save();
   c.translate(f.x, f.y); c.transform(co, si, -si, co, 0, 0);
   c.globalAlpha = a * lerp(0.96, 0.5, f.mode === 'hooked' ? d * 0.3 : d) * (1 - f.z * 0.6);
-  const n = L < 45 ? 7 : 12, step = W / n, sw = f.sprite.width / n, bend = x => { const u = clamp(0.5 - x / L, 0, 1.15); return Math.sin(f.phase - u * 3.1) * L * 0.06 * Math.pow(u, 1.35); };
+  const n = L < 45 ? 7 : 12, step = W / n, sw = f.sprite.width / n, bend = swimBend(f);
   for (let i = 0; i < n; i++) {                    // draw in slices along a travelling wave
     const x0 = -W / 2 + i * step, y0 = bend(x0), slope = (bend(x0 + step) - y0) / step, sx = i * sw, more = i < n - 1 ? 1 : 0;
     c.save(); c.transform(1, slope, 0, 1, x0, y0);
@@ -1624,7 +1854,7 @@ const water = (() => {
   const SPRITE_V = 'attribute vec2 a, t; attribute vec2 k; uniform vec2 size; varying vec2 uv, q; void main(){ uv = t; q = k; gl_Position = vec4(a.x/size.x*2.-1., 1.-a.y/size.y*2., 0., 1.); }';
   const SPRITE = HEAD + `
     varying vec2 uv, q; uniform sampler2D tex; uniform float shadow;
-    void main(){ vec4 c = texture2D(tex, uv); vec3 rgb = mix(c.rgb, vec3(.07,.25,.29)*c.a, q.y); gl_FragColor = mix(vec4(rgb,c.a), vec4(vec3(.01,.07,.09)*c.a,c.a), shadow)*q.x; }`;
+    void main(){ vec4 c = texture2D(tex, uv); vec3 rgb = mix(c.rgb, vec3(.045,.19,.235)*c.a, q.y); gl_FragColor = mix(vec4(rgb,c.a), vec4(vec3(.01,.07,.09)*c.a,c.a), shadow)*q.x; }`;
   const COPY = HEAD + 'varying vec2 uv; uniform sampler2D tex; void main(){ gl_FragColor = vec4(texture2D(tex, uv).rgb,1.); }';
   const SURFACE = HEAD + `
     varying vec2 uv; uniform sampler2D scene, front, slope, mask, tile, cloud, web;
@@ -1646,14 +1876,17 @@ const water = (() => {
       vec2 w1 = texture2D(tile, p/230.+time*vec2(.013,.009)).rg-.5, w2 = texture2D(tile, p/117.+time*vec2(-.019,.014)).rg-.5, w3 = texture2D(tile, p/51.+time*vec2(.031,-.022)).rg-.5;
       vec2 s = (w1*.75+w2*.5+w3*.24*(.3+gust))*(.26+.42*gust+.12*rain) + (texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*1.25;
       // Look down through the moving surface
-      vec2 bent = uv - s*(3.5+6.5*m.g)/size; bent = mix(uv, bent, smoothstep(.3,.75,texture2D(mask,bent).r)*wet);
+      vec2 bent = uv - s*(3.+8.*m.g)/size; bent = mix(uv, bent, smoothstep(.3,.75,texture2D(mask,bent).r)*wet);
       vec3 col = texture2D(scene, vec2(bent.x,1.-bent.y)).rgb;
       if(wet > .001){
         vec2 cp = p + s*26.; float c = min(texture2D(web, cp/125.+time*vec2(.016,.010)).a, texture2D(web, cp/163.-time*vec2(.014,.007)).a);
-        vec3 lit = col*(1. + c*1.15*sun*(1.-.78*m.g)) + vec3(.09,.10,.07)*c*sun*(1.-m.g);
+        vec3 lit = col*(1. + c*1.2*sun*(1.-.86*m.g)) + vec3(.09,.10,.07)*c*sun*(1.-m.g)*smoothstep(.10,.42,dot(col,vec3(.34)));
         lit *= 1. + clamp(dot(s, vec2(-.62,-.78)),-.8,.9)*.8;
         vec2 broad = w1*.55+w2*.22+(texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*.5; float cl = clouds(p + broad*210.); vec3 sky = mix(vec3(.42,.58,.64), vec3(.93,.95,.93), smoothstep(.46,.66,cl));
-        lit = mix(lit, sky, clamp(.055+.20*m.g+.30*length(broad)*(.4+m.g),0.,.42)*(.25+.75*sun)*(.45+.75*smoothstep(.4,.7,cl)));
+        lit = mix(lit, sky, clamp(.05+.10*m.g+.30*length(broad)*(.4+m.g),0.,.42)*(.25+.75*sun)*(.45+.75*smoothstep(.4,.7,cl)));
+        vec2 along2 = vec2(dot(p, vec2(.80,-.60)), dot(p, vec2(.60,.80)));                              // shafts of sunlight slanting down into the deep
+        float shaft = smoothstep(.50,.80, texture2D(cloud, vec2(along2.x/170.+time*.006, along2.y/2100.-time*.003)+s*.05).r)*smoothstep(.30,.62, texture2D(cloud, p/900.+time*.004).r);
+        lit += vec3(.20,.42,.40)*shaft*smoothstep(.22,.7,m.g)*sun*.24*(1.-storm);
         vec3 n = normalize(vec3(-s*1.25,1.)); float g = pow(max(dot(n, normalize(vec3(-.30,-.40,1.))),0.), 520.);
         lit += vec3(1.,.96,.84)*g*(.2+1.*sun)*.7*(1.-.6*rain);
         float lap = sin(m.b*15.-time*.85+w1.x*11.+w2.y*7.);                                              // small waves reaching the bank
@@ -1677,7 +1910,7 @@ const water = (() => {
       gl_FragColor = vec4(col,1.);
     }`;
   const el = $('water'), me = { ok: false, drops: [], quality: 2.5, tex: {} };
-  let gl = null, prog = {}, quad = null, mesh = null, sims = [], slope = null, scene = null, flip = 0, data = new Float32Array(6 * 6 * 1400);
+  let gl = null, prog = {}, quad = null, mesh = null, sims = [], slope = null, scene = null, flip = 0, data = new Float32Array(6 * 6 * 3600);
 
   function program(vs, fs) {
     const p = gl.createProgram();
@@ -1754,9 +1987,17 @@ const water = (() => {
       }
       const last = batches[batches.length - 1]; if (last && last.tex === tex && last.shadow === shadow) last.count += parts * 6; else batches.push({ tex, shadow, start, count: parts * 6 });
     };
-    for (const it of items) { if (it.flat) continue; const d = depthAt(it.x, it.y) * (1 - it.z); add(it, spriteTexture(it.shade || it.sprite), 1, it.x + 4 + 19 * d, it.y + 6 + 24 * d, 1.1 - it.z * 0.3, it.alpha * lerp(0.5, 0.22, Math.max(d, it.z)), 0); }
+    const day = me.shadowLight;
+    for (const it of items) {
+      if (it.flat) continue;
+      if (it.only) { add(it, spriteTexture(it.sprite), 1, it.x, it.y, 1, it.alpha * day, 0); continue; }
+      const s = bedShadow(it.x, it.y, it.z), a = it.alpha * s.alpha * day;
+      if (!it.soft) { add(it, spriteTexture(it.shade || it.sprite), 1, s.x, s.y, s.size, a * (1 - s.soft * 0.45), 0); continue; }
+      if (s.soft < 0.97) add(it, spriteTexture(it.shade), 1, s.x, s.y, s.size, a * (1 - s.soft), 0);
+      if (s.soft > 0.03) add(it, spriteTexture(it.soft), 1, s.x, s.y, s.size * 1.06, a * s.soft, 0);
+    }
     items.sort((a, b) => b.z - a.z);
-    for (const it of items) add(it, spriteTexture(it.sprite), it.flat ? 1 : 0, it.x, it.y, 1 - it.z * 0.36, it.alpha, clamp(it.z * 0.85 + depthAt(it.x, it.y) * 0.12, 0, 0.9));
+    for (const it of items) if (!it.only) add(it, spriteTexture(it.sprite), it.flat ? 1 : 0, it.x, it.y, 1 - it.z * 0.36, it.alpha * (1 - it.z * 0.4), clamp(it.z * 0.92 + plunge(it.x, it.y) * 0.1, 0, 0.92));
     if (!n) return;
     const pr = prog.sprite; use(pr, scene, {}, { size: [view.W, view.H] }); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(pr.u.tex, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n), gl.DYNAMIC_DRAW);
@@ -1779,6 +2020,7 @@ const water = (() => {
     me.step(dt);
     use(prog.slope, slope, { state: sims[flip].tex }, { px: cell }); fullScreen(prog.slope);
     use(prog.copy, scene, { tex: me.tex.back }, {}); fullScreen(prog.copy);
+    me.shadowLight = clamp((0.3 + 0.75 * sky.sun) * (1 - 0.6 * weather.storm) * (1 - 0.55 * weather.fog) * (1 - 0.3 * weather.rain), 0, 1);      // shadows fade under cloud and at dusk
     drawSprites(items);
     const l = lanternPos(), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1), mix = seasonMix();
     use(prog.surface, null, { scene: scene.tex, front: me.tex.front, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web },
@@ -1815,7 +2057,9 @@ const SKY_NOTES = { windy: 'The wind is picking up.', rain: 'Rain on the water.'
 const weather = { kind: 'clear', next: rand(35, 60), rain: 0, storm: 0, fog: 0, wind: 0.6, flash: 0, boltIn: 6, rainbow: 0 };
 /** Fish that bite more in certain conditions (all count double). */
 const LIKES = { bluegill:['summer'], roach:['spring'], perch:['autumn'], tench:['spring','rain'], bass:['summer','windy'], rainbow:['winter','rain'], walleye:['autumn','fog'], carp:['spring','summer'], channel:['summer','storm'],
-  pike:['autumn','windy'], laker:['winter'], koi:['spring'], musky:['autumn','fog'], wels:['summer','storm'], sturgeon:['winter'], moonkoi:['fog'], elder:['storm'] };
+  pike:['autumn','windy'], laker:['winter'], koi:['spring'], musky:['autumn','fog'], wels:['summer','storm'], sturgeon:['winter'], moonkoi:['fog'], elder:['storm'],
+  pumpkinseed:['summer'], crappie:['spring'], shiner:['summer'], dace:['spring'], smallmouth:['summer','windy'], brown:['autumn','rain'], brook:['autumn','rain'], grayling:['winter'], bullhead:['summer','rain'], drum:['summer'], eel:['autumn','rain'], burbot:['winter'],
+  char:['winter'], bowfin:['summer','storm'], gar:['summer'], mirror:['spring'], salmon:['autumn'], butterfly:['spring'], paddlefish:['spring','rain'], alligator:['summer','storm'], blossom:['rain'], ember:['storm'], maple:['windy'], frost:['fog'] };
 const likesNow = sp => (LIKES[sp.id] || []).filter(k => k === seasonNow() || k === weather.kind).length;
 function setSky(kind) {
   if (kind === 'clear' && weather.rain > 0.4 && !isNight() && seasonNow() !== 'winter') weather.rainbow = 1;
@@ -1873,7 +2117,7 @@ function startVisit(kind) {
   v.kind = v.last = kind; v.t = 0;
   if (kind === 'shadow') { const sp = speciesById.elder; v.fish = { sp, id: 'elder', kg: 400, seed: 77, len: Math.min(300, lake.rx * 0.62) }; paintFishTop(v.fish); if (game.state === 'idle') toast('Something enormous is moving down there.'); }
 }
-function endVisit() { if (visit.fish) { water.forget(visit.fish.sprite); water.forget(visit.fish.shade); visit.fish = null; } visit.kind = ''; visit.next = rand(16, 38); }
+function endVisit() { if (visit.fish) { forgetFish(visit.fish); visit.fish = null; } visit.kind = ''; visit.next = rand(16, 38); }
 function updateVisit(dt) {
   const v = visit;
   if (!v.kind) { if ((v.next -= dt) <= 0) { const can = Object.keys(VISITORS).filter(k => k !== v.last); v.next = 5; startVisit(can[Math.floor(rand(0, can.length))]); } return; }
@@ -2070,15 +2314,27 @@ function updateLife(dt) {
   const bp = boatPos(); if (Math.random() < dt * 3) water.drop(bp.x + rand(-20, 20), bp.y + rand(-40, 40), 6, -0.018);
 }
 /** Fish, minnows and the turtle, handed to the graphics chip to draw under the surface. */
+/** Shadows that lily pads, ducks, the boat and leaves drop on the bed far below them. */
+function floatingShadows() {
+  const out = [], cast = (x, y, w, h, angle, k) => { if (inWater(x, y, 1)) { const s = bedShadow(x, y); out.push({ only: true, sprite: cloudDot, x: s.x, y: s.y, angle, w: w * (s.size + 0.2), h: h * (s.size + 0.2), alpha: Math.min(0.95, s.alpha * k), z: 0 }); } };
+  const leafy = 1 - seasonMix().winter; if (leafy > 0.03) for (const p of pads) cast(p.x, p.y, p.r * 2.7, p.r * 2.6, 0, 1.15 * leafy);
+  for (const d of life.ducks) { const small = d.art === 'duckling'; cast(d.x, d.y, small ? 23 : 42, small ? 13 : 24, d.angle, 1.2); }
+  for (const f of life.leaves) if (!f.h && !f.off) cast(f.x, f.y, 15 * f.size, 11 * f.size, f.angle, 0.8);
+  const b = boatPos(); for (const o of [-26, 0, 26]) cast(b.x - o * 0.07, b.y + o, 62, 66, 0, 0.85);
+  if (visit.kind === 'otter' && visit.z < 0.9) cast(visit.x, visit.y, 58, 25, visit.angle, 1.2);
+  if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
+  return out;
+}
 function swimmers() {
   const out = [];
   for (const s of life.schools) for (const m of s.fish) out.push({ sprite: art.minnow, x: m.x, y: m.y, angle: m.angle, w: 11, h: 4.2, alpha: 0.9, z: 0.12, parts: 3, bend: x => Math.sin(clock * 13 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) });
   const t = life.turtle; if (t) out.push({ sprite: art.turtle, x: t.x, y: t.y, angle: t.angle + Math.sin(clock * 1.8) * 0.05, w: 46, h: 38.6, alpha: 1, z: t.z });
+  out.push(...floatingShadows());
   deepShadow(out);
   for (const f of fishes) {
     if (f.jump || f.alpha <= 0.01) continue;
     if (!f.sprite) paintFishTop(f);
-    const L = f.len; out.push({ sprite: f.sprite, shade: f.shade, x: f.x, y: f.y, angle: f.angle, w: L * SPRITE_W, h: L * SPRITE_H, alpha: clamp(f.alpha, 0, 1), z: f.z, parts: L < 40 ? 8 : 14, bend: x => { const u = clamp(0.5 - x / L, 0, 1.15); return Math.sin(f.phase - u * 3.1) * L * 0.06 * Math.pow(u, 1.35); } });
+    const L = f.len; out.push({ sprite: f.sprite, shade: f.shade, soft: f.soft, x: f.x, y: f.y, angle: f.angle, w: L * SPRITE_W, h: L * SPRITE_H, alpha: clamp(f.alpha, 0, 1), z: f.z, parts: f.sp.id === 'eel' ? 20 : L < 40 ? 8 : 14, bend: swimBend(f) });
   }
   return out;
 }
@@ -2089,14 +2345,14 @@ function drawAfloat(c, now) {
   if (stream.p2) { c.lineCap = 'round'; c.strokeStyle = '#f3faf4'; for (const f of l.foam) { const p = streamAt(clamp(f.t, 0, 1)), q = streamAt(clamp(f.t + f.s * 0.006, 0, 1.1)), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, o = f.o * 9; c.globalAlpha = 0.42 * Math.sin(clamp(f.t / 1.12, 0, 1) * Math.PI); c.lineWidth = 1.3; c.beginPath(); c.moveTo(p.x - dy / d * o, p.y + dx / d * o); c.lineTo(q.x - dy / d * o, q.y + dx / d * o); c.stroke(); } c.globalAlpha = 1; }
   for (const s of spots) { c.globalAlpha = 0.17 * s.power * (0.8 + 0.2 * Math.sin(now * 2)); c.drawImage(softDot, s.x - s.r * 1.25, s.y - s.r * 1.1, s.r * 2.5, s.r * 2.2); c.lineWidth = 1.2; c.strokeStyle = '#fff3c4'; for (let i = 0; i < 2; i++) { const k = (now * 0.28 + i / 2) % 1; c.globalAlpha = 0.42 * s.power * (1 - k); c.beginPath(); c.ellipse(s.x, s.y, s.r * k, s.r * k * 0.92, 0, 0, TAU); c.stroke(); } } c.globalAlpha = 1;
   for (const q of l.bubbles) if (q.t > 0) { const k = q.t / q.life; c.globalAlpha = 0.75 * k; c.strokeStyle = '#eefaf6'; c.lineWidth = 0.6; c.beginPath(); c.arc(q.x + Math.sin(q.t * 7) * 1.4, q.y - k * 5, q.r * (0.4 + k * 0.6), 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(q.x - q.r * 0.3 + Math.sin(q.t * 7) * 1.4, q.y - k * 5 - q.r * 0.3, q.r * 0.22, 0, TAU); c.fill(); } c.globalAlpha = 1;
-  for (const f of l.leaves) if (!f.h && !f.off) { c.globalAlpha = 0.35; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
+  for (const f of l.leaves) if (!f.h && !f.off) { c.globalAlpha = 0.16; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
   const warm = seasonMix().winter < 0.4;
   if (warm) for (const f of l.frogs) { let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; c.drawImage(cloudDot, x - 4, y + (k - 1) * 26 - 3, 17, 15); c.globalAlpha = 1; } put(c, art.frog, x, y - (k - 1) * 18, f.angle, 14 * k, 12.3 * k); }
   const b = boatPos(), rock = Math.sin(now * 0.9) * 0.022, dx = Math.sin(now * 0.6) * 1.3, dy = Math.cos(now * 0.75) * 1.1;
-  c.globalAlpha = 0.7; c.save(); c.translate(b.x + 9, b.y + 12); c.rotate(0.07 + rock); c.drawImage(cloudDot, -36, -66, 72, 134); c.restore(); c.globalAlpha = 1;
+  c.globalAlpha = 0.36; c.save(); c.translate(b.x + 4, b.y + 5); c.rotate(0.07 + rock); c.drawImage(cloudDot, -36, -66, 72, 134); c.restore(); c.globalAlpha = 1;
   c.strokeStyle = '#c9b184'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(dock.x + 41, dock.y + 6); c.quadraticCurveTo(dock.x + 58, dock.y + 25 + dy * 2, b.x - 3 + dx, b.y - 45 + dy); c.stroke();
   put(c, art.boat, b.x + dx, b.y + dy, 0.07 + rock, 50, 104);
-  for (const d of l.ducks) { const small = d.art === 'duckling', wob = Math.sin(d.p) * 0.05; c.globalAlpha = 0.6; c.drawImage(cloudDot, d.x - (small ? 6 : 12), d.y - (small ? 4 : 8), small ? 20 : 36, small ? 18 : 31); c.globalAlpha = 1; put(c, art[d.art], d.x, d.y, d.angle + wob, 40, 26); }
+  for (const d of l.ducks) { const small = d.art === 'duckling', wob = Math.sin(d.p) * 0.05; c.globalAlpha = 0.3; c.drawImage(cloudDot, d.x - (small ? 8 : 15), d.y - (small ? 7 : 12), small ? 20 : 36, small ? 18 : 31); c.globalAlpha = 1; put(c, art[d.art], d.x, d.y, d.angle + wob, 40, 26); }
 }
 /** Things in the air. */
 function drawAloft(c, now, sky) {
@@ -2317,7 +2573,7 @@ function drawLineAndBobber(tip, now) {
   const lx = b.x + size * 0.06, ly = by - size * 0.12;
   c.lineCap = 'round'; c.strokeStyle = 'rgba(4,30,36,.2)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(tip.x + 9, tip.y + 15); c.quadraticCurveTo((tip.x + b.x) / 2 + sag + 8, (tip.y + by) / 2 + sag * 0.6 + 12, lx + 3, ly + 5 + b.height * 0.3); c.stroke();
   c.strokeStyle = 'rgba(250,250,240,.7)'; c.lineWidth = 0.75; c.beginPath(); c.moveTo(tip.x, tip.y); c.quadraticCurveTo((tip.x + b.x) / 2 + sag, (tip.y + by) / 2 + sag * 0.6, lx, ly); c.stroke();
-  c.globalAlpha = 0.85; c.drawImage(cloudDot, b.x - size * 0.42 + b.height * 0.3, b.y - size * 0.3 + b.height * 0.3, size * 1.1, size * 0.95); c.globalAlpha = 1;
+  c.globalAlpha = afloat ? 0.4 : 0.8; c.drawImage(cloudDot, b.x - size * 0.42 + b.height * 0.3, b.y - size * 0.3 + b.height * 0.3, size * 1.1, size * 0.95); c.globalAlpha = 1;
   c.save(); c.translate(b.x, by + low * size * 0.2); c.rotate(lean);
   if (afloat) {                                    // the part below the surface, seen dimly through the water
     c.globalAlpha = 0.34; c.drawImage(art.bobber, -size / 2, -size * 0.6, size, size);
@@ -2338,6 +2594,7 @@ function draw(now, dt = 1 / 60) {
   if (water.ok) { water.render(now, dt, sky, swimmers()); c.clearRect(0, 0, W, H); }
   else {
     c.drawImage(layers.back, 0, 0, W, H);
+    for (const it of floatingShadows()) { c.globalAlpha = it.alpha; put(c, it.sprite, it.x, it.y, it.angle, it.w, it.h); } c.globalAlpha = 1;
     for (const f of [...fishes].sort((a, b) => b.z - a.z)) if (!f.jump) drawFishTop(f);
     drawCaustics(now, 0.25 + 0.75 * sky.sun);
     drawSurface(now, sky.sun);
@@ -2470,7 +2727,7 @@ function refreshHud() {
   setText($('coins'), fmtCoins(save.coins));
   $('coins').setAttribute('aria-label', fmtCoins(save.coins) + ' coins');
   setText($('gear'), `${rod().name} + ${reel().name}`);
-  setText($('last'), save.last ? `Last catch: ${speciesById[save.last.id].name}, ${fmtKg(save.last.kg)}` : 'No catches yet');
+  setText($('last'), save.last ? `Last catch: ${fishName(save.last)}, ${fmtKg(save.last.kg)}` : 'No catches yet');
   setText($('basketLabel'), save.basket.length ? `Basket (${save.basket.length})` : 'Basket');
   setText($('muteLabel'), save.muted ? 'Quiet' : 'Sound');
   $('mute').classList.toggle('quiet', save.muted); $('mute').setAttribute('aria-pressed', String(!save.muted));
@@ -2508,10 +2765,10 @@ function showCard(f, note) {
   const sp = speciesById[f.id], c = $('cardFish'), g = c.getContext('2d');
   g.clearRect(0, 0, c.width, c.height);
   g.save(); g.globalAlpha = 0.28; g.translate(c.width / 2 + 8, c.height * 0.5 + 92); g.scale(1, 0.13); g.drawImage(cloudDot, -330, -160, 660, 320); g.restore();
-  drawFishSide(g, sp, c.width / 2 - 6, c.height * 0.47, 690, false, seedOf(f));
-  setText($('cardName'), sp.name);
-  setText($('cardRarity'), `${RARITY[sp.rarity].name}, ${describeFish(traitsOf(seedOf(f)))}`); $('cardRarity').style.color = RARITY[sp.rarity].color;
-  setText($('cardWeight'), fmtKg(f.kg));
+  drawFishSide(g, sp, c.width / 2 - 6, c.height * 0.47, sp.id === 'paddlefish' || sp.id === 'gar' ? 660 : 690, false, seedOf(f), ageOf(sp, f.kg));
+  setText($('cardName'), fishName(f));
+  setText($('cardRarity'), `${RARITY[sp.rarity].name}, ${describeFish(f)}`); $('cardRarity').style.color = RARITY[sp.rarity].color;
+  setText($('cardWeight'), `${fmtKg(f.kg)}, ${fmtLength(lengthCm(f))}`);
   $('cardNote').replaceChildren(...note.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
   $('cardSell').innerHTML = `Sell for ${fmtCoins(valueOf(f))} <kbd>S</kbd>`;
   $('card').hidden = false;
@@ -2549,23 +2806,26 @@ function renderPanel() {
   } else if (tab === 'basket') {
     const shown = save.basket.map((f, i) => ({ f, i })).reverse().slice(0, 80);
     body.innerHTML = `<div class="bar"><h3>Your basket</h3>${sellAllButton()}</div>` + (shown.length
-      ? shown.map(({ f, i }) => `<div class="item"><canvas width="312" height="156" data-fish="${f.id}" data-seed="${seedOf(f)}"></canvas><div>${speciesById[f.id].name}<small>${fmtKg(f.kg)}${f.bonus ? `, +${Math.round(f.bonus * 100)}% for a clean catch` : ''}</small></div><button data-act="sell" data-arg="${i}">Sell for ${fmtCoins(valueOf(f))}</button></div>`).join('')
+      ? shown.map(({ f, i }) => `<div class="item"><canvas width="312" height="156" data-fish="${f.id}" data-seed="${seedOf(f)}" data-kg="${f.kg}"></canvas><div>${fishName(f)}<small>${fmtKg(f.kg)}, ${fmtLength(lengthCm(f))}${f.bonus ? `, +${Math.round(f.bonus * 100)}% for a clean catch` : ''}</small></div><button data-act="sell" data-arg="${i}">Sell for ${fmtCoins(valueOf(f))}</button></div>`).join('')
         + (save.basket.length > 80 ? `<p>And ${save.basket.length - 80} older fish.</p>` : '')
       : '<p>Nothing here yet. Fish you keep are stored here until you sell them.</p>');
   } else {
     const found = Object.keys(save.records).length;
     body.innerHTML = `<div class="stats"><div><b>${fmtCoins(save.totalCaught)}</b><span>fish caught</span></div><div><b>${fmtKg(save.totalKg)}</b><span>total weight</span></div><div><b>${found} of ${SPECIES.length}</b><span>species found</span></div></div>
-      <p>It is ${seasonNow()}, ${skyAt(save.time).name.toLowerCase()}, and ${seasonNow() === 'winter' && weather.kind === 'rain' ? 'snowing' : { clear: 'clear', windy: 'windy', rain: 'raining', storm: 'stormy', fog: 'foggy' }[weather.kind]}. ${(b => b.length ? 'Biting well now: ' + b.join(', ') + '.' : '')(SPECIES.filter(sp => save.records[sp.id] && likesNow(sp)).map(sp => sp.name))}</p>
-      <h3>Personal bests</h3>` + SPECIES.map(sp => {
+      <p>It is ${seasonNow()}, ${skyAt(save.time).name.toLowerCase()}, and ${seasonNow() === 'winter' && weather.kind === 'rain' ? 'snowing' : { clear: 'clear', windy: 'windy', rain: 'raining', storm: 'stormy', fog: 'foggy' }[weather.kind]}. ${(b => b.length ? 'Biting well now: ' + b.slice(0, 5).join(', ') + (b.length > 5 ? ` and ${b.length - 5} more` : '') + '.' : '')(SPECIES.filter(sp => save.records[sp.id] && likesNow(sp) && (!sp.only || sp.only === seasonNow())).sort((a, b) => b.rarity - a.rarity).map(sp => sp.name))}</p>
+      <p>${(n => n ? `Rare colour forms found: ${n}.` : 'Watch for fish in rare colours. They sell for far more.')(Object.values(save.records).reduce((n, r) => n + (r.forms || []).length, 0))}</p>` + RARITY.map((tier, level) => { const group = SPECIES.filter(sp => sp.rarity === level); return `
+      <h3>${tier.name} <small>${group.filter(sp => save.records[sp.id]).length} of ${group.length}</small></h3>` + group.map(sp => {
         const r = save.records[sp.id], where = sp.depth[0] >= 0.6 ? 'deep water' : sp.depth[0] >= 0.3 ? 'mid to deep water' : 'shallows and open water';
-        return `<div class="item"><canvas width="312" height="156" data-fish="${sp.id}" ${r ? `data-seed="${r.seed}"` : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small><span style="color:${RARITY[sp.rarity].color}">${RARITY[sp.rarity].name}</span>, ${where}${(l => l.length ? ', likes ' + l.join(' and ') : '')([...(sp.night ? ['the night'] : []), ...(LIKES[sp.id] || []).map(k => ({ windy: 'wind', storm: 'storms' })[k] || k)])}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}</div>`;
-      }).join('') + `<div class="foot"><button data-act="units">Show weights in ${save.units === 'kg' ? 'lb' : 'kg'}</button><button data-act="reset">Start over</button></div>
+        return `<div class="item"><canvas width="312" height="156" data-fish="${sp.id}" ${r ? `data-seed="${r.seed}" data-kg="${r.best}"` : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small>${sp.only ? `Only in ${sp.only}, ` : ''}${sp.only ? where : where[0].toUpperCase() + where.slice(1)}${(l => l.length ? ', likes ' + l.join(', ').replace(/, ([^,]*)$/, ' and $1') : '')([...(sp.night ? ['the night'] : []), ...(LIKES[sp.id] || []).map(k => ({ windy: 'wind', storm: 'storms' })[k] || k)])}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}${r && r.forms && r.forms.length ? `<div class="forms">${r.forms.map(k => `<i style="background:${FORMS[k].colors ? FORMS[k].colors[1] : 'linear-gradient(135deg,#f8f1e8 50%,#4c4438 50%)'}"></i>${FORMS[k].name}`).join(' ')}</div>` : ''}</div>`;
+      }).join(''); }).join('') + `<div class="foot"><button data-act="units">Show weights in ${save.units === 'kg' ? 'lb' : 'kg'}</button><button data-act="reset">Start over</button></div>
       <h3>Move your progress</h3><p id="moveNote">Copy a code here, then paste it into Stillwater on another device or address.</p>
       <textarea id="moveCode" aria-label="Progress code" placeholder="Paste a progress code here" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
       <div class="foot" style="margin-top:8px"><button data-act="copyCode">Copy my progress</button><button data-act="loadCode">Load this code</button></div>
       <p style="margin-top:18px">Version ${VERSION}</p>`;
   }
-  for (const c of body.querySelectorAll('canvas[data-fish]')) drawFishSide(c.getContext('2d'), speciesById[c.dataset.fish], 154, 74, 268, !!c.dataset.hidden, Number(c.dataset.seed) || 1);
+  // Paint what is on screen first and the rest over the next moments, so the page opens at once
+  const list = [...body.querySelectorAll('canvas[data-fish]')], paint = n => { for (const c of list.splice(0, n)) { const sp = speciesById[c.dataset.fish]; drawFishSide(c.getContext('2d'), sp, 154, 74, 268, !!c.dataset.hidden, Number(c.dataset.seed) || 1, ageOf(sp, Number(c.dataset.kg) || 0)); } if (list.length && list[0].isConnected) requestAnimationFrame(() => paint(3)); };
+  paint(9);
 }
 /** Progress as a block of text, for moving between devices or addresses. */
 const makeCode = () => btoa(JSON.stringify(save));

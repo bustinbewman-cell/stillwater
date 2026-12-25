@@ -6,6 +6,7 @@ All game balance (fish, prices, rods, reels, the reeling minigame) is in the
 "TWEAK ME" section of `index.html`. Reeling difficulty is in `REEL_GAME` and `FIGHT_STYLES`.
 
 How each species looks (outline, fins, markings) is in `LOOKS` and `BODIES`.
+Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
 
