@@ -67,7 +67,13 @@
   #fight { width: min(420px, 94vw); color: var(--cream); text-shadow: 0 1px 2px #160b04; background: var(--plank); border: 1px solid #22140a; border-radius: 10px 8px 11px 9px; box-shadow: var(--raise); padding: 9px 14px; }
   #fight .row { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
   #fight .row b { font-size: 18px; }
-  #fight .row:last-child span { font-size: 14px; color: #e6d6b2; }
+  #fight .row:last-child { gap: 14px; }
+  .gauge { flex: 1; display: flex; align-items: center; gap: 7px; font-size: 14px; color: #e6d6b2; }
+  .gauge div { flex: 1; height: 11px; padding: 2px; border-radius: 6px; background: rgba(14,7,2,.65); box-shadow: inset 0 1px 3px rgba(0,0,0,.7), 0 1px 0 rgba(255,232,190,.18); }
+  .gauge i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(#cfe39a, #7ea24c); transform-origin: 0 50%; }
+  .gauge.warm i { background: linear-gradient(#f8d98a, #cc8c2c); } .gauge.hot i { background: linear-gradient(#ff9a78, #c2331c); }
+  .gauge.hot span { color: #ffb59c; font-weight: 700; } .gauge.hot { animation: shiver .16s linear infinite alternate; }
+  @keyframes shiver { from { transform: translateX(-1px); } to { transform: translateX(1px); } }
   #meterFrame { margin: 6px 0; padding: 4px; border-radius: 13px; background: var(--brass); box-shadow: 0 1px 0 rgba(255,238,190,.5) inset, 0 2px 5px rgba(0,0,0,.55); }
   #meter { height: 34px; border-radius: 9px; overflow: hidden; background: linear-gradient(#0b2a31, #1d5256 60%, #28666a); position: relative; }
   #meter i { position: absolute; inset: 0; transform-origin: 0 50%; will-change: transform; }
@@ -171,7 +177,7 @@
     <div class="row"><span id="fightMsg"></span><b id="fightDist"></b></div>
     <div id="meterFrame"><div id="meter"><i id="zone"></i><i id="sweet"></i><i id="marker"></i></div></div>
     <div id="reeled"><i></i></div>
-    <div class="row"><span>Hold: right. Let go: left.</span><button id="letGo">Let it go <kbd>Q</kbd></button></div>
+    <div class="row"><div class="gauge" id="lineGauge"><span>Line</span><div><i></i></div></div><div class="gauge" id="hookGauge"><span>Hook</span><div><i></i></div></div><button id="letGo">Let it go <kbd>Q</kbd></button></div>
   </div>
   <div id="prompt"></div>
 </div>
@@ -200,7 +206,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.4';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.5';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -209,6 +215,7 @@ const CONFIG = {
   dayLength: 480,                 // seconds for a full dawn-to-dawn cycle
   ambientFish: 30,                // fish visibly swimming in the lake
   fishLife: [35, 100],            // seconds a fish stays up before sinking back to the bottom
+  seasonDays: 1.25,               // game days in each season
   biteWait: [2.5, 7],             // seconds before a fish takes interest [min, max]
   weightSkew: 2.2,                // higher = big specimens are rarer
   sellMultiplier: 1,              // raise for faster progress
@@ -313,21 +320,39 @@ const REELS = [
   { name:'Still Moon',        price:6800, speed:7.0, line:115 },
 ];
 
-/* The reeling minigame. Keep the marker inside the green zone to bring the fish in.
-   Pairs are [easiest fish, hardest fish]; everything between is blended. */
+/* The reeling minigame. Keep the marker in the green to bring the fish in, without
+   straining the line. Pairs are [easiest fish, hardest fish]; the rest is blended. */
 const REEL_GAME = {
-  zoneWidth:   [0.27, 0.19],   // share of the bar covered by the green zone
-  zoneSpeed:   [0.20, 0.34],   // how fast the zone moves (bar lengths per second)
-  zoneRest:    [1.2, 0.65],    // average pause before the zone moves again, in seconds
-  runBoost:    1.45,           // zone speed while the fish makes a run
-  lineLoss:    [0.6, 1.5],     // metres per second the fish takes while you are outside the zone
-  markerSpeed: 0.66,           // how fast the marker moves when you hold or let go
+  zoneWidth:   [0.19, 0.17],   // share of the bar covered by the green zone
+  zoneSpeed:   [0.34, 0.36],   // how fast the zone moves (bar lengths per second)
+  zoneRest:    [1.0, 0.6],     // average pause before the zone moves again, in seconds
+  runBoost:    1.4,            // zone speed while the fish makes a run
+  lineLoss:    [0.8, 1.8],     // metres per second the fish takes while you are outside the zone
+  markerSpeed: 0.68,           // how fast the marker moves when you hold or let go
+  reelIn:      0.56,           // share of the reel's speed you get in the zone
   sweetSpot:   1.45,           // reeling boost in the bright middle of the zone
+  strain:      [1.24, 1.50],   // how far holding pulls the line; above 1 it will snap if you never ease off
+  strainUp: 0.80, strainDown: 0.95,   // how quickly strain builds and eases
+  hookTime:    [6, 4.4],       // seconds outside the zone before the fish throws the hook
+  hookHeal:    0.22,           // how quickly the hook sets again while you are in the zone
   bonus: [                     // sale bonus by share of the fight spent in the zone
-    { from: 0.88, extra: 0.5,  name: 'Perfect catch' },
-    { from: 0.7,  extra: 0.2,  name: 'Clean catch' },
+    { from: 0.86, extra: 0.5,  name: 'Perfect catch' },
+    { from: 0.68, extra: 0.2,  name: 'Clean catch' },
   ],
 };
+/* How each kind of fish fights. Numbers multiply the settings above.
+   speed, rest, reach = how the green zone moves   pull = strain on the line
+   dive = how narrow the zone gets during a run    fake = chance to feint one way and go the other */
+const FIGHT_STYLES = {
+  steady: { speed:1.1,  rest:1,    reach:1,    pull:1,    dive:1,    fake:0,    hint:'A steady swimmer' },
+  dart:   { speed:1.25, rest:1.7,  reach:1.2, pull:1,    dive:1,    fake:0,    hint:'It waits, then bolts' },
+  zigzag: { speed:1.45, rest:0.4,  reach:0.75, pull:0.92, dive:1,    fake:0.35, hint:'Quick and full of tricks' },
+  bull:   { speed:0.72, rest:0.75, reach:1.1,  pull:1.08, dive:1,    fake:0,    hint:'Slow, but very heavy. Mind the line' },
+  diver:  { speed:0.95, rest:1,    reach:0.95, pull:0.98, dive:0.74, fake:0,    hint:'It dives. The green will shrink' },
+  wild:   { hint:'Old and cunning. Expect anything' },          // switches between all of the others
+};
+const FIGHTS_LIKE = { bluegill:'steady', roach:'steady', perch:'zigzag', tench:'bull', bass:'dart', rainbow:'zigzag', walleye:'diver', carp:'bull', channel:'bull',
+  pike:'dart', laker:'diver', koi:'zigzag', musky:'dart', wels:'bull', sturgeon:'diver', moonkoi:'wild', elder:'wild' };
 
 /* Time-of-day tint: t = 0..1 through the day, mul = colour multiplied over the scene */
 const SKY = [
@@ -380,7 +405,7 @@ function makeCanvas(w, h) {
    ===================================================================== */
 function freshSave() {
   return { coins: 0, rod: 0, reel: 0, basket: [], records: {}, totalKg: 0, totalCaught: 0,
-           last: null, muted: false, units: 'kg', time: 0.1, rev: 0 };
+           last: null, muted: false, units: 'kg', time: 0.1, year: 0.3, sawSpot: false, rev: 0 };
 }
 /** Read the save, ignoring anything missing or damaged. */
 function loadSave() {
@@ -411,7 +436,7 @@ function readSave(text) {
     s.muted = !!raw.muted;
     s.units = raw.units === 'lb' ? 'lb' : 'kg';
     s.time = num(raw.time, 0.1) % 1;
-    s.rev = num(raw.rev, 0);
+    s.rev = num(raw.rev, 0); s.year = num(raw.year, 0.3) % 4; s.sawSpot = !!raw.sawSpot;
   } catch (e) { /* damaged: keep whatever was readable */ }
   return s;
 }
@@ -809,6 +834,8 @@ function buildLayers() {
   const box = { x: dock.x - 72, y: dock.y - 34, w: 144, h: H - dock.y + 50 };   // the dock has its own picture, so the wind does not move it
   layers.dock = makeCanvas(box.w * k, box.h * k); layers.dock.box = box;
   const dg = layers.dock.getContext('2d'); dg.setTransform(k, 0, 0, k, -box.x * k, -box.y * k); drawDock(dg);
+  layers.dockSnow = makeCanvas(layers.dock.width, layers.dock.height); const sg = layers.dockSnow.getContext('2d'), sr = seeded(12); sg.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
+  for (let i = 0; i < 420; i++) { const x = dock.x + (sr() - 0.5) * 78, y = dock.y - 5 + sr() * (H - dock.y + 10), side = Math.abs(x - dock.x) / 39; if (sr() > 0.25 + side * 0.75) continue; sg.fillStyle = `rgba(${236 + sr() * 16},${242 + sr() * 10},250,${0.55 + sr() * 0.4})`; sg.beginPath(); blob(sg, x, y, 2 + sr() * 6 * (0.4 + side), 1.6 + sr() * 3.4, sr); sg.fill(); }
   const trees = [];                                 // trees fill the land around the lake
   for (let i = 0; i < 700 && trees.length < 90; i++) {
     const x = rnd() * W, y = rnd() * H, r = 26 + rnd() * 36;
@@ -879,25 +906,25 @@ const fishes = [];
 const isNight = () => save.time > 0.72 && save.time < 0.97;
 
 /** Choose a species for this depth. There is always an answer, so fish never run out. */
-function rollSpecies(depth) {
+function rollSpecies(depth, hot) {
   const weights = SPECIES.map(s => {
     const miss = Math.max(s.depth[0] - depth, depth - s.depth[1], 0);
-    return miss > 0.08 ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1);
+    return miss > 0.08 ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1) * Math.pow(2, likesNow(s)) * (hot ? 1 + s.rarity * 0.9 : 1);
   });
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < SPECIES.length; i++) { r -= weights[i]; if (r < 0) return SPECIES[i]; }
   return SPECIES[0];
 }
-function rollWeight(sp) {
-  return Math.round(lerp(sp.kg[0], sp.kg[1], Math.pow(Math.random(), CONFIG.weightSkew)) * 100) / 100;
+function rollWeight(sp, hot) {
+  return Math.round(lerp(sp.kg[0], sp.kg[1], Math.pow(Math.random(), CONFIG.weightSkew * (hot ? 0.7 : 1))) * 100) / 100;
 }
 const tooHeavy = f => f.kg > rod().maxKg * 1.25;    // beyond this a fish will not commit to the bait
 const fishLength = kg => 14 + 26 * Math.pow(kg, 0.34);
 
-function makeFish(x, y, mustFitRod) {
+function makeFish(x, y, mustFitRod, hot = false) {
   const depth = depthAt(x, y);
   let sp, kg, tries = 0;
-  do { sp = rollSpecies(depth); kg = rollWeight(sp); } while (mustFitRod && tooHeavy({ kg }) && ++tries < 60);
+  do { sp = rollSpecies(depth, hot); kg = rollWeight(sp, hot); } while (mustFitRod && tooHeavy({ kg }) && ++tries < 60);
   if (mustFitRod && tooHeavy({ kg })) { sp = SPECIES[0]; kg = rollWeight(sp); }
   return { id: sp.id, sp, kg, seed: 1 + Math.floor(Math.random() * 1e9), wake: [], len: fishLength(kg), x, y, angle: rand(0, TAU), speed: 14, phase: rand(0, TAU), z: 1, zGoal: rand(0.04, 0.4), zWait: rand(6, 18), jump: 0,   // z: 0 = just under the surface, 1 = out of sight on the bottom
            alpha: 0, mode: 'wander', goal: null, rest: 0, life: rand(...CONFIG.fishLife), shy: 0 };
@@ -966,25 +993,28 @@ function sendAway(f) { f.mode = 'leave'; f.goal = randomWater(); }
 
 /* =====================================================================
    7. THE FIGHT - the reeling minigame. Kept separate from drawing and input.
-   Holding moves the marker right, letting go drifts it left. Inside the green
-   zone the fish comes in; outside it takes line back. The fish never escapes.
+   Holding moves the marker right, letting go drifts it left. Inside the green zone
+   the fish comes in; outside it takes line and works the hook loose. Holding also
+   strains the line, which snaps if it never gets a rest.
    ===================================================================== */
 function newFight(fish, rodStats, reelStats, dist, angle) {
   const over = Math.max(1, fish.kg / rodStats.maxKg);     // straining the rod makes it much harder
   const load = fish.sp.fight * Math.pow(fish.kg / reelStats.line, 0.7) * over * over;
   const pull = clamp(load, RARITY[fish.sp.rarity].minPull, 1.6);
-  return { pull, hard: clamp(0.08 + (pull - 0.12) / 1.3, 0, 1), speed: reelStats.speed, dist, startDist: dist, angle, base: angle,
+  return { pull, hard: clamp(0.16 + (pull - 0.12) / 1.45, 0, 1), speed: reelStats.speed, dist, startDist: dist, angle, base: angle, style: FIGHTS_LIKE[fish.sp.id] || 'steady', mood: FIGHT_STYLES.steady, side: 1, fakeIn: 0,
+           strain: 0, over: 0, hook: 1, lost: '',
            marker: 0.2, markerVel: 0, zone: 0.36, zoneVel: 0, goal: 0.36, wait: 1.2, inZone: false, sweet: false,
            grip: 0, vel: 0, stamina: 1, running: false, wild: 0, timer: rand(3, 4.5),
            started: false, time: 0, goodTime: 0, outTime: 0 };
 }
 const hardness = (pair, f) => lerp(pair[0], pair[1], f.hard);
 /** Half the zone's width. It opens up a little as the fish tires. */
-const zoneHalf = f => hardness(REEL_GAME.zoneWidth, f) / 2 * (1 + 0.35 * (1 - f.stamina));
+const zoneHalf = f => hardness(REEL_GAME.zoneWidth, f) / 2 * (1 + 0.3 * (1 - f.stamina)) * lerp(1, f.mood.dive || 1, f.wild);
+function pickMood(f) { const all = ['steady', 'dart', 'zigzag', 'bull', 'diver']; f.mood = FIGHT_STYLES[f.style === 'wild' ? all[Math.floor(Math.random() * all.length)] : f.style]; }
 
 function stepFight(f, holding, dt) {
-  if (holding) f.started = true;
-  if (!f.started) return;                                  // the fish waits until you are ready
+  if (holding && !f.started) { f.started = true; pickMood(f); }
+  if (!f.started || f.lost) return;                                  // the fish waits until you are ready
   f.time += dt;
 
   // Your marker
@@ -997,18 +1027,21 @@ function stepFight(f, holding, dt) {
   if (f.timer <= 0) {
     f.running = !f.running && f.stamina > 0.12;
     f.timer = f.running ? rand(1.2, 2.2) : rand(2.6, 5) * (1.2 - 0.5 * f.hard);
-    if (f.running) f.wait = 0;
+    if (f.running) f.wait = 0; else pickMood(f);
   }
-  const half = zoneHalf(f), low = 0.05 + half, high = 0.95 - half;    // never touches the ends, so parking there does not work
+  f.wild += ((f.running ? 1 : 0) - f.wild) * (1 - Math.exp(-3 * dt));      // eases between resting and running
+  const mood = f.mood, half = zoneHalf(f), low = 0.05 + half, high = 0.95 - half;    // never touches the ends, so parking there does not work
   f.wait -= dt * (f.running ? 2.5 : 1);
   if (f.wait <= 0) {                                       // pick somewhere new to swim
-    const reach = lerp(0.26, 0.55, f.hard) * (f.running ? 1.3 : 1);
-    let to = f.zone + rand(0.45, 1) * reach * (Math.random() < 0.5 ? -1 : 1);
-    if (to < low || to > high) to = 2 * f.zone - to;       // turn round at the ends
-    f.goal = clamp(to, low, high);
-    f.wait = hardness(REEL_GAME.zoneRest, f) * rand(0.6, 1.4) + Math.abs(f.goal - f.zone) / hardness(REEL_GAME.zoneSpeed, f) * 0.7;
+    const reach = lerp(0.26, 0.5, f.hard) * mood.reach * (f.running ? 1.3 : 1);
+    f.side = mood === FIGHT_STYLES.zigzag ? -f.side : Math.random() < 0.5 ? -1 : 1;
+    let to = f.zone + rand(0.45, 1) * reach * f.side;
+    if (to < low || to > high) { to = 2 * f.zone - to; f.side = -f.side; }       // turn round at the ends
+    f.goal = clamp(to, low, high); f.fakeIn = Math.random() < mood.fake ? rand(0.18, 0.32) : 0;
+    f.wait = hardness(REEL_GAME.zoneRest, f) * mood.rest * rand(0.6, 1.4) + Math.abs(f.goal - f.zone) / (hardness(REEL_GAME.zoneSpeed, f) * mood.speed) * 0.7;
   }
-  const top = hardness(REEL_GAME.zoneSpeed, f) * (f.running ? REEL_GAME.runBoost : 1) * (0.55 + 0.45 * f.stamina);
+  if (f.fakeIn > 0 && (f.fakeIn -= dt) <= 0) f.goal = clamp(2 * f.zone - f.goal, low, high);   // that was a feint
+  const top = hardness(REEL_GAME.zoneSpeed, f) * mood.speed * (f.running ? REEL_GAME.runBoost : 1) * (0.55 + 0.45 * f.stamina);
   f.zoneVel += (clamp((f.goal - f.zone) * 4, -top, top) - f.zoneVel) * (1 - Math.exp(-6 * dt));
   f.zone = clamp(f.zone + f.zoneVel * dt, low, high);
 
@@ -1021,11 +1054,19 @@ function stepFight(f, holding, dt) {
   f.grip += ((f.inZone ? 1 : 0) - f.grip) * (1 - Math.exp(-(f.inZone ? 7 : 4) * dt));
 
   const tired = 1 - 0.35 * f.hard * f.stamina;
-  const inSpeed = f.speed * 0.72 * tired * (f.sweet ? REEL_GAME.sweetSpot : 1);
+  const inSpeed = f.speed * REEL_GAME.reelIn * tired * (f.sweet ? REEL_GAME.sweetSpot : 1);
   const want = f.inZone ? -inSpeed : settling || f.dist > f.startDist + 6 ? 0 : hardness(REEL_GAME.lineLoss, f) * (0.4 + 0.6 * f.stamina);
   f.vel += (want - f.vel) * (1 - Math.exp(-6 * dt));       // no sudden changes of speed
   f.dist += f.vel * dt;
   f.stamina = Math.max(0, f.stamina - dt * (f.inZone ? 0.05 : 0.012) * (1.3 - 0.6 * f.hard));
+
+  // The line: holding strains it, more so in a run; letting go rests it
+  const load = holding ? hardness(REEL_GAME.strain, f) * mood.pull * lerp(1, 1.26, f.wild) * (0.72 + 0.28 * f.stamina) : 0;
+  f.strain = clamp(f.strain + (load - f.strain) * (1 - Math.exp(-(load > f.strain ? REEL_GAME.strainUp : REEL_GAME.strainDown) * dt)), 0, 1);
+  // The hook: works loose while the fish has its own way
+  if (!settling) f.hook = clamp(f.hook + dt * (f.inZone ? REEL_GAME.hookHeal : -1 / hardness(REEL_GAME.hookTime, f)), 0, 1);
+  f.over = f.strain >= 0.985 ? f.over + dt : 0;                             // a last moment to let go
+  if (f.over > 0.4) f.lost = 'line'; else if (f.hook <= 0) f.lost = 'hook';
 }
 /** Share of the fight spent in the zone, not counting the first moments. */
 const cleanliness = f => clamp(f.goodTime / Math.max(0.5, f.time - 0.8), 0, 1);
@@ -1057,7 +1098,7 @@ function clampAim(x, y) {
   return { x: dock.x + Math.cos(a) * d, y: dock.y + Math.sin(a) * d };
 }
 /** How hard the line is pulling, 0..1, for the bend of the rod. */
-const lineLoad = f => f.started ? clamp((0.3 + 0.5 * f.hard) * (0.45 + 0.55 * f.grip) + 0.2 * f.wild, 0, 1) : 0.1;
+const lineLoad = f => f.started ? clamp((0.2 + 0.4 * f.hard) * (0.45 + 0.55 * f.grip) + 0.2 * f.wild + 0.35 * f.strain, 0, 1) : 0.1;
 function rodTip() {
   let back = 0;
   if (game.state === 'casting') back = game.t < 0.45 ? Math.sin(game.t / 0.45 * Math.PI / 2) : Math.max(0, 1 - (game.t - 0.45) * 7);
@@ -1078,7 +1119,7 @@ function retrieve() {
   setState('retrieve');
 }
 function startWaiting() {
-  game.wait = rand(...CONFIG.biteWait); game.fish = null; game.nibbles = 0;
+  game.wait = rand(...CONFIG.biteWait) * (spotAt(game.bobber.x, game.bobber.y) ? 0.5 : 1); game.fish = null; game.nibbles = 0;
   setState('waiting');
 }
 /** Interest a visible fish near the bobber, or bring a new one up from below. */
@@ -1089,9 +1130,10 @@ function attractFish() {
     const d = Math.hypot(f.x - b.x, f.y - b.y);
     if (f.mode === 'wander' && f.life > 0 && f.z < 0.6 && !f.jump && !f.shy && d < best) { best = d; near = f; }
   }
-  if (!near || Math.random() < 0.25) {
+  const hot = !!spotAt(b.x, b.y);
+  if (!near || hot || Math.random() < 0.25) {
     // Roll the fish for the water under the bobber, then start it a little way off
-    near = makeFish(b.x, b.y, true);
+    near = makeFish(b.x, b.y, true, hot);
     for (let i = 0; i < 12; i++) {
       const a = rand(0, TAU), d = rand(100, 170), x = b.x + Math.cos(a) * d, y = b.y + Math.sin(a) * d;
       if (inWater(x, y, 0.93)) { near.x = x; near.y = y; near.angle = a + Math.PI; break; }
@@ -1137,11 +1179,10 @@ function updateWaiting(dt) {
   }
 }
 function updateHooked(dt) {
-  const f = game.fish, fi = game.fight, b = game.bobber, before = fi.dist, wasOut = fi.outTime;
+  const f = game.fish, fi = game.fight, b = game.bobber, before = fi.dist, wasOut = fi.outTime, before2 = fi.strain;
   stepFight(fi, game.holding, dt);
   if (wasOut < 0.35 && fi.outTime >= 0.35 && fi.time > 1.5) { sound.slip(); buzz(12); }
   const ease = 1 - Math.exp(-3 * dt);
-  fi.wild += ((fi.running ? 1 : 0) - fi.wild) * ease;                 // blends between resting and running
   const sway = (fi.zone - 0.5) * 0.75;                                // the fish swims left and right along with the green zone
   const angle = fi.angle + (fi.base + sway - fi.angle) * Math.min(1, dt * 1.5);
   let x = dock.x + Math.cos(angle) * fi.dist * dock.m, y = dock.y + Math.sin(angle) * fi.dist * dock.m;
@@ -1162,6 +1203,8 @@ function updateHooked(dt) {
   if (Math.random() < dt * (fi.running ? 7 : 2)) addRipple(x + rand(-8, 8), y + rand(-8, 8), rand(18, 44), fi.running ? 0.55 : 0.3);
   if (fi.started) game.spin += dt * (fi.inZone ? (fi.sweet ? 17 : 11) : -4);
   if (fi.inZone && fi.started) sound.reel(dt, fi.sweet ? 1.4 : 0.9);
+  if (fi.strain > 0.8 && before2 <= 0.8) { sound.creak(); buzz(18); }
+  if (fi.lost) return escape();
   if (fi.dist <= 2.6) land();
 }
 function land() {
@@ -1187,6 +1230,15 @@ function closeCard(sell) {
   if (sell) { const f = save.basket.pop(); save.coins += valueOf(f); sound.coins(); toast(`Sold for ${fmtCoins(valueOf(f))} coins`); }
   $('card').hidden = true;
   persist(); setState('idle'); refreshHud();
+}
+/** The fish wins this one. Nothing is lost but the fish. */
+function escape() {
+  const f = game.fish, snapped = game.fight.lost === 'line', b = game.bobber;
+  toast(snapped ? `The line snapped! The ${f.sp.name} is gone. Let go now and then to rest the line.` : `The ${f.sp.name} threw the hook! Stay with the green to keep it on.`);
+  if (snapped) sound.snap(); else sound.slip();
+  buzz(45); splash(b.x, b.y, 0.7);
+  sendAway(f); f.speed = 110; game.fish = null; game.fight = null; game.holding = false;
+  retrieve();
 }
 function letGo() {
   if (game.state !== 'hooked') return;
@@ -1576,8 +1628,18 @@ const water = (() => {
   const COPY = HEAD + 'varying vec2 uv; uniform sampler2D tex; void main(){ gl_FragColor = vec4(texture2D(tex, uv).rgb,1.); }';
   const SURFACE = HEAD + `
     varying vec2 uv; uniform sampler2D scene, front, slope, mask, tile, cloud, web;
-    uniform vec2 size; uniform float time, sun, rain, wind; uniform vec3 tint, lamp;
+    uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season;
     float clouds(vec2 p){ return texture2D(cloud, p/1500.+time*vec2(.0052,.0021)).r*.65 + texture2D(cloud, p/620.+time*vec2(.009,.002)).r*.35; }
+    // Dress grass and trees for the season: x = spring, y = autumn, z = winter
+    vec3 dress(vec3 c, vec2 p, float a, float tree){
+      float n = texture2D(cloud, p/300.).r, n2 = texture2D(cloud, p/85.+.37).r, l = dot(c, vec3(.3,.55,.15)), leaf = smoothstep(.012,.06, c.g-max(c.r*.99,c.b));
+      c = mix(c, c*vec3(1.08,1.17,.92), season.x*leaf);
+      c = mix(c, vec3(1.,.76,.84)*(.42*a+l*1.15), season.x*leaf*(tree > .5 ? smoothstep(.50,.58,n)*smoothstep(.36,.5,texture2D(cloud,p/38.).r)*.85 : smoothstep(.70,.76,texture2D(cloud,p/24.).r)*.7));
+      c = mix(c, mix(vec3(1.95,.86,.28), vec3(1.65,1.18,.34), smoothstep(.40,.60,n))*l*1.12, season.y*leaf*(tree > .5 ? .86 : .42));
+      if(tree < .5) c = mix(c, c*vec3(1.16,.98,.72), season.y*.6);
+      c = mix(c, l*vec3(.98,1.02,1.10), season.z*.7);
+      return mix(c, vec3(.89,.93,.98)*(a*.66+l*.85), season.z*smoothstep(.34,.66, n2*.62+l*1.15/max(a,.2))*.9);
+    }
     void main(){
       vec2 p = uv*size; vec4 m = texture2D(mask, uv); float wet = smoothstep(.35,.65,m.r);
       float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;       // patches of wind crossing the lake
@@ -1598,11 +1660,18 @@ const water = (() => {
         lit += vec3(.80,.88,.82)*(smoothstep(.72,1.,lap)*smoothstep(.2,.85,m.b)*.17 + smoothstep(.88,1.,m.b)*.10);
         col = mix(col, lit, wet);
       }
+      if(wet < .999) col = mix(dress(col, p, 1., 0.), col, wet);
+      float ice = season.z*smoothstep(.40,.60, m.b*.9+(texture2D(cloud,p/210.).r-.5)*.55)*wet*step(.3,m.b);           // ice grows in from the bank
+      if(ice > .001){ float crack = texture2D(web, p/210.).a; col = mix(col, vec3(.70,.82,.88)+.16*texture2D(cloud,p/120.).r+crack*crack*.22, ice*.84); }
       float shade = smoothstep(.50,.68, clouds(p+vec2(150.,210.)))*sun;                                  // cloud shadows sliding over everything
       vec2 sway = vec2(sin(time*1.25+p.x*.011+p.y*.017), cos(time*1.05+p.x*.019))*(.35+1.5*gust+.5*wind) + vec2(sin(time*3.3+p.y*.09+p.x*.06), cos(time*2.9+p.x*.08))*.75*gust;
       vec4 f = texture2D(front, uv + mix(sway, clamp(-s*2.2,-1.6,1.6), wet)/size);
+      f.rgb = mix(dress(f.rgb, p, f.a, 1.), f.rgb, wet); f *= 1.-season.z*wet;                               // lily pads die back in winter
       col = col*(1.-f.a) + f.rgb*(1.+.10*gust*(1.-wet));
-      col *= (1.-.27*shade)*(1.-.12*rain); col *= tint;
+      col *= (1.-.27*shade)*(1.-.12*rain); 
+      col *= 1.-.36*storm;
+      float mist = fog*(.42+.58*smoothstep(.32,.68, texture2D(cloud, p/700.+time*vec2(.012,.004)).r*.6+texture2D(cloud, p/330.-time*vec2(.007,.009)).r*.4))*.62;
+      col = mix(col, vec3(.77,.82,.83), mist); col *= tint; col += (col*.9+.10)*vec3(.85,.92,1.1)*flash;
       float d = distance(p, lamp.xy); col += vec3(1.,.66,.30)*lamp.z*(exp(-d*d/15000.)*.34 + exp(-d*d/2500.)*.25) + vec3(1.,.72,.36)*lamp.z*wet*smoothstep(.04,.30,s.y)*exp(-d/120.)*.55;
       col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
       gl_FragColor = vec4(col,1.);
@@ -1685,9 +1754,9 @@ const water = (() => {
       }
       const last = batches[batches.length - 1]; if (last && last.tex === tex && last.shadow === shadow) last.count += parts * 6; else batches.push({ tex, shadow, start, count: parts * 6 });
     };
-    for (const it of items) { const d = depthAt(it.x, it.y) * (1 - it.z); add(it, spriteTexture(it.shade || it.sprite), 1, it.x + 4 + 19 * d, it.y + 6 + 24 * d, 1.1 - it.z * 0.3, it.alpha * lerp(0.5, 0.22, Math.max(d, it.z)), 0); }
+    for (const it of items) { if (it.flat) continue; const d = depthAt(it.x, it.y) * (1 - it.z); add(it, spriteTexture(it.shade || it.sprite), 1, it.x + 4 + 19 * d, it.y + 6 + 24 * d, 1.1 - it.z * 0.3, it.alpha * lerp(0.5, 0.22, Math.max(d, it.z)), 0); }
     items.sort((a, b) => b.z - a.z);
-    for (const it of items) add(it, spriteTexture(it.sprite), 0, it.x, it.y, 1 - it.z * 0.36, it.alpha, clamp(it.z * 0.85 + depthAt(it.x, it.y) * 0.12, 0, 0.9));
+    for (const it of items) add(it, spriteTexture(it.sprite), it.flat ? 1 : 0, it.x, it.y, 1 - it.z * 0.36, it.alpha, clamp(it.z * 0.85 + depthAt(it.x, it.y) * 0.12, 0, 0.9));
     if (!n) return;
     const pr = prog.sprite; use(pr, scene, {}, { size: [view.W, view.H] }); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(pr.u.tex, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n), gl.DYNAMIC_DRAW);
@@ -1711,9 +1780,9 @@ const water = (() => {
     use(prog.slope, slope, { state: sims[flip].tex }, { px: cell }); fullScreen(prog.slope);
     use(prog.copy, scene, { tex: me.tex.back }, {}); fullScreen(prog.copy);
     drawSprites(items);
-    const l = lanternPos(), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1);
+    const l = lanternPos(), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1), mix = seasonMix();
     use(prog.surface, null, { scene: scene.tex, front: me.tex.front, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web },
-      { size, time: now % 6000, sun: sky.sun, rain: weather.rain, wind: weather.wind, tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
+      { size, time: now % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
     fullScreen(prog.surface);
   };
   el.addEventListener('webglcontextlost', e => { e.preventDefault(); me.ok = false; el.hidden = true; sizeCanvas(); buildLayers(); });
@@ -1725,7 +1794,159 @@ const water = (() => {
    9c. LIFE - everything that moves besides your catch: weather, minnows, ducks,
    frogs, dragonflies, butterflies, birds, leaping fish, leaves, bubbles, the stream
    ===================================================================== */
-const weather = { rain: 0, wind: 0.6, raining: false, next: rand(50, 110) };
+/* ---------- Seasons, weather, hot spots and visitors ---------- */
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const seasonNow = () => SEASONS[Math.floor(save.year) % 4];
+/** How strongly each season shows, blending over the last part of the one before. */
+function seasonMix() {
+  const i = Math.floor(save.year) % 4, k = smooth(0.82, 1, save.year % 1), out = { spring: 0, summer: 0, autumn: 0, winter: 0 };
+  out[SEASONS[i]] += 1 - k; out[SEASONS[(i + 1) % 4]] += k; return out;
+}
+/** What the sky is up to. Each kind sets where the dials below should drift to. */
+const SKIES = {
+  clear: { rain: 0,    storm: 0, fog: 0,    wind: 0.55, last: [45, 85] },
+  windy: { rain: 0,    storm: 0, fog: 0,    wind: 1.5,  last: [30, 50] },
+  rain:  { rain: 0.75, storm: 0.15, fog: 0, wind: 0.8,  last: [35, 60] },
+  storm: { rain: 1,    storm: 1, fog: 0,    wind: 1.6,  last: [40, 60] },
+  fog:   { rain: 0,    storm: 0, fog: 1,    wind: 0.25, last: [45, 70] },
+};
+const SKY_ODDS = { spring: { clear:4, windy:2, rain:4, storm:1, fog:2 }, summer: { clear:6, windy:2, rain:2, storm:2.5, fog:1 }, autumn: { clear:3, windy:4, rain:3, storm:1.5, fog:3 }, winter: { clear:4, windy:2, rain:5, storm:0.6, fog:3 } };
+const SKY_NOTES = { windy: 'The wind is picking up.', rain: 'Rain on the water.', storm: 'A storm is rolling in. The catfish are stirring.', fog: 'Fog drifts over the pond.' };
+const weather = { kind: 'clear', next: rand(35, 60), rain: 0, storm: 0, fog: 0, wind: 0.6, flash: 0, boltIn: 6, rainbow: 0 };
+/** Fish that bite more in certain conditions (all count double). */
+const LIKES = { bluegill:['summer'], roach:['spring'], perch:['autumn'], tench:['spring','rain'], bass:['summer','windy'], rainbow:['winter','rain'], walleye:['autumn','fog'], carp:['spring','summer'], channel:['summer','storm'],
+  pike:['autumn','windy'], laker:['winter'], koi:['spring'], musky:['autumn','fog'], wels:['summer','storm'], sturgeon:['winter'], moonkoi:['fog'], elder:['storm'] };
+const likesNow = sp => (LIKES[sp.id] || []).filter(k => k === seasonNow() || k === weather.kind).length;
+function setSky(kind) {
+  if (kind === 'clear' && weather.rain > 0.4 && !isNight() && seasonNow() !== 'winter') weather.rainbow = 1;
+  weather.kind = kind; weather.next = rand(...SKIES[kind].last);
+  const winter = seasonNow() === 'winter';
+  if (SKY_NOTES[kind] && game.state !== 'hooked') toast(winter && kind === 'rain' ? 'Snow is falling.' : winter && kind === 'storm' ? 'A blizzard is blowing in.' : SKY_NOTES[kind]);
+}
+function updateWeather(dt) {
+  const w = weather, before = Math.floor(save.year);
+  save.year = (save.year + dt / (CONFIG.dayLength * CONFIG.seasonDays)) % 4;
+  if (Math.floor(save.year) !== before) { const s = seasonNow(); toast({ spring: 'Spring has come. Blossom is opening.', summer: 'Summer is here.', autumn: 'Autumn is here. The leaves are turning.', winter: 'Winter has come. Ice is creeping in from the bank.' }[s]); persist(false); }
+  if ((w.next -= dt) <= 0) {
+    if (w.kind !== 'clear') setSky('clear');
+    else { const odds = SKY_ODDS[seasonNow()]; let r = Math.random() * Object.values(odds).reduce((a, b) => a + b, 0); for (const k in odds) if ((r -= odds[k]) < 0) { setSky(k); break; } }
+  }
+  const to = SKIES[w.kind], k = Math.min(1, dt * 0.28); for (const dial of ['rain', 'storm', 'fog']) w[dial] += (to[dial] - w[dial]) * k;
+  w.wind += (to.wind * (0.85 + 0.3 * Math.sin(clock * 0.31)) - w.wind) * k;
+  w.rainbow = Math.max(0, w.rainbow - dt / 45); w.flash *= Math.exp(-7 * dt);
+  if (w.storm > 0.6 && seasonNow() !== 'winter' && (w.boltIn -= dt) <= 0) { w.boltIn = rand(6, 15); w.flash = 1; w.again = 0.16; sound.thunder(rand(0.5, 2)); }
+  if (w.again > 0 && (w.again -= dt) <= 0) w.flash = 0.7;       // lightning flickers twice
+}
+
+/* Hot spots: patches where fish are feeding */
+const spots = [];
+const spotAt = (x, y) => spots.find(s => s.power > 0.4 && Math.hypot(s.x - x, s.y - y) < s.r);
+function updateSpots(dt) {
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const s = spots[i]; s.t += dt; s.power = Math.min(smooth(0, 2.5, s.t), smooth(s.life, s.life - 4, s.t));
+    if (s.t > s.life) { spots.splice(i, 1); continue; }
+    s.x += Math.cos(s.a) * 2.2 * dt; s.y += Math.sin(s.a) * 2.2 * dt; if (!inWater(s.x, s.y, 0.8)) s.a += Math.PI;
+    const inside = () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * s.r * 0.8; return { x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d }; };
+    if (Math.random() < dt * (s.frenzy ? 5 : 8) * s.power) { const p = inside(); bubbles(p.x, p.y, 2); }
+    if (s.frenzy && Math.random() < dt * 5.5 * s.power) { const p = inside(); splash(p.x, p.y, rand(0.05, 0.4), 0.5); }
+  }
+  if (spots.length < 2 && Math.random() < dt / 9) {
+    // One is always within reach of your rod; the other can be anywhere
+    let p = null; const near = !spots.some(s => s.near), reach = rod().cast * dock.m;
+    for (let i = 0; i < 30 && !p; i++) { const q = randomWater(0.76), d = Math.hypot(q.x - dock.x, q.y - dock.y); if (q.y < dock.y - 30 && (!near || d < reach * 0.92 && d > 60) && !spots.some(s => Math.hypot(s.x - q.x, s.y - q.y) < 150)) p = q; }
+    if (p) { const s = { x: p.x, y: p.y, near, r: 52, a: rand(0, TAU), t: 0, power: 0, life: rand(40, 75), frenzy: Math.random() < 0.4 }; spots.push(s);
+      if (near && !save.sawSpot && game.state === 'idle' && !game.panel) { save.sawSpot = true; toast('Bubbles on the water! Cast there for bigger, rarer fish.'); } }
+  }
+}
+
+/* Visitors: one at a time, every so often */
+const visit = { kind: '', t: 0, next: 14, last: '' };
+const VISITORS = { heron: 30, otter: 26, deer: 32, shadow: 24 };
+function bankSpot() {                                  // a clear place on the bank, away from the dock and the brook
+  for (let i = 0; i < 40; i++) { const a = rand(-Math.PI, Math.PI), k = shoreWobble(a), x = lake.cx + Math.cos(a) * lake.rx * k, y = lake.cy + Math.sin(a) * lake.ry * k; if (x > 45 && x < view.W - 45 && y > lake.cy - lake.ry * 0.75 && y < dock.y + 20 && Math.abs(x - dock.x) > 130 && Math.hypot(x - stream.p2.x, y - stream.p2.y) > 110 && !pads.some(p => Math.hypot(p.x - x, p.y - y) < 34)) return { x, y, a: Math.atan2(y - lake.cy, x - lake.cx) }; }
+  return null;
+}
+function startVisit(kind) {
+  const v = visit; let p = null;
+  if (kind === 'heron' || kind === 'deer') { p = bankSpot(); if (!p) return; Object.assign(v, { x: p.x, y: p.y, a: p.a, strike: 0, strikeIn: 7, step: 0 }); }
+  if (kind === 'otter' || kind === 'shadow') { const left = Math.random() < 0.5; p = { x: lake.cx + (left ? -1 : 1) * lake.rx * 0.72, y: lake.cy + rand(-0.35, 0.2) * lake.ry }; Object.assign(v, { x: p.x, y: p.y, angle: left ? 0 : Math.PI, speed: 20, phase: 0, goal: null, z: 1, dive: 5 }); }
+  v.kind = v.last = kind; v.t = 0;
+  if (kind === 'shadow') { const sp = speciesById.elder; v.fish = { sp, id: 'elder', kg: 400, seed: 77, len: Math.min(300, lake.rx * 0.62) }; paintFishTop(v.fish); if (game.state === 'idle') toast('Something enormous is moving down there.'); }
+}
+function endVisit() { if (visit.fish) { water.forget(visit.fish.sprite); water.forget(visit.fish.shade); visit.fish = null; } visit.kind = ''; visit.next = rand(16, 38); }
+function updateVisit(dt) {
+  const v = visit;
+  if (!v.kind) { if ((v.next -= dt) <= 0) { const can = Object.keys(VISITORS).filter(k => k !== v.last); v.next = 5; startVisit(can[Math.floor(rand(0, can.length))]); } return; }
+  v.t += dt; const T = VISITORS[v.kind];
+  if (v.t > T) return endVisit();
+  if (v.kind === 'heron') {
+    if (v.t > 4 && v.t < T - 4) { if ((v.strikeIn -= dt) <= 0) { v.strikeIn = rand(6, 9); v.strike = 0.001; } if (v.strike) { const was = v.strike; v.strike += dt * 1.7; const q = heronBeak(); if (was < 0.4 && v.strike >= 0.4) { splash(q.x, q.y, 0.25); scare(q.x, q.y, 90); } if (v.strike >= 1) v.strike = 0; } }
+  } else if (v.kind === 'deer') {
+    if (v.t > 9 && v.t < 22 && Math.random() < dt * 1.6) water.drop(v.x - Math.cos(v.a) * 12, v.y - Math.sin(v.a) * 12, 4, -0.05);   // drinking
+  } else if (v.kind === 'otter') {
+    if (!v.goal || Math.hypot(v.goal.x - v.x, v.goal.y - v.y) < 26) v.goal = randomWater(0.74);
+    if (Math.hypot(v.x - game.bobber.x, v.y - game.bobber.y) < 90 && game.state !== 'idle') v.goal = { x: lake.cx + (v.x < lake.cx ? -1 : 1) * lake.rx * 0.6, y: lake.cy - lake.ry * 0.3 };
+    steer(v, v.goal.x, v.goal.y, v.z > 0.5 ? 66 : 42, 1.9, dt);
+    const under = v.t > T - 3 || v.t < 0.4 || v.dive < 0; if ((v.dive -= dt) < -3.2) v.dive = rand(4, 8);
+    const was = v.z; v.z = clamp(v.z + (under ? 1.6 : -1.6) * dt, 0, 1); if ((was < 0.5) !== (v.z < 0.5)) splash(v.x, v.y, 0.3);
+    if (v.z < 0.5) { water.drop(v.x + Math.cos(v.angle) * 15, v.y + Math.sin(v.angle) * 15, 7, -0.03); if (Math.random() < dt * 2) scare(v.x, v.y, 80); } else if (Math.random() < dt * 9) bubbles(v.x, v.y, 1);
+  } else if (v.kind === 'shadow') {
+    if (!v.goal || Math.hypot(v.goal.x - v.x, v.goal.y - v.y) < 60) v.goal = { x: lake.cx + rand(-0.6, 0.6) * lake.rx, y: lake.cy + rand(-0.55, 0.2) * lake.ry };
+    steer(v, v.goal.x, v.goal.y, 34, 0.35, dt); if (Math.random() < dt * 2) bubbles(v.x + rand(-40, 40), v.y + rand(-20, 20), 1);
+    if (Math.random() < dt) scare(v.x, v.y, 150);
+  }
+}
+const heronBeak = () => { const v = visit, k = 27 + 12 * Math.sin(clamp(v.strike * 2.4, 0, 1) * Math.PI); return { x: v.x - Math.cos(v.a) * k, y: v.y - Math.sin(v.a) * k }; };
+function drawVisitor(c, now) {
+  const v = visit, T = VISITORS[v.kind];
+  if (v.kind === 'heron') {
+    const fly = v.t < 2.6 ? 1 - smooth(0, 2.6, v.t) : v.t > T - 3 ? smooth(T - 3, T, v.t) : 0, out = v.t > T / 2 ? 1 : -1, x = v.x + out * fly * 420, y = v.y - fly * 260, face = fly > 0 ? Math.atan2(-260 * out, 420) + (out < 0 ? 0 : 0) : v.a + Math.PI;
+    c.globalAlpha = 0.5 * (1 - fly * 0.5); c.drawImage(cloudDot, x - 17 + fly * 50, y - 11 + fly * 80, 52, 42); c.globalAlpha = 1;
+    c.save(); c.translate(x, y); c.rotate(face); c.scale(1 + fly * 0.4, 1 + fly * 0.4);
+    if (fly > 0.02) { const flap = Math.sin(now * 8) * 0.3; c.fillStyle = '#7f929c'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(8, s * 3); c.quadraticCurveTo(8 + flap * 9, s * 22, -4 - flap * 8, s * (42 - Math.abs(flap) * 16)); c.quadraticCurveTo(-13, s * 20, -10, s * 3); c.fill(); c.fillStyle = '#39464e'; c.beginPath(); c.moveTo(-6, s * 24); c.quadraticCurveTo(-9 - flap * 8, s * 34, -4 - flap * 8, s * (42 - Math.abs(flap) * 16)); c.quadraticCurveTo(2, s * 30, 0, s * 22); c.fill(); c.fillStyle = '#7f929c'; } }
+    c.drawImage(art.heron, -24, -11, 40, 22);
+    const n = v.strike ? 12 * Math.sin(clamp(v.strike * 2.4, 0, 1) * Math.PI) : Math.sin(now * 0.9) * 1.2; c.lineCap = 'round'; c.strokeStyle = '#dfe3df'; c.lineWidth = 3.6; c.beginPath(); c.moveTo(8, 0); c.quadraticCurveTo(13 + n * 0.5, fly ? 0 : 4 - n * 0.3, 18 + n, 0); c.stroke();
+    c.fillStyle = '#eef0ea'; c.beginPath(); c.ellipse(20 + n, 0, 4, 2.6, 0, 0, TAU); c.fill(); c.strokeStyle = '#232c33'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(21 + n, -1.6); c.lineTo(9 + n, -3); c.moveTo(21 + n, 1.6); c.lineTo(9 + n, 3); c.stroke(); c.strokeStyle = '#dba23c'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(23 + n, 0); c.lineTo(32 + n, 0); c.stroke();
+    c.restore();
+  } else if (v.kind === 'deer') {
+    const inn = smooth(0, 7, v.t), away = smooth(T - 7, T, v.t), k = inn * (1 - away), d = 26 + (1 - k) * 105, x = v.x + Math.cos(v.a) * d, y = v.y + Math.sin(v.a) * d, walking = v.t < 7 || v.t > T - 7, drink = v.t > 8.5 && v.t < 22 ? smooth(8.5, 10, v.t) : 0;
+    c.save(); c.globalAlpha = smooth(0, 0.45, k); c.translate(x, y); c.rotate(v.a + Math.PI + (v.t > T - 7 ? Math.PI : 0) + (walking ? 0 : Math.sin(now * 0.5) * 0.06));
+    c.save(); c.globalAlpha *= 0.55; c.drawImage(cloudDot, -32, -14, 74, 46); c.restore();
+    c.lineCap = 'round'; c.strokeStyle = '#6d4727'; c.lineWidth = 3; for (const [lx, s, p] of [[13, -1, 0], [13, 1, 3.1], [-14, -1, 3.1], [-14, 1, 0]]) { const st = walking ? Math.sin(now * 6 + p) * 4 : 0; c.beginPath(); c.moveTo(lx, s * 5); c.lineTo(lx + st + 2, s * 7.5); c.stroke(); }
+    c.drawImage(art.deer, -27, -14, 54, 28);
+    const hx = 27 + drink * 7, turn = drink ? Math.sin(now * 5) * 0.4 : Math.sin(now * 0.8) * 3; c.strokeStyle = '#a06b3c'; c.lineWidth = 7; c.beginPath(); c.moveTo(16, 0); c.quadraticCurveTo(22, turn * 0.4, hx, turn); c.stroke(); c.drawImage(art.deerHead, hx - 9, turn - 13, 30, 26);
+    c.restore();
+  } else if (v.kind === 'otter' && v.z < 0.96) {
+    c.save(); c.globalAlpha = 1 - v.z * 0.92; c.drawImage(cloudDot, v.x - 18, v.y - 10, 50, 36); c.translate(v.x, v.y); c.rotate(v.angle); c.lineCap = 'round';
+    for (const [w, col] of [[6, '#3a2618'], [3, '#5b3d27']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-14, 0); c.quadraticCurveTo(-23, Math.sin(v.phase * 1.7) * 5, -34, Math.sin(v.phase * 1.7 - 1) * 9); c.stroke(); }
+    c.drawImage(art.otter, -22, -11, 46, 22); c.restore();
+  }
+}
+/** Extra swimmers for the graphics chip: the giant below. */
+function deepShadow(out) { const v = visit; if (v.kind !== 'shadow' || !v.fish) return; const L = v.fish.len, k = Math.min(smooth(0, 4, v.t), smooth(VISITORS.shadow, VISITORS.shadow - 4, v.t)); out.push({ sprite: v.fish.sprite, x: v.x, y: v.y, angle: v.angle, w: L * SPRITE_W, h: L * SPRITE_H, alpha: 0.46 * k, z: 0.8, flat: true, parts: 18, bend: x => { const u = clamp(0.5 - x / L, 0, 1.15); return Math.sin(clock * 1.9 - u * 3) * L * 0.055 * Math.pow(u, 1.3); } }); }
+function buildVisitorArt(sheet, r) {
+  let c, g; const fur = (n, w, h, col, len) => { for (let i = 0; i < n; i++) { const a = r() * TAU, d = Math.sqrt(r()), x = Math.cos(a) * d * w, y = Math.sin(a) * d * h; c.strokeStyle = tint(col, 0, 0, r() * 26 - 15 - y / h * 7, 0.6); c.lineWidth = 0.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x - len * (0.6 + r() * 0.7), y + (r() - 0.5) * 1.2); c.stroke(); } };
+  [art.heron, c] = sheet(40, 22, 7); g = c.createRadialGradient(0, -3, 1, 0, 0, 16); g.addColorStop(0, '#a9b8bf'); g.addColorStop(1, '#5c6d77'); c.fillStyle = g; c.beginPath(); c.moveTo(13, 0); c.quadraticCurveTo(6, -8.6, -5, -6.5); c.lineTo(-18.5, 0); c.lineTo(-5, 6.5); c.quadraticCurveTo(6, 8.6, 13, 0); c.fill(); fur(130, 11, 6, '#8697a0', 5); c.fillStyle = '#2f3b43'; c.beginPath(); c.moveTo(-9, -4); c.lineTo(-19, 0); c.lineTo(-9, 4); c.quadraticCurveTo(-12, 0, -9, -4); c.fill();
+  [art.deer, c] = sheet(54, 28, 6); g = c.createLinearGradient(0, -11, 0, 11); g.addColorStop(0, '#c48d55'); g.addColorStop(0.5, '#9d683a'); g.addColorStop(1, '#6b4425'); c.fillStyle = g; c.beginPath(); c.moveTo(22, 0); c.bezierCurveTo(20, -9, 8, -9.5, 0, -7.6); c.bezierCurveTo(-10, -11, -23, -9, -24, 0); c.bezierCurveTo(-23, 9, -10, 11, 0, 7.6); c.bezierCurveTo(8, 9.5, 20, 9, 22, 0); c.fill(); fur(260, 20, 8, '#a87242', 3); c.strokeStyle = 'rgba(70,40,18,.55)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(20, 0); c.lineTo(-22, 0); c.stroke();
+  c.fillStyle = 'rgba(250,236,208,.85)'; for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1; c.beginPath(); c.ellipse(-19 + r() * 32, s * (2.4 + r() * 4), 0.9, 0.7, 0, 0, TAU); c.fill(); } c.fillStyle = '#f3e8d2'; c.beginPath(); c.ellipse(-24, 0, 3, 2.4, 0, 0, TAU); c.fill();
+  [art.deerHead, c] = sheet(30, 26, 6); c.lineCap = 'round'; c.strokeStyle = '#d9c49a'; c.lineWidth = 1.5; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-6, s * 2); c.quadraticCurveTo(-11, s * 6, -8, s * 11.5); c.moveTo(-9.4, s * 6); c.lineTo(-13.4, s * 7.6); c.moveTo(-9.4, s * 9); c.lineTo(-13, s * 11.6); c.stroke(); c.fillStyle = '#8d5c33'; c.beginPath(); c.ellipse(-4, s * 5.4, 1.8, 4, s * -0.6, 0, TAU); c.fill(); }
+  g = c.createLinearGradient(-6, -4, 6, 4); g.addColorStop(0, '#c08a54'); g.addColorStop(1, '#85562f'); c.fillStyle = g; c.beginPath(); c.moveTo(12, 0); c.quadraticCurveTo(10, -2.6, 3, -3); c.quadraticCurveTo(-6, -5.4, -8, 0); c.quadraticCurveTo(-6, 5.4, 3, 3); c.quadraticCurveTo(10, 2.6, 12, 0); c.fill(); c.fillStyle = '#1b130d'; c.beginPath(); c.ellipse(11, 0, 1.5, 1.6, 0, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.arc(1.6, s * 3, 0.9, 0, TAU); c.fill(); }
+  [art.otter, c] = sheet(46, 22, 6); g = c.createRadialGradient(-2, -4, 1, 0, 0, 20); g.addColorStop(0, '#8a6242'); g.addColorStop(1, '#3f2a1b'); c.fillStyle = g; c.beginPath(); c.moveTo(20, 0); c.quadraticCurveTo(19, -5, 12, -5); c.quadraticCurveTo(0, -8.4, -12, -5); c.quadraticCurveTo(-19, 0, -12, 5); c.quadraticCurveTo(0, 8.4, 12, 5); c.quadraticCurveTo(19, 5, 20, 0); c.fill(); fur(190, 15, 5.4, '#6a4830', 4);
+  c.fillStyle = '#c9a987'; c.beginPath(); c.ellipse(17.4, 0, 3.4, 3, 0, 0, TAU); c.fill(); c.fillStyle = '#17100b'; c.beginPath(); c.arc(20.4, 0, 1.3, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.arc(16, s * 2.8, 0.8, 0, TAU); c.fill(); c.fillStyle = '#50361f'; c.beginPath(); c.arc(10.8, s * 5, 1.6, 0, TAU); c.fill(); c.fillStyle = '#17100b'; c.strokeStyle = 'rgba(240,230,210,.6)'; c.lineWidth = 0.3; for (const q of [2, 3.4]) { c.beginPath(); c.moveTo(18.5, s * 1.4); c.lineTo(21, s * q * 1.7); c.stroke(); } }
+  [art.petal, c] = sheet(14, 9, 7); g = c.createLinearGradient(-5, 0, 5, 0); g.addColorStop(0, '#f7c3d0'); g.addColorStop(1, '#fff0f2'); c.fillStyle = g; c.beginPath(); c.moveTo(4.4, 0); c.quadraticCurveTo(1, -4.2, -4.4, 0); c.quadraticCurveTo(1, 4.2, 4.4, 0); c.fill();
+}
+/** Snowfall, wind streaks and the rainbow. */
+function drawSky(c, now) {
+  const w = weather, mix = seasonMix(), W = view.W, H = view.H;
+  if (w.rain > 0.03 && mix.winter > 0.05) {
+    c.fillStyle = '#ffffff'; const n = 150 * w.rain * mix.winter;
+    for (const [part, size, a] of [[0, 1.3, 0.6], [1, 2.1, 0.85]]) { c.globalAlpha = a; c.beginPath(); for (let i = part; i < n; i += 2) { const v = 16 + hash2(i, 4) * 26, x = ((hash2(i, 1) * W + now * w.wind * 34 + Math.sin(now * 0.9 + i) * 15) % (W + 20)) - 10, y = ((hash2(i, 2) * H + now * v) % (H + 20)) - 10, q = size * (0.6 + hash2(i, 9) * 0.8); c.moveTo(x + q, y); c.arc(x, y, q, 0, TAU); } c.fill(); }
+  }
+  if (w.wind > 1) { c.strokeStyle = '#f2faf6'; c.lineCap = 'round'; c.lineWidth = 1.1; for (let i = 0; i < 9; i++) { const k = (now * 0.42 + i * 0.137) % 1, cyc = Math.floor(now * 0.42 + i * 0.137), y = hash2(i, cyc % 61) * H, x = -160 + k * (W + 320); c.globalAlpha = 0.24 * (w.wind - 1) * 1.6 * Math.sin(k * Math.PI); c.beginPath(); c.moveTo(x - 85, y); c.bezierCurveTo(x - 40, y - 10, x, y + 11, x + 48, y - 2); c.stroke(); } }
+  if (w.rainbow > 0.02 && w.rain < 0.5) { const a = 0.17 * Math.min(1, w.rainbow * 3) * (1 - w.rain); c.globalCompositeOperation = water.ok ? 'source-over' : 'screen'; c.lineWidth = 9; ['#e2584a', '#eb9a45', '#f0dc62', '#76c069', '#5aa7d6', '#7a69c4'].forEach((col, i) => { c.globalAlpha = a; c.strokeStyle = col; c.beginPath(); c.arc(lake.cx, lake.cy + lake.ry * 1.15, Math.max(lake.rx, lake.ry) * 1.22 - i * 8.4, Math.PI * 1.13, Math.PI * 1.87); c.stroke(); }); c.globalCompositeOperation = 'source-over'; }
+  c.globalAlpha = 1;
+}
+
 const life = { schools: [], ducks: [], flies: [], butterflies: [], birds: [], leaves: [], frogs: [], drops: [], bubbles: [], foam: [], turtle: null, jumpIn: 5, birdsIn: 9 };
 let pads = [];                                         // lily pads, filled in when the scenery is painted
 const stream = { p0: null, p1: null, p2: null };       // the brook: start, bend, mouth
@@ -1759,6 +1980,7 @@ function buildLifeArt() {
   // Frog
   [art.frog, c] = sheet(16, 14, 8); c.strokeStyle = '#567a34'; c.lineWidth = 2; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-3, s * 2.4); c.quadraticCurveTo(1, s * 6.4, -5.4, s * 5); c.stroke(); c.lineWidth = 1.4; c.beginPath(); c.moveTo(3, s * 2); c.lineTo(4.6, s * 4.4); c.stroke(); c.lineWidth = 2; }
   g = c.createRadialGradient(-1, -1.4, 0.4, 0, 0, 6); g.addColorStop(0, '#a5c862'); g.addColorStop(1, '#4b7030'); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 5.6, 3.7, 0, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.fillStyle = '#d6b94a'; c.beginPath(); c.arc(3.4, s * 2.2, 1.15, 0, TAU); c.fill(); c.fillStyle = '#15180d'; c.beginPath(); c.arc(3.6, s * 2.3, 0.6, 0, TAU); c.fill(); }
+  buildVisitorArt(sheet, r);
   // Leaves
   art.leaves = ['#c5872f', '#a9532a', '#8b9440', '#d0a83e'].map(col => { const [cv, d] = sheet(14, 9, 7); d.fillStyle = col; d.beginPath(); d.moveTo(6, 0); d.quadraticCurveTo(1, -4.4, -5, 0); d.quadraticCurveTo(1, 4.4, 6, 0); d.fill(); d.strokeStyle = tint(col, 0, 0, -18, 0.8); d.lineWidth = 0.45; d.beginPath(); d.moveTo(6, 0); d.lineTo(-6.4, 0.4); for (const x of [-2, 0.5, 3]) { d.moveTo(x, 0); d.lineTo(x + 1.6, -1.7); d.moveTo(x, 0); d.lineTo(x + 1.6, 1.7); } d.stroke(); return cv; });
   // Rowing boat, moored at the dock
@@ -1770,13 +1992,14 @@ function buildLifeArt() {
 }
 /** Put the animals in place. Runs whenever the lake changes shape. */
 function populate() {
+  spots.length = 0; if (visit.kind) endVisit();
   const spot = m => randomWater(m), l = life; l.drops.length = l.bubbles.length = l.birds.length = 0;
   l.schools = Array.from({ length: 4 }, () => { const p = spot(0.8); return { x: p.x, y: p.y, goal: null, a: rand(0, TAU), fish: Array.from({ length: 13 }, () => ({ x: p.x + rand(-20, 20), y: p.y + rand(-20, 20), vx: 0, vy: 0, ox: rand(-24, 24), oy: rand(-17, 17), p: rand(0, TAU), angle: 0 })) }; });
   const q = { x: lake.cx - lake.rx * 0.45, y: lake.cy - lake.ry * 0.1 };
   l.ducks = ['drake', 'hen', 'duckling', 'duckling', 'duckling'].map((art2, i) => ({ art: art2, x: q.x - i * 22, y: q.y + (i % 2) * 14, angle: 0, speed: 0, goal: null, p: rand(0, TAU), rest: 0 }));
   l.flies = Array.from({ length: 5 }, (_, i) => { const p = spot(0.95); return { x: p.x, y: p.y, tx: p.x, ty: p.y, t: rand(0, 3), angle: 0, hue: [196, 210, 150, 12, 190][i] }; });
   l.butterflies = Array.from({ length: 6 }, (_, i) => { const a = rand(0, TAU); return { a, x: lake.cx + Math.cos(a) * lake.rx * 1.02, y: lake.cy + Math.sin(a) * lake.ry * 1.02, p: rand(0, 9), color: ['#e9b44c', '#e8e2c8', '#d9713f', '#8fb0d9'][i % 4] }; });
-  l.leaves = Array.from({ length: 11 }, () => { const p = spot(0.93); return { x: p.x, y: p.y, angle: rand(0, TAU), spin: rand(-0.15, 0.15), kind: Math.floor(rand(0, 4)), size: rand(0.7, 1.15), h: 0 }; });
+  l.leaves = Array.from({ length: 24 }, () => { const p = spot(0.93); return { x: p.x, y: p.y, angle: rand(0, TAU), spin: rand(-0.15, 0.15), kind: Math.floor(rand(0, 4)), petal: false, size: rand(0.7, 1.15), h: 0 }; });
   l.frogs = pads.length > 3 ? [0, 1, 2].map(i => ({ pad: pads[Math.floor(i / 3 * pads.length)], from: null, t: 0, wait: rand(3, 11), angle: rand(0, TAU) })) : [];
   const t = spot(0.6); l.turtle = { x: t.x, y: t.y, angle: rand(0, TAU), speed: 8, goal: null, phase: 0, z: 0.35 };
   l.foam = Array.from({ length: 22 }, () => ({ t: Math.random(), o: rand(-1, 1), v: rand(0.24, 0.42), s: rand(3, 8) }));
@@ -1792,11 +2015,9 @@ function scare(x, y, reach) {
 }
 function updateLife(dt) {
   const l = life, w = weather, b = game.bobber, floating = game.state === 'waiting' || game.state === 'hooked';
-  // Weather: a breeze that comes and goes, and now and then a passing shower
-  w.wind = 0.55 + 0.3 * Math.sin(clock * 0.11) + 0.15 * Math.sin(clock * 0.37 + 2);
-  if ((w.next -= dt) <= 0) { w.raining = !w.raining; w.next = w.raining ? rand(22, 38) : rand(90, 190); }
-  w.rain += ((w.raining ? 1 : 0) - w.rain) * Math.min(1, dt * 0.35);
-  if (w.rain > 0.03) for (let i = 0; i < 5; i++) if (Math.random() < w.rain * dt * 62) { const x = rand(0, view.W), y = rand(0, view.H); if (inWater(x, y, 0.97)) water.drop(x, y, 3.8, -0.075); }
+  const cold = seasonMix().winter;
+  updateWeather(dt); updateSpots(dt); updateVisit(dt);
+  if (w.rain > 0.03) for (let i = 0; i < 8; i++) if (Math.random() < w.rain * (1 - cold) * dt * (62 + 50 * w.storm) / 1.4) { const x = rand(0, view.W), y = rand(0, view.H); if (inWater(x, y, 0.97)) water.drop(x, y, 3.8, -0.075); }
   if (Math.random() < dt * 0.8) { const p = randomWater(0.9); bubbles(p.x, p.y, 1 + Math.floor(rand(0, 5))); }
 
   for (const s of l.schools) {
@@ -1826,11 +2047,13 @@ function updateLife(dt) {
   const t = l.turtle; if (t) { if (!t.goal || Math.hypot(t.goal.x - t.x, t.goal.y - t.y) < 30) t.goal = randomWater(0.8); steer(t, t.goal.x, t.goal.y, 13, 0.5, dt); t.z = 0.38 + 0.3 * Math.sin(clock * 0.12); }
   for (const f of l.flies) { if ((f.t -= dt) <= 0) { f.t = rand(0.6, 3.4); const p = randomWater(1.02); const k = Math.min(1, 210 / Math.hypot(p.x - f.x, p.y - f.y)); f.tx = f.x + (p.x - f.x) * k; f.ty = f.y + (p.y - f.y) * k; } const k = 1 - Math.exp(-4.2 * dt), dx = f.tx - f.x, dy = f.ty - f.y; if (Math.hypot(dx, dy) > 4) f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 12); f.x += dx * k; f.y += dy * k; }
   for (const f of l.butterflies) { f.p += dt; f.a += dt * 0.035 * Math.sin(f.p * 0.21); const k = 1.02 + 0.07 * Math.sin(f.p * 0.33); f.x = lake.cx + Math.cos(f.a) * lake.rx * k + Math.sin(f.p * 1.3) * 16 + Math.sin(f.p * 4.1) * 4; f.y = lake.cy + Math.sin(f.a) * lake.ry * k + Math.cos(f.p * 1.1) * 14 + Math.cos(f.p * 5.3) * 5; }
-  for (const f of l.leaves) {
-    if (f.h > 0) { f.h -= dt * 24; f.x += dt * (22 + Math.sin(clock * 2 + f.angle) * 20); f.y += dt * 9; f.angle += dt * 2.2; if (f.h <= 0) { f.h = 0; if (inWater(f.x, f.y, 0.95)) water.drop(f.x, f.y, 4.5, -0.08); else f.gone = true; } continue; }
+  const show = seasonMix(), leafy = 7 * show.summer + 24 * show.autumn + 18 * show.spring + 3 * show.winter;
+  l.leaves.forEach((f, n) => {
+    if (f.off) { if (n < leafy) { f.off = false; f.gone = true; f.h = 0; } else return; }
+    if (f.h > 0) { f.h -= dt * 24; f.x += dt * (22 + Math.sin(clock * 2 + f.angle) * 20); f.y += dt * 9; f.angle += dt * 2.2; if (f.h <= 0) { f.h = 0; if (inWater(f.x, f.y, 0.95)) water.drop(f.x, f.y, 4.5, -0.08); else f.gone = true; } return; }
     f.x += dt * (3 + 6 * w.wind); f.y += dt * (1.4 + Math.sin(clock * 0.3 + f.spin * 30) * 2); f.angle += f.spin * dt;
-    if (f.gone || !inWater(f.x, f.y, 0.95)) { f.gone = false; const a = rand(1.9, 4.4), k = rand(0.35, 1.02); f.x = lake.cx + Math.cos(a) * lake.rx * k; f.y = lake.cy + Math.sin(a) * lake.ry * k; f.h = rand(60, 95); }
-  }
+    if (f.gone || !inWater(f.x, f.y, 0.95)) { f.gone = false; if (n >= leafy) { f.off = true; return; } f.petal = Math.random() < show.spring * 0.9; const a = rand(1.9, 4.4), k = rand(0.35, 1.02); f.x = lake.cx + Math.cos(a) * lake.rx * k; f.y = lake.cy + Math.sin(a) * lake.ry * k; f.h = rand(60, 95); }
+  });
   for (const f of l.frogs) {
     if (f.from) { f.t += dt * 1.9; if (f.t >= 1) { f.from = null; f.wait = rand(5, 16); water.drop(f.pad.x, f.pad.y, 9, -0.12); } }
     else if ((f.wait -= dt) <= 0) { const near = pads.filter(p => p !== f.pad && Math.hypot(p.x - f.pad.x, p.y - f.pad.y) < 130 && !l.frogs.some(o => o.pad === p)); if (near.length) { f.from = f.pad; f.pad = near[Math.floor(rand(0, near.length))]; f.t = 0; f.angle = Math.atan2(f.pad.y - f.from.y, f.pad.x - f.from.x); water.drop(f.from.x, f.from.y, 8, -0.1); } else f.wait = 6; }
@@ -1851,6 +2074,7 @@ function swimmers() {
   const out = [];
   for (const s of life.schools) for (const m of s.fish) out.push({ sprite: art.minnow, x: m.x, y: m.y, angle: m.angle, w: 11, h: 4.2, alpha: 0.9, z: 0.12, parts: 3, bend: x => Math.sin(clock * 13 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) });
   const t = life.turtle; if (t) out.push({ sprite: art.turtle, x: t.x, y: t.y, angle: t.angle + Math.sin(clock * 1.8) * 0.05, w: 46, h: 38.6, alpha: 1, z: t.z });
+  deepShadow(out);
   for (const f of fishes) {
     if (f.jump || f.alpha <= 0.01) continue;
     if (!f.sprite) paintFishTop(f);
@@ -1863,9 +2087,11 @@ const put = (c, img, x, y, angle, w, h) => { c.save(); c.translate(x, y); c.rota
 function drawAfloat(c, now) {
   const l = life;
   if (stream.p2) { c.lineCap = 'round'; c.strokeStyle = '#f3faf4'; for (const f of l.foam) { const p = streamAt(clamp(f.t, 0, 1)), q = streamAt(clamp(f.t + f.s * 0.006, 0, 1.1)), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, o = f.o * 9; c.globalAlpha = 0.42 * Math.sin(clamp(f.t / 1.12, 0, 1) * Math.PI); c.lineWidth = 1.3; c.beginPath(); c.moveTo(p.x - dy / d * o, p.y + dx / d * o); c.lineTo(q.x - dy / d * o, q.y + dx / d * o); c.stroke(); } c.globalAlpha = 1; }
+  for (const s of spots) { c.globalAlpha = 0.17 * s.power * (0.8 + 0.2 * Math.sin(now * 2)); c.drawImage(softDot, s.x - s.r * 1.25, s.y - s.r * 1.1, s.r * 2.5, s.r * 2.2); c.lineWidth = 1.2; c.strokeStyle = '#fff3c4'; for (let i = 0; i < 2; i++) { const k = (now * 0.28 + i / 2) % 1; c.globalAlpha = 0.42 * s.power * (1 - k); c.beginPath(); c.ellipse(s.x, s.y, s.r * k, s.r * k * 0.92, 0, 0, TAU); c.stroke(); } } c.globalAlpha = 1;
   for (const q of l.bubbles) if (q.t > 0) { const k = q.t / q.life; c.globalAlpha = 0.75 * k; c.strokeStyle = '#eefaf6'; c.lineWidth = 0.6; c.beginPath(); c.arc(q.x + Math.sin(q.t * 7) * 1.4, q.y - k * 5, q.r * (0.4 + k * 0.6), 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(q.x - q.r * 0.3 + Math.sin(q.t * 7) * 1.4, q.y - k * 5 - q.r * 0.3, q.r * 0.22, 0, TAU); c.fill(); } c.globalAlpha = 1;
-  for (const f of l.leaves) if (!f.h) { c.globalAlpha = 0.35; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
-  for (const f of l.frogs) { let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; c.drawImage(cloudDot, x - 4, y + (k - 1) * 26 - 3, 17, 15); c.globalAlpha = 1; } put(c, art.frog, x, y - (k - 1) * 18, f.angle, 14 * k, 12.3 * k); }
+  for (const f of l.leaves) if (!f.h && !f.off) { c.globalAlpha = 0.35; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
+  const warm = seasonMix().winter < 0.4;
+  if (warm) for (const f of l.frogs) { let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; c.drawImage(cloudDot, x - 4, y + (k - 1) * 26 - 3, 17, 15); c.globalAlpha = 1; } put(c, art.frog, x, y - (k - 1) * 18, f.angle, 14 * k, 12.3 * k); }
   const b = boatPos(), rock = Math.sin(now * 0.9) * 0.022, dx = Math.sin(now * 0.6) * 1.3, dy = Math.cos(now * 0.75) * 1.1;
   c.globalAlpha = 0.7; c.save(); c.translate(b.x + 9, b.y + 12); c.rotate(0.07 + rock); c.drawImage(cloudDot, -36, -66, 72, 134); c.restore(); c.globalAlpha = 1;
   c.strokeStyle = '#c9b184'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(dock.x + 41, dock.y + 6); c.quadraticCurveTo(dock.x + 58, dock.y + 25 + dy * 2, b.x - 3 + dx, b.y - 45 + dy); c.stroke();
@@ -1876,14 +2102,16 @@ function drawAfloat(c, now) {
 function drawAloft(c, now, sky) {
   const l = life, day = clamp(sky.sun * 1.4, 0, 1);
   for (const f of fishes) if (f.jump && f.sprite) { const h = Math.sin(clamp(f.jump, 0, 1) * Math.PI), k = 1 + h * 0.32, L = f.len; c.globalAlpha = 0.4; put(c, f.shade, f.x + h * 24, f.y + h * 34, f.angle, L * SPRITE_W, L * SPRITE_H); c.globalAlpha = 1; put(c, f.sprite, f.x, f.y - h * 30, f.angle + Math.sin(f.phase) * 0.16, L * SPRITE_W * k * (1 - 0.14 * h), L * SPRITE_H * k); }
+  drawVisitor(c, now);
   for (const d of l.drops) { c.globalAlpha = 0.85; c.fillStyle = '#eefaf8'; c.beginPath(); c.arc(d.x, d.y - d.h * 0.6, d.r * (1 + d.h * 0.006), 0, TAU); c.fill(); } c.globalAlpha = 1;
-  for (const f of l.leaves) if (f.h) { c.globalAlpha = 0.3; c.drawImage(cloudDot, f.x + f.h * 0.4 - 6, f.y + f.h * 0.5 - 5, 14, 12); c.globalAlpha = 1; put(c, art.leaves[f.kind], f.x, f.y - f.h * 0.4, f.angle, 13 * f.size * (1 + f.h * 0.004), 8.4 * f.size * Math.abs(Math.cos(now * 3 + f.kind)) + 2); }
-  if (day > 0.4) {
+  for (const f of l.leaves) if (f.h && !f.off) { c.globalAlpha = 0.3; c.drawImage(cloudDot, f.x + f.h * 0.4 - 6, f.y + f.h * 0.5 - 5, 14, 12); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y - f.h * 0.4, f.angle, 13 * f.size * (1 + f.h * 0.004), 8.4 * f.size * Math.abs(Math.cos(now * 3 + f.kind)) + 2); }
+  if (day > 0.4 && weather.rain < 0.4 && seasonMix().winter < 0.4) {
     for (const f of l.flies) { c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 7, f.y + 11, 18, 14); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y + Math.sin(now * 5 + f.hue) * 1.5); c.rotate(f.angle); c.fillStyle = 'rgba(232,246,250,.5)'; const flap = 0.22 * Math.sin(now * 70 + f.hue); for (const s of [-1, 1]) for (const [x, a] of [[2.2, 1.25], [-0.6, 1.8]]) { c.beginPath(); c.save(); c.translate(x, 0); c.rotate(s * (a + flap)); c.ellipse(6, 0, 6.4, 1.5, 0, 0, TAU); c.fill(); c.restore(); } c.lineCap = 'round'; c.strokeStyle = `hsl(${f.hue},62%,34%)`; c.lineWidth = 1.7; c.beginPath(); c.moveTo(3, 0); c.lineTo(-9, 0); c.stroke(); c.fillStyle = `hsl(${f.hue},50%,24%)`; c.beginPath(); c.arc(4.4, 0, 1.7, 0, TAU); c.fill(); c.restore(); }
     for (const f of l.butterflies) { const flap = 0.25 + 0.75 * Math.abs(Math.sin(now * 9 + f.p)); c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 4, f.y + 8, 13, 11); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y); c.rotate(Math.sin(f.p * 0.7) * 1.4); c.fillStyle = f.color; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(1.3, s * 3 * flap, 2.9, 3.4 * flap, s * 0.3, 0, TAU); c.fill(); c.beginPath(); c.ellipse(-2, s * 2.3 * flap, 2.1, 2.5 * flap, 0, 0, TAU); c.fill(); } c.strokeStyle = '#2c2418'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3, 0); c.lineTo(-3, 0); c.stroke(); c.restore(); }
   }
   for (const f of l.birds) { const wing = Math.sin(f.p) * 0.55; for (const pass of [0, 1]) { c.save(); c.translate(f.x + (pass ? 0 : 46), f.y + (pass ? 0 : 72)); c.rotate(f.a); c.globalAlpha = pass ? 1 : 0.17; c.fillStyle = pass ? '#ece8dc' : '#07191d'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(4, 0); c.quadraticCurveTo(3 + wing * 2, s * 8, -2 - wing * 3, s * (17 - Math.abs(wing) * 7)); c.quadraticCurveTo(-3, s * 7, -4, 0); c.fill(); if (pass) { c.fillStyle = '#4a4c4c'; c.beginPath(); c.ellipse(-1.4 - wing * 2.6, s * (15 - Math.abs(wing) * 6), 1.5, 3, s * 0.4, 0, TAU); c.fill(); c.fillStyle = '#ece8dc'; } } c.beginPath(); c.ellipse(0.5, 0, 8.4, 2.3, 0, 0, TAU); c.fill(); if (pass) { c.fillStyle = '#d99b3a'; c.beginPath(); c.ellipse(9.6, 0, 1.8, 0.8, 0, 0, TAU); c.fill(); } c.restore(); } } c.globalAlpha = 1;
-  if (weather.rain > 0.03) { c.strokeStyle = '#dcebea'; c.lineWidth = 0.9; c.lineCap = 'round'; c.globalAlpha = 0.3 * weather.rain; c.beginPath(); for (let i = 0; i < 70; i++) { const k = (hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)) % 1, cyc = Math.floor(hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)), x = hash2(i, cyc % 97) * view.W, y = hash2(i + 50, cyc % 89) * view.H; c.moveTo(x + (1 - k) * 26, y - (1 - k) * 110); c.lineTo(x + (1 - k) * 26 - 4, y - (1 - k) * 110 + 17); } c.stroke(); c.globalAlpha = 1; }
+  if (weather.rain * (1 - seasonMix().winter) > 0.03) { c.strokeStyle = '#dcebea'; c.lineWidth = 0.9; c.lineCap = 'round'; c.globalAlpha = 0.34 * weather.rain * (1 - seasonMix().winter); c.beginPath(); for (let i = 0; i < 70 + 70 * weather.storm; i++) { const k = (hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)) % 1, cyc = Math.floor(hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)), x = hash2(i, cyc % 97) * view.W, y = hash2(i + 50, cyc % 89) * view.H; c.moveTo(x + (1 - k) * 26, y - (1 - k) * 110); c.lineTo(x + (1 - k) * 26 - 4, y - (1 - k) * 110 + 17); } c.stroke(); c.globalAlpha = 1; }
+  drawSky(c, now);
   const dawn = clamp(1 - Math.abs(angleDiff(save.time * TAU, 0.03 * TAU)) / 0.55, 0, 1); if (dawn > 0) { c.globalAlpha = 0.17 * dawn; for (let i = 0; i < 6; i++) { const s = 170 + i * 26, x = (i * 317 + now * (5 + i)) % (view.W + s * 2) - s, y = lake.cy + Math.sin(i * 2.4) * lake.ry * 0.7; c.drawImage(softDot, x - s, y - s * 0.4, s * 2, s * 0.8); } c.globalAlpha = 1; }
 }
 
@@ -1976,7 +2204,7 @@ function drawAim(now) {
   c.fillStyle = '#c8412b'; c.beginPath(); c.arc(a.x, a.y, 2.2, 0, TAU); c.fill();
   const size = Math.max(16, 15 / view.scale);         // stays readable on small screens
   c.font = '700 ' + size + 'px Averia, Georgia, serif'; c.fillStyle = '#fbf3da'; c.textAlign = 'center';
-  const text = `${Math.round(Math.hypot(a.x - dock.x, a.y - dock.y) / dock.m)} m, ${depthName(depthAt(a.x, a.y))}`;
+  const text = `${Math.round(Math.hypot(a.x - dock.x, a.y - dock.y) / dock.m)} m, ${spotAt(a.x, a.y) ? 'hot spot!' : depthName(depthAt(a.x, a.y))}`;
   const x = clamp(a.x, size * 6, view.W - size * 6);
   c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,38,44,.6)'; c.strokeText(text, x, a.y - 23); c.fillText(text, x, a.y - 23);
 }
@@ -2118,6 +2346,7 @@ function draw(now, dt = 1 / 60) {
   }
   drawAfloat(c, now);
   const box = layers.dock.box; c.drawImage(layers.dock, box.x, box.y, box.w, box.h);
+  const snow = seasonMix().winter; if (snow > 0.02) { c.globalAlpha = snow; c.drawImage(layers.dockSnow, box.x, box.y, box.w, box.h); c.globalAlpha = 1; }
   const tip = rodTip();
   drawLineAndBobber(tip, now);
   drawAngler(tip, now);
@@ -2126,6 +2355,9 @@ function draw(now, dt = 1 / 60) {
   if (water.ok) {
     const [r, g, b] = sky.mul, low = Math.min(r, g, b), a = 1 - low / 255;
     if (a > 0.01) { c.globalCompositeOperation = 'source-atop'; c.globalAlpha = a; c.fillStyle = `rgb(${[r, g, b].map(v => Math.round((v - low) / Math.max(0.01, a) * 0.28))})`; c.fillRect(0, 0, W, H); }
+    const gloom = 0.34 * weather.storm, haze = 0.34 * weather.fog; c.globalCompositeOperation = 'source-atop';
+    if (gloom > 0.01) { c.globalAlpha = gloom; c.fillStyle = '#0c1a20'; c.fillRect(0, 0, W, H); }
+    if (haze > 0.01) { c.globalAlpha = haze; c.fillStyle = `rgb(${sky.mul.map(v => Math.round(v * 0.8))})`; c.fillRect(0, 0, W, H); }
   } else {
     c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${sky.mul})`; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over'; c.globalAlpha = 0.1 * sky.sun;
@@ -2156,7 +2388,7 @@ let warmDot = null, cloudDot = null;
    10. SOUND - generated with Web Audio, starts on your first click or key
    ===================================================================== */
 const sound = (() => {
-  let ac = null, out = null, nextNote = 0, clickT = 0;
+  let ac = null, out = null, nextNote = 0, clickT = 0, noiseBuf = null, rainGain = null, windGain = null;
   const target = () => save.muted ? 0 : CONFIG.volume;
   function start() {
     if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return; }
@@ -2178,6 +2410,10 @@ const sound = (() => {
         const o = ac.createOscillator(), og = ac.createGain(); o.frequency.value = rate; og.gain.value = depth; o.connect(og); og.connect(param); o.start();
       }
       src.connect(lp); lp.connect(g); g.connect(out); src.start();
+      // Rain and wind, silent until the weather turns
+      noiseBuf = buf; const hiss = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), hd = hiss.getChannelData(0); for (let i = 0; i < hd.length; i++) hd[i] = Math.random() * 2 - 1;
+      const layer = (type, freq, q) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), k = ac.createGain(); s.buffer = hiss; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; k.gain.value = 0; s.connect(f); f.connect(k); k.connect(out); s.start(); return k; };
+      rainGain = layer('highpass', 2600, 0.4); windGain = layer('bandpass', 420, 0.8);
       nextNote = ac.currentTime + 3;
     } catch (e) { ac = null; out = null; }
   }
@@ -2192,7 +2428,14 @@ const sound = (() => {
   return {
     start,
     started: () => !!ac,
-    ambient() {                                                    // a sparse, quiet note now and then
+    thunder(delay) {
+      if (!ac || !out || save.muted) return;
+      const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(60, t + 3.5);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.12); g.gain.exponentialRampToValueAtTime(0.16, t + 0.9); g.gain.exponentialRampToValueAtTime(0.3, t + 1.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 4); s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + 4.1);
+    },
+    ambient() {
+      if (rainGain) { rainGain.gain.setTargetAtTime(0.11 * weather.rain * (1 - seasonMix().winter), ac.currentTime, 0.5); windGain.gain.setTargetAtTime(0.1 * Math.max(0, weather.wind - 0.7), ac.currentTime, 0.5); }
+                                                   // a sparse, quiet note now and then
       if (!ac || ac.currentTime < nextNote) return;
       nextNote = ac.currentTime + rand(4, 9);
       const f = scale[Math.floor(rand(0, scale.length))];
@@ -2204,6 +2447,8 @@ const sound = (() => {
     plop() { tone(420, 0.2, 0.13, { to: 130 }); tone(760, 0.12, 0.035, { to: 380, delay: 0.07 }); },
     nibble() { tone(340, 0.12, 0.06, { to: 240 }); },
     bite() { tone(330, 0.5, 0.09); tone(494, 0.7, 0.07, { delay: 0.12 }); },
+    creak() { tone(150, 0.35, 0.045, { to: 210, type: 'triangle' }); },
+    snap() { tone(900, 0.09, 0.09, { to: 180, type: 'triangle' }); tone(140, 0.5, 0.07, { to: 60, delay: 0.05 }); },
     slip() { tone(230, 0.5, 0.05, { to: 150, type: 'triangle' }); },
     reel(dt, rate) { clickT -= dt * rate; if (clickT <= 0) { clickT = 0.11; tone(900, 0.03, 0.013, { to: 600, attack: 0.004, type: 'triangle' }); } },
     caught(r) { [262, 330, 392, 523, 659].slice(0, 3 + Math.min(2, r)).forEach((f, i) => tone(f, 1.4, 0.07, { delay: i * 0.13, attack: 0.03 })); },
@@ -2236,14 +2481,19 @@ function updateUi() {
   if (s === 'idle') p = usingTouch ? 'Tap the water to cast, or drag to aim' : 'Click the water to cast, or use <kbd>Arrows</kbd> and <kbd>Space</kbd>';
   else if (s === 'casting') p = 'Casting&hellip;';
   else if (s === 'waiting') p = game.fish && game.fish.t > 1.5 ? 'Something is curious. Stay still&hellip;' : usingTouch ? 'Waiting for a bite. Tap to reel in' : 'Waiting for a bite. Click or <kbd>Space</kbd> to reel in';
-  else if (s === 'hooked') p = game.fight.started ? '' : usingTouch ? 'Fish on! Hold anywhere to start reeling' : 'Fish on! Hold the mouse or <kbd>Space</kbd> to start reeling';
+  else if (s === 'hooked') p = game.fight.started ? '' : usingTouch ? 'Fish on! Hold to go right, let go to drift left' : 'Fish on! Hold the mouse or <kbd>Space</kbd> to go right, let go to drift left';
   if (p !== promptNow) { promptNow = p; $('prompt').innerHTML = p; }
   $('prompt').hidden = !p;
   $('fight').hidden = !(s === 'hooked' && game.fight.started);
   document.body.classList.toggle('fighting', s === 'hooked');
   if (s === 'hooked') {
     const f = game.fight, half = zoneHalf(f), soon = !f.running && f.timer < 0.8 && f.stamina > 0.12;
-    setText($('fightMsg'), f.running ? 'It is running, stay with it' : !f.inZone && f.time > 1.5 ? 'It is taking line, follow the green' : soon ? 'It is about to run' : f.sweet ? 'Perfect, right on it' : f.time < 2 ? 'Keep the marker in the green' : f.stamina < 0.3 ? 'It is getting tired' : 'Reeling in');
+    setText($('fightMsg'), f.strain > 0.78 ? 'Ease off, the line is straining' : f.hook < 0.4 ? 'The hook is slipping, find the green' : f.time < 2.6 ? FIGHT_STYLES[f.style].hint
+      : f.running ? (f.mood.dive < 1 ? 'It is diving' : 'It is running, stay with it') : !f.inZone ? 'It is taking line, follow the green' : soon ? 'It is about to run' : f.sweet ? 'Perfect, right on it' : f.stamina < 0.3 ? 'It is getting tired' : 'Reeling in');
+    for (const [id, v, bad] of [['lineGauge', f.strain, f.strain], ['hookGauge', f.hook, 1 - f.hook]]) {
+      $(id).querySelector('i').style.transform = `scaleX(${v.toFixed(3)})`;
+      $(id).className = 'gauge' + (bad > 0.78 ? ' hot' : bad > 0.5 ? ' warm' : '');
+    }
     setText($('fightDist'), `${Math.max(0, f.dist).toFixed(0)} m`);
     // Transforms only, so the bar animates without re-laying out the page
     const span = (id, from, width) => { $(id).style.transform = `translateX(${(from * 100).toFixed(2)}%) scaleX(${width.toFixed(4)})`; };
@@ -2294,7 +2544,7 @@ function renderPanel() {
     body.innerHTML = `<div class="bar"><span>You have <b>${fmtCoins(save.coins)}</b> coins</span>${sellAllButton()}</div>
       <h3>Rods</h3><p>Cast further into deeper water and handle heavier fish, which makes their green zone wider and calmer.</p>
       ${gearRows(RODS, save.rod, 'rod', g => `Casts ${g.cast} m, handles up to ${fmtLimit(g.maxKg)}`)}
-      <h3>Reels</h3><p>Bring fish in faster, with a stronger line that also widens the green zone.</p>
+      <h3>Reels</h3><p>Bring fish in faster, with a stronger line that strains less and widens the green zone.</p>
       ${gearRows(REELS, save.reel, 'reel', g => `Reels ${g.speed.toFixed(1)} m/s, line strength ${fmtLimit(g.line)}`)}`;
   } else if (tab === 'basket') {
     const shown = save.basket.map((f, i) => ({ f, i })).reverse().slice(0, 80);
@@ -2305,9 +2555,10 @@ function renderPanel() {
   } else {
     const found = Object.keys(save.records).length;
     body.innerHTML = `<div class="stats"><div><b>${fmtCoins(save.totalCaught)}</b><span>fish caught</span></div><div><b>${fmtKg(save.totalKg)}</b><span>total weight</span></div><div><b>${found} of ${SPECIES.length}</b><span>species found</span></div></div>
+      <p>It is ${seasonNow()}, ${skyAt(save.time).name.toLowerCase()}, and ${seasonNow() === 'winter' && weather.kind === 'rain' ? 'snowing' : { clear: 'clear', windy: 'windy', rain: 'raining', storm: 'stormy', fog: 'foggy' }[weather.kind]}. ${(b => b.length ? 'Biting well now: ' + b.join(', ') + '.' : '')(SPECIES.filter(sp => save.records[sp.id] && likesNow(sp)).map(sp => sp.name))}</p>
       <h3>Personal bests</h3>` + SPECIES.map(sp => {
         const r = save.records[sp.id], where = sp.depth[0] >= 0.6 ? 'deep water' : sp.depth[0] >= 0.3 ? 'mid to deep water' : 'shallows and open water';
-        return `<div class="item"><canvas width="312" height="156" data-fish="${sp.id}" ${r ? `data-seed="${r.seed}"` : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small><span style="color:${RARITY[sp.rarity].color}">${RARITY[sp.rarity].name}</span>, ${where}${sp.night ? ', likes the night' : ''}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}</div>`;
+        return `<div class="item"><canvas width="312" height="156" data-fish="${sp.id}" ${r ? `data-seed="${r.seed}"` : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small><span style="color:${RARITY[sp.rarity].color}">${RARITY[sp.rarity].name}</span>, ${where}${(l => l.length ? ', likes ' + l.join(' and ') : '')([...(sp.night ? ['the night'] : []), ...(LIKES[sp.id] || []).map(k => ({ windy: 'wind', storm: 'storms' })[k] || k)])}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}</div>`;
       }).join('') + `<div class="foot"><button data-act="units">Show weights in ${save.units === 'kg' ? 'lb' : 'kg'}</button><button data-act="reset">Start over</button></div>
       <h3>Move your progress</h3><p id="moveNote">Copy a code here, then paste it into Stillwater on another device or address.</p>
       <textarea id="moveCode" aria-label="Progress code" placeholder="Paste a progress code here" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
