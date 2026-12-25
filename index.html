@@ -146,7 +146,7 @@
     .fighting #bottom { bottom: calc(12px + var(--sb)); }
     #tabs button { padding: 8px 10px; }
   }
-  @media (max-width: 380px) { #tabs { gap: 4px; } #tabs button { padding: 8px 7px; font-size: 15px; } .item canvas { width: 84px; height: 42px; } }
+  @media (max-width: 380px) { #tray { grid-template-columns: repeat(4, 1fr); padding: 7px; gap: 5px; } #tray button { font-size: 11.5px; } #tray canvas { width: 44px; height: 44px; } #tabs { gap: 4px; } #tabs button { padding: 8px 7px; font-size: 15px; } .item canvas { width: 84px; height: 42px; } }
   /* --- Phones held sideways: messages move to the corner, clear of the dock --- */
   @media (max-height: 499px) and (orientation: landscape) {
     #hud, #menu { top: calc(8px + var(--st)); }
@@ -222,7 +222,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.8';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.8.1';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
