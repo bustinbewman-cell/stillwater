@@ -60,6 +60,14 @@
 
   #bottom { position: fixed; left: 0; right: 0; bottom: calc(18px + var(--sb)); display: flex; flex-direction: column; align-items: center; gap: 9px; pointer-events: none; padding: 0 12px; text-align: center; }
   #prompt, #toast { background: var(--parchment); border-radius: 3px 5px 4px 6px; padding: 7px 18px; box-shadow: 0 3px 9px rgba(6,18,18,.45), inset 0 0 0 1px rgba(110,76,36,.35); }
+  #promptRow { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; }
+  #reelIn { pointer-events: auto; flex: none; padding: 5px 13px; font-size: 15px; white-space: nowrap; }
+  #baitChip { position: fixed; left: calc(14px + var(--sl)); bottom: calc(18px + var(--sb)); width: 78px; padding: 3px 2px 5px; display: flex; flex-direction: column; align-items: center; font-size: 13px; line-height: 1.1; }
+  #baitChip canvas { width: 54px; height: 54px; filter: drop-shadow(0 2px 2px rgba(10,4,0,.6)); }
+  #tray { position: fixed; left: calc(14px + var(--sl)); bottom: calc(112px + var(--sb)); width: min(420px, calc(100vw - 28px)); display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 7px; padding: 10px; background: var(--plank); border: 1px solid #22140a; border-radius: 10px 8px 11px 9px; box-shadow: var(--raise), 0 12px 30px rgba(4,14,14,.5); }
+  #tray button { min-width: 0; padding: 3px 2px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; line-height: 1.15; }
+  #tray canvas { width: 56px; height: 56px; } #tray [aria-pressed="true"] { outline: 3px solid #f0cd7c; outline-offset: -3px; }
+  .item canvas.bait { width: 62px; height: 62px; }
   #toast { opacity: 0; transition: opacity .6s; font-size: 17px; transform: rotate(-.6deg); }
   #toast.show { opacity: 1; }
 
@@ -132,6 +140,8 @@
     #menu { top: auto; left: 8px; right: 8px; bottom: calc(10px + var(--sb)); margin: 0 auto; max-width: 480px; gap: 6px; }
     #menu button { flex: 1 1 0; min-width: 0; padding: 5px 2px; }
     #bottom { bottom: calc(76px + var(--sb)); }
+    #baitChip { left: calc(10px + var(--sl)); bottom: calc(198px + var(--sb)); width: 72px; } #baitChip canvas { width: 48px; height: 48px; }
+    #tray { left: 10px; right: 10px; bottom: calc(290px + var(--sb)); width: auto; max-width: 440px; }
     .fighting #menu { display: none; }
     .fighting #bottom { bottom: calc(12px + var(--sb)); }
     #tabs button { padding: 8px 10px; }
@@ -144,6 +154,7 @@
     #menu button { min-width: 68px; padding: 4px 6px; }
     #bottom { left: auto; right: calc(12px + var(--sr)); bottom: calc(10px + var(--sb)); width: 300px; padding: 0; align-items: flex-end; }
     #prompt, #toast { font-size: 15px; } #fight { width: 300px; }
+    #baitChip { bottom: calc(10px + var(--sb)); width: 66px; } #baitChip canvas { width: 42px; height: 42px; } #tray { bottom: calc(88px + var(--sb)); }
     #card { top: 50%; padding: 14px 24px 16px; } #card canvas { width: 220px; margin: 0 auto; }
     #card h2 { font-size: 22px; } #cardWeight { font-size: 26px; line-height: 1.1; } #card .btns { margin-top: 5px; }
     #tabs { padding-top: calc(8px + var(--st)); padding-bottom: 8px; }
@@ -181,8 +192,11 @@
     <div id="reeled"><i></i></div>
     <div class="row"><div class="gauge" id="lineGauge"><span>Line</span><div><i></i></div></div><div class="gauge" id="hookGauge"><span>Hook</span><div><i></i></div></div><button id="letGo">Let it go <kbd>Q</kbd></button></div>
   </div>
-  <div id="prompt"></div>
+  <div id="promptRow"><div id="prompt"></div><button id="reelIn" hidden>Reel in <kbd>R</kbd></button></div>
 </div>
+
+<button id="baitChip" aria-label="Choose bait"><canvas width="132" height="132"></canvas><span></span></button>
+<div id="tray" role="dialog" aria-label="Choose bait" hidden></div>
 
 <div id="card" role="dialog" aria-label="Your catch" hidden>
   <canvas id="cardFish" width="800" height="330"></canvas>
@@ -208,7 +222,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.7';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.8';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -371,6 +385,31 @@ const BODIES = {
   salmon:   { top:[0.30,0.52,0.78,1.04,1.02,0.78,0.48,0.32], bot:[0.40,0.58,0.76,0.96,0.94,0.72,0.44,0.31], wide:[0.40,0.72,0.90,1.02,0.98,0.76,0.46,0.18] },
 };
 
+/* Bait and lures. Each is bought once and lasts for ever.
+   work:   still = leave it alone   twitch = tap in a slow rhythm   steady = hold to reel it slowly
+   rhythm: for twitch, the best gap between taps in seconds [shortest, longest]
+   loves:  species that go for it. They turn up far more often, and others far less
+   other:  how willing the remaining species are, 0 to 1     float = fished under the red float
+   surface = stays on top of the water     big = attracts heavier fish     night = better after dark */
+const BAITS = [
+  { id:'worm',    name:'Garden Worm',   short:'worm',      price:0,    work:'still',  float:true, other:0.75, how:'Leave it still and watch the float. A bit of everything takes it.',
+    loves:['bluegill','pumpkinseed','perch','tench','bullhead','drum','eel','channel','sturgeon','burbot'] },
+  { id:'corn',    name:'Sweetcorn',     short:'sweetcorn', price:45,   work:'still',  float:true, other:0.3,  how:'Leave it still. Carp, koi and other gentle feeders adore it.',
+    loves:['roach','shiner','carp','mirror','koi','butterfly','tench','blossom','maple'] },
+  { id:'fly',     name:'Dry Fly',       short:'fly',       price:120,  work:'twitch', rhythm:[0.55,2.4], surface:true, other:0.25, how:'Tap now and then to make it flutter. For trout, char and grayling.',
+    loves:['dace','shiner','bluegill','rainbow','brown','brook','grayling','char','frost'] },
+  { id:'spinner', name:'Brass Spinner', short:'spinner',   price:260,  work:'steady', other:0.25, how:'Hold to reel it slowly, with short pauses. For perch, bass, pike and gar.',
+    loves:['perch','crappie','bass','smallmouth','rainbow','walleye','salmon','gar','pike'] },
+  { id:'frog',    name:'Rubber Frog',   short:'frog',      price:520,  work:'twitch', rhythm:[0.9,3.1], surface:true, other:0.15, how:'Tap to hop, then let it rest. For bass, pike, bowfin and muskie.',
+    loves:['bass','pike','bowfin','musky','ember'] },
+  { id:'jig',     name:'Feather Jig',   short:'jig',       price:950,  work:'twitch', rhythm:[1.3,3.6], other:0.2, how:'Tap to lift it, then let it sink again. For fish of the deep.',
+    loves:['crappie','walleye','smallmouth','laker','char','burbot','sturgeon','paddlefish','frost'] },
+  { id:'glow',    name:'Glow Lure',     short:'glow lure', price:1700, work:'steady', night:true, other:0.15, how:'Hold to reel it slowly. For catfish, eels and stranger things, best at night.',
+    loves:['channel','bullhead','eel','burbot','wels','moonkoi','elder'] },
+  { id:'shad',    name:'Big Shad',      short:'shad',      price:3200, work:'steady', big:true, other:0.08, how:'Hold to reel it slowly. Only big hunters dare, and they come heavier.',
+    loves:['pike','gar','salmon','laker','musky','alligator','wels','elder','ember'] },
+];
+
 /* Rods: cast = reach in metres, maxKg = heaviest fish it handles comfortably */
 const RODS = [
   { name:'Willow Switch',     price:0,    cast:16, maxKg:3   },
@@ -481,7 +520,7 @@ function makeCanvas(w, h) {
    ===================================================================== */
 function freshSave() {
   return { coins: 0, rod: 0, reel: 0, basket: [], records: {}, totalKg: 0, totalCaught: 0,
-           last: null, muted: false, units: 'kg', time: 0.1, year: 0.3, sawSpot: false, rev: 0 };
+           last: null, muted: false, units: 'kg', time: 0.1, year: 0.3, sawSpot: false, bait: 'worm', baits: ['worm'], casts: 0, rev: 0 };
 }
 /** Read the save, ignoring anything missing or damaged. */
 function loadSave() {
@@ -512,7 +551,8 @@ function readSave(text) {
     s.muted = !!raw.muted;
     s.units = raw.units === 'lb' ? 'lb' : 'kg';
     s.time = num(raw.time, 0.1) % 1;
-    s.rev = num(raw.rev, 0); s.year = num(raw.year, 0.3) % 4; s.sawSpot = !!raw.sawSpot;
+    s.rev = num(raw.rev, 0); s.year = num(raw.year, 0.3) % 4; s.sawSpot = !!raw.sawSpot; s.casts = num(raw.casts, 0);
+    s.baits = BAITS.filter(b => !b.price || Array.isArray(raw.baits) && raw.baits.includes(b.id)).map(b => b.id); s.bait = s.baits.includes(raw.bait) ? raw.bait : 'worm';
   } catch (e) { /* damaged: keep whatever was readable */ }
   return s;
 }
@@ -748,7 +788,7 @@ function buildArt() {
   art.sand = strokeTile(256, '#a18f68', 3600, (g, x, y, r) => { g.fillStyle = `hsla(${32 + r() * 16},${14 + r() * 18}%,${34 + r() * 42}%,.5)`; g.beginPath(); g.ellipse(x, y, 0.5 + r() * (r() < 0.06 ? 4 : 1.2), 0.5 + r() * 1.1, r() * 3, 0, TAU); g.fill(); });
   art.surface = buildSurfaceTile();
   art.trees = [1, 2, 3, 4, 5, 6].map(i => buildTree(i * 37)).concat([7, 8, 9].map(i => buildTree(i * 37, true)));
-  buildAnglerArt(); buildBobberArt(); buildLifeArt();
+  buildAnglerArt(); buildBobberArt(); buildBaitArt(); buildLifeArt();
   // The same wood and parchment dress the menus
   const paper = strokeTile(256, '#e6d8b8', 2600, (g, x, y, r) => { g.strokeStyle = `hsla(${32 + r() * 12},${30 + r() * 20}%,${r() < 0.5 ? 58 : 90}%,.16)`; g.lineWidth = 0.6 + r(); const a = r() * TAU, l = 2 + r() * 11; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); });
   const css = document.documentElement.style;
@@ -1031,27 +1071,27 @@ const fishes = [];
 const isNight = () => save.time > 0.72 && save.time < 0.97;
 
 /** Choose a species for this depth. There is always an answer, so fish never run out. */
-function rollSpecies(depth, hot) {
+function rollSpecies(depth, hot, bait) {
   const weights = SPECIES.map(s => {
     const miss = Math.max(s.depth[0] - depth, depth - s.depth[1], 0);
-    return miss > 0.08 || s.only && s.only !== seasonNow() ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1) * Math.pow(2, likesNow(s)) * (hot ? 1 + s.rarity * 0.9 : 1);
+    return miss > 0.08 || s.only && s.only !== seasonNow() ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1) * Math.pow(2, likesNow(s)) * (hot ? 1 + s.rarity * 0.9 : 1) * (!bait ? 1 : bait.loves.includes(s.id) ? 3 : bait.other);
   });
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < SPECIES.length; i++) { r -= weights[i]; if (r < 0) return SPECIES[i]; }
   return SPECIES[0];
 }
-function rollWeight(sp, hot) {
+function rollWeight(sp, hot, bait) {
   if (Math.random() < 0.014) return Math.round(sp.kg[1] * rand(1.02, 1.28) * 100) / 100;            // now and then, a true giant
-  return Math.round(lerp(sp.kg[0], sp.kg[1], Math.pow(Math.random(), CONFIG.weightSkew * (hot ? 0.7 : 1))) * 100) / 100;
+  return Math.round(lerp(sp.kg[0], sp.kg[1], Math.pow(Math.random(), CONFIG.weightSkew * (hot ? 0.7 : 1) * (bait && bait.big ? 0.7 : 1))) * 100) / 100;
 }
 const tooHeavy = f => f.kg > rod().maxKg * 1.25;    // beyond this a fish will not commit to the bait
 /** Size in the lake. Long thin species are drawn longer for their weight than deep round ones. */
 const fishLength = (kg, sp) => (14 + 26 * Math.pow(kg, 0.34)) * (sp ? clamp(Math.pow(0.0126 / (sp.tall * sp.wide), 0.27), 0.84, 1.62) : 1);
 
-function makeFish(x, y, mustFitRod, hot = false) {
+function makeFish(x, y, mustFitRod, hot = false, bait = null) {
   const depth = depthAt(x, y);
   let sp, kg, tries = 0;
-  do { sp = rollSpecies(depth, hot); kg = rollWeight(sp, hot); } while (mustFitRod && tooHeavy({ kg }) && ++tries < 60);
+  do { sp = rollSpecies(depth, hot, bait); kg = rollWeight(sp, hot, bait); } while (mustFitRod && tooHeavy({ kg }) && ++tries < 60);
   if (mustFitRod && tooHeavy({ kg })) { sp = SPECIES[0]; kg = rollWeight(sp); }
   return { id: sp.id, sp, kg, seed: 1 + Math.floor(Math.random() * 1e9), wake: [], len: fishLength(kg, sp), x, y, angle: rand(0, TAU), speed: 14, phase: rand(0, TAU), z: 1, zGoal: rand(0.04, 0.4), zWait: rand(6, 18), jump: 0,   // z: 0 = just under the surface, 1 = out of sight on the bottom
            alpha: 0, mode: 'wander', goal: null, rest: 0, life: rand(...CONFIG.fishLife), shy: 0 };
@@ -1205,6 +1245,8 @@ const catchBonus = f => REEL_GAME.bonus.find(b => cleanliness(f) >= b.from) || n
 const game = {
   state: 'idle', t: 0, holding: false, panel: null,
   aim: { x: 0, y: 0 }, from: { x: 0, y: 0 }, bobber: { x: 0, y: 0, dip: 0, height: 0 },
+  load: null, clean: 0.5, drift: { x: 0, y: 0 }, flight: 0.95, note: null, hintAt: 0,                       // casting
+  bait: BAITS[0], interest: 0, strike: false, work: { down: false, t: 0, since: 9, gap: 9, hold: 0, rest: 0, speed: 0, hop: 0, lift: 0, q: 0, kick: 0 },      // working the lure
   spin: 0, wait: 0, fish: null, nibbles: 0, nibbleT: 0, fight: null, face: -Math.PI / 2,
 };
 const ripples = [];
@@ -1230,37 +1272,128 @@ function rodTip() {
   let back = 0;
   if (game.state === 'casting') back = game.t < 0.45 ? Math.sin(game.t / 0.45 * Math.PI / 2) : Math.max(0, 1 - (game.t - 0.45) * 7);
   const bend = game.state === 'hooked' ? lineLoad(game.fight) : 0;
+  if (game.load) back = 0.12 + 0.86 * game.load.power;
+  if (game.state === 'waiting') back = game.work.kick * 0.09 + clamp(game.work.speed / 90, 0, 0.12);
   const a = game.face + 0.22 - back * 1.9, len = 78 - bend * 13;
   return { x: dock.x + Math.cos(a) * len, y: dock.y + 22 + Math.sin(a) * len, a, back, bend };
 }
 
+/* ---------- Casting ----------
+   Pull back to load the rod, then flick forward. The pull sets the distance and the direction,
+   the flick decides how much of it you get, and the wind has the last word. */
+const CASTING = {
+  pull: [90, 170],        // finger travel for a full load, in screen points [small screens, large screens]
+  flick: [240, 1350],     // flick speed in points per second: [just counts, perfect]
+  lob: 0.72,              // share of the distance you get by letting go without a flick
+  wind: 2.6,              // metres a strong wind pushes the line for each second in the air
+};
+const CAST_MIN = -Math.PI + 0.12, CAST_MAX = -0.12;
+const spread = a => clamp(a > Math.PI / 2 ? a - TAU : a, CAST_MIN, CAST_MAX);            // directions out over the lake
+const fullPull = () => clamp(Math.min(view.cssW, view.cssH) * 0.3, CASTING.pull[0], CASTING.pull[1]);
+const reachFor = power => lerp(0.2, 1, power) * rod().cast * dock.m;
+const spotOut = (angle, dist) => clampAim(dock.x + Math.cos(angle) * dist, dock.y + Math.sin(angle) * dist);
+const flightTime = dist => lerp(0.6, 1.25, clamp(dist / (48 * dock.m), 0, 1));
+/** How far the wind will carry a cast that lands at a point, in world units. It blows left to right. */
+function windPush(at) {
+  const secs = flightTime(Math.hypot(at.x - dock.x, at.y - dock.y)), push = Math.max(0, weather.wind - 0.42) * CASTING.wind * secs * dock.m;
+  return { x: push, y: -push * 0.12 };
+}
+function beginLoad(src, x = 0, y = 0) { game.load = { src, x, y, t: 0, len: 0, power: 0, angle: spread(Math.atan2(game.aim.y - dock.y, game.aim.x - dock.x)), trail: [], best: { power: 0, angle: 0, t: 0 } }; }
+/** Speed and direction of the finger's latest stroke, in points per second. Looks back to where the
+    stroke began, so the pull-back does not count against the flick, but a pause before letting go does. */
+function fingerSpeed(L) {
+  const n = L.trail.length, end = L.trail[n - 1]; let best = { x: 0, y: 0 }, top = 0;
+  for (let i = n - 2; i >= 0; i--) { const a = L.trail[i], t = (end.t - a.t) / 1000; if (t < 0.02) continue; const x = (end.x - a.x) / t, y = (end.y - a.y) / t, v = Math.hypot(x, y); if (v > top) { top = v; best = { x, y }; } }
+  return best;
+}
+function moveLoad(x, y, t) {
+  const L = game.load; L.trail.push({ x, y, t }); while (L.trail.length > 2 && t - L.trail[0].t > 150) L.trail.shift();
+  const dx = L.x - x, dy = L.y - y, len = Math.hypot(dx, dy), v = fingerSpeed(L), forward = v.x * Math.cos(L.angle) + v.y * Math.sin(L.angle);
+  if (forward > CASTING.flick[0] && L.power > 0) return;                                    // already flicking: keep what was loaded
+  if (dy < 4 && len > 6) { L.len = len; if (len > 14) L.angle += angleDiff(L.angle, spread(Math.atan2(dy, dx))) * 0.6; } else L.len = 0;
+  const was = L.power; L.power = clamp((L.len - 12) / fullPull(), 0, 1); if (was < 1 && L.power >= 1) buzz(8);
+  if (L.power > 0 && (L.power >= L.best.power - 0.03 || t - L.best.t > 700)) L.best = { power: L.power, angle: L.angle, t };      // remembered, so a gentle forward swipe does not lose it
+  Object.assign(game.aim, spotOut(L.angle, reachFor(L.power)));
+}
+function endLoad() {
+  const L = game.load; game.load = null; if (!L) return;
+  if (L.src === 'key') return castTo(L.angle, L.power, 0.9);
+  const v = fingerSpeed(L), speed = Math.hypot(v.x, v.y), way = Math.atan2(v.y, v.x), end = L.trail[L.trail.length - 1], best = L.best, loaded = best.power > 0.05 && end.t - best.t < 1500;
+  const clean = clamp((speed - CASTING.flick[0]) / (CASTING.flick[1] - CASTING.flick[0]), 0, 1), forward = v.y < speed * 0.25, past = L.y - end.y > 22;      // past = the finger ended ahead of where it started
+  if (loaded && (past || speed > CASTING.flick[0] && forward)) castTo(best.angle + clamp(angleDiff(best.angle, past && speed < CASTING.flick[0] ? Math.atan2(end.y - L.y, end.x - L.x) : way), -0.5, 0.5) * 0.4, best.power * lerp(CASTING.lob, 1, clean), clean);
+  else if (!loaded && speed > CASTING.flick[0] && forward) castTo(way, clamp((speed - CASTING.flick[0]) / 1700, 0.05, 1), clean * 0.8);                        // a quick flick without loading first
+  else if (L.power > 0.1) castTo(L.angle, L.power * CASTING.lob, 0.2);                                                                                            // let go while pulled back: a lazy lob
+  else if (game.hintAt < clock) { game.hintAt = clock + 5; toast(usingTouch ? 'Put a finger down, pull back, then flick forward.' : 'Press, drag back, then flick forward and let go.'); }
+}
+function castTo(angle, power, clean) {
+  Object.assign(game.aim, spotOut(spread(angle), reachFor(clamp(power, 0, 1)))); game.clean = clean; save.casts++; cast(); game.t = 0.36;   // the rod is already back
+}
 function cast() {
   Object.assign(game.aim, clampAim(game.aim.x, game.aim.y));
+  const push = windPush(game.aim), end = clampAim(game.aim.x + push.x, game.aim.y + push.y);
+  game.drift = { x: end.x - game.aim.x, y: end.y - game.aim.y }; game.flight = flightTime(Math.hypot(game.aim.x - dock.x, game.aim.y - dock.y));
+  game.bait = BAITS.find(b => b.id === save.bait) || BAITS[0];
   Object.assign(game.bobber, rodTip(), { dip: 0, height: 0 });
   setState('casting');
   sound.whoosh();
 }
 function retrieve() {
-  if (game.fish) { sendAway(game.fish); game.fish = null; }
+  if (game.fish) { const f = game.fish; if (f.mode === 'approach') { f.mode = 'wander'; f.goal = null; f.shy = 5; } else sendAway(f); game.fish = null; }
   Object.assign(game.from, { x: game.bobber.x, y: game.bobber.y });
-  setState('retrieve');
+  game.work.down = false; setState('retrieve');
 }
 function startWaiting() {
-  game.wait = rand(...CONFIG.biteWait) * (spotAt(game.bobber.x, game.bobber.y) ? 0.5 : 1); game.fish = null; game.nibbles = 0;
+  const b = game.bobber, hot = spotAt(b.x, b.y);
+  game.wait = rand(...CONFIG.biteWait) * (hot ? 0.5 : 1) * (game.clean > 0.85 ? 0.75 : 1); game.fish = null; game.nibbles = 0; game.interest = 0;
+  Object.assign(game.work, { down: false, t: 0, since: 9, gap: 9, hold: 0, rest: 0, speed: 0, hop: 0, lift: 0, q: 0 });
+  game.note = { text: `${Math.round(Math.hypot(b.x - dock.x, b.y - dock.y) / dock.m)} m${hot ? ', hot spot!' : game.clean > 0.85 ? ', clean cast' : ''}`, x: b.x, y: b.y, t: 0 };
   setState('waiting');
 }
-/** Interest a visible fish near the bobber, or bring a new one up from below. */
+
+/* ---------- Working the lure ----------
+   Every bait wants its own touch. Doing it well draws fish in and holds their interest;
+   doing it badly lets them drift away. */
+/** 0..1: how tempting the bait looks right now. */
+function lureAppeal(bait, w) {
+  if (bait.work === 'still') return w.since > 1.3 && w.speed < 2 ? 1 : 0;
+  if (bait.work === 'twitch') { const [lo, hi] = bait.rhythm; return w.speed > 12 ? 0.25 : w.since < lo ? 0.7 : w.since < hi ? 1 : clamp(1 - (w.since - hi) / 1.8, 0, 1); }
+  return w.hold > 0 ? (w.hold < 3.6 ? 1 : lerp(1, 0.5, clamp((w.hold - 3.6) / 2, 0, 1))) : w.rest < 1.4 ? 0.8 : clamp(1 - (w.rest - 1.4) / 1.4, 0, 0.8);
+}
+/** A quick tap: the lure jumps. */
+function twitch() {
+  const w = game.work, bait = game.bait, b = game.bobber, f = game.fish, gap = w.since; w.gap = gap; w.since = 0; w.hop = bait.float ? 14 : 24; w.lift = 1; w.kick = 1;
+  addRipple(b.x, b.y, bait.surface ? 46 : 22, bait.surface ? 0.55 : 0.25); if (bait.id === 'frog') splash(b.x, b.y, 0.12, 0.5); sound.twitch(bait.surface); buzz(6);
+  if (!f) return;
+  if (bait.work === 'twitch') game.interest += gap < bait.rhythm[0] ? -0.13 : gap < bait.rhythm[1] * 1.3 ? 0.085 : 0.03;
+  else if (bait.work === 'still') game.interest -= 0.2;
+  else game.interest += gap > 0.8 ? 0.03 : -0.08;
+}
+function updateLure(dt) {
+  const w = game.work, b = game.bobber, bait = game.bait;
+  w.since += dt; if (w.down) w.t += dt;
+  const reeling = w.down && w.t > 0.22;
+  if (reeling) { if (!w.hold && w.rest > 0.35 && w.rest < 1.5 && game.fish && bait.work === 'steady') game.interest += 0.1; w.hold += dt; w.rest = 0; w.since = Math.max(w.since, 0.3); } else { w.rest += dt; w.hold = 0; }      // a pause, then off again: irresistible
+  w.speed += ((reeling ? 1.45 * dock.m : 0) - w.speed) * (1 - Math.exp(-5 * dt)); w.hop *= Math.exp(-4.5 * dt); w.lift = Math.max(0, w.lift - dt * (bait.id === 'jig' ? 0.75 : 2.6)); w.kick = Math.max(0, (w.kick || 0) - dt * 5);
+  const dx = dock.x - b.x, dy = dock.y - b.y, d = Math.hypot(dx, dy), go = (w.speed + w.hop) * dt; b.x += dx / d * go; b.y += dy / d * go;
+  if (w.speed > 4) { game.spin += dt * 7; sound.reel(dt, 0.55); water.drop(b.x, b.y, 4, bait.surface || bait.float ? -0.02 : -0.008); }
+  w.q = lureAppeal(bait, w);
+  if (d < 4.6 * dock.m) { if (game.fish) toast('It followed right up to the dock, then turned away.'); retrieve(); return false; }
+  return true;
+}
+/** How keen a species is on a bait: 1 = loves it. */
+const taste = (sp, bait) => bait.loves.includes(sp.id) ? 1 : bait.other;
+/** Interest a visible fish near the lure, or bring a new one up from below. */
 function attractFish() {
-  const b = game.bobber;
+  const b = game.bobber, bait = game.bait;
   let near = null, best = 210;
   for (const f of fishes) {
-    const d = Math.hypot(f.x - b.x, f.y - b.y);
-    if (f.mode === 'wander' && f.life > 0 && f.z < 0.6 && !f.jump && !f.shy && d < best) { best = d; near = f; }
+    const d = Math.hypot(f.x - b.x, f.y - b.y) * (taste(f.sp, bait) === 1 ? 0.6 : 1);
+    if (f.mode === 'wander' && f.life > 0 && f.z < 0.6 && !f.jump && !f.shy && d < best && Math.random() < taste(f.sp, bait)) { best = d; near = f; }
   }
   const hot = !!spotAt(b.x, b.y);
   if (!near || hot || Math.random() < 0.25) {
-    // Roll the fish for the water under the bobber, then start it a little way off
-    near = makeFish(b.x, b.y, true, hot);
+    // Roll the fish for the water under the lure, then start it a little way off
+    near = makeFish(b.x, b.y, true, hot, bait);
     for (let i = 0; i < 12; i++) {
       const a = rand(0, TAU), d = rand(100, 170), x = b.x + Math.cos(a) * d, y = b.y + Math.sin(a) * d;
       if (inWater(x, y, 0.93)) { near.x = x; near.y = y; near.angle = a + Math.PI; break; }
@@ -1269,41 +1402,52 @@ function attractFish() {
     fishes.push(near);
   }
   near.mode = 'approach'; near.t = 0;
-  game.fish = near; game.nibbles = 1 + Math.floor(rand(0, 3)); game.nibbleT = 0.5;
+  game.fish = near; game.interest = 0.32; game.strike = false; game.nibbles = 1 + Math.floor(rand(0, 3)); game.nibbleT = 0.5;
 }
 function updateWaiting(dt) {
-  const b = game.bobber;
+  if (!updateLure(dt)) return;
+  const b = game.bobber, w = game.work, bait = game.bait;
   if (!game.fish) {
-    game.wait -= dt;
+    game.wait -= dt * (bait.float ? 1 : 0.3 + 1.05 * w.q);
     if (game.wait <= 0) attractFish();
     return;
   }
-  const f = game.fish;
+  const f = game.fish, dx = b.x - f.x, dy = b.y - f.y, d = Math.hypot(dx, dy) || 1, stop = f.len * 0.5 + 3;
   f.t += dt; f.alpha = Math.min(1, f.alpha + dt * 0.7);
-  const stop = f.len * 0.5 + 3, dx = b.x - f.x, dy = b.y - f.y, d = Math.hypot(dx, dy) || 1;
+  if (!game.strike) {
+    const keen = lerp(0.7, 1.12, taste(f.sp, bait)) * (1 - f.sp.rarity * 0.08) * (spotAt(b.x, b.y) ? 1.3 : 1) * (bait.night && isNight() ? 1.3 : 1);
+    game.interest = Math.min(1, game.interest + dt * (w.q > 0.45 ? 0.23 * w.q * keen : -0.26 * (1 - w.q)));
+    if (game.interest <= 0) {                                 // bored: it turns and goes
+      f.mode = 'wander'; f.goal = null; f.shy = 14; f.zGoal = rand(0.4, 0.7); game.fish = null; game.wait = rand(1.5, 4); game.lostAt = game.t; return;
+    }
+    // It follows at a distance, closer the more it is tempted
+    const gap = lerp(104, stop + 9, smooth(0.25, 0.95, game.interest));
+    if (d > gap + 6) { steer(f, b.x, b.y, clamp((d - gap) * 1.1, 14, 62), 2.6, dt); if (f.t > 9 && d > 230) { f.x += dx * dt * 0.7; f.y += dy * dt * 0.7; } }
+    else { f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 3); f.speed *= Math.exp(-2 * dt); f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * 2.8; if (d < gap - 8) { f.x -= dx / d * 9 * dt; f.y -= dy / d * 9 * dt; } }
+    if (game.interest < 1) return;
+    if (tooHeavy(f)) {
+      toast(`A ${f.sp.name} of about ${fmtLimit(f.kg)} looks, then drifts off. It is too heavy for this rod.`);
+      f.mode = 'wander'; f.goal = null; f.shy = 40; game.fish = null; game.wait = rand(1.5, 4); return;
+    }
+    game.strike = true;
+  }
+  // Mind made up. Bait under a float is nibbled first, a moving lure is hit at full speed.
   if (d > stop + 7) {
-    steer(f, b.x, b.y, clamp(d * 0.8, 16, 58), 2.6, dt);
-    if (f.t > 7) { f.x += dx * dt * 0.9; f.y += dy * dt * 0.9; }      // never circle forever
+    steer(f, b.x, b.y, bait.float ? clamp(d * 0.8, 16, 58) : 175, bait.float ? 2.6 : 7, dt);
+    if (!bait.float) { const k = 1 - Math.exp(-3 * dt); f.x += dx * k * 0.6; f.y += dy * k * 0.6; } else if (f.t > 12) { f.x += dx * dt * 0.9; f.y += dy * dt * 0.9; }      // never circle for ever
     return;
   }
-  f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 4);
-  f.phase += dt * 2.5;
-  game.nibbleT -= dt;
-  if (game.nibbleT > 0) return;
-  if (tooHeavy(f)) {
-    toast(`A ${f.sp.name} of about ${fmtLimit(f.kg)} looks, then drifts off. It is too heavy for this rod.`);
-    f.mode = 'wander'; f.goal = null; f.shy = 40;
-    game.fish = null; game.wait = rand(1.5, 4);
-  } else if (game.nibbles-- > 0) {
-    b.dip = 0.5; addRipple(b.x, b.y, 26, 0.4); sound.nibble();
-    game.nibbleT = rand(0.6, 1.4);
-  } else {
-    f.mode = 'hooked'; b.dip = 1; addRipple(b.x, b.y, 60, 0.7); sound.bite();
-    game.fight = newFight(f, rod(), reel(), Math.hypot(b.x - dock.x, b.y - dock.y) / dock.m, Math.atan2(b.y - dock.y, b.x - dock.x));
-    game.fight.ox = f.x - b.x; game.fight.oy = f.y - b.y;
-    game.holding = false; buzz(25);
-    setState('hooked');
-  }
+  f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 4); f.phase += dt * 2.5;
+  if (!bait.float) return hookFish(f);
+  game.nibbleT -= dt; if (game.nibbleT > 0) return;
+  if (game.nibbles-- > 0) { b.dip = 0.5; addRipple(b.x, b.y, 26, 0.4); sound.nibble(); game.nibbleT = rand(0.6, 1.4); } else hookFish(f);
+}
+function hookFish(f) {
+  const b = game.bobber; f.mode = 'hooked'; b.dip = 1; addRipple(b.x, b.y, 60, 0.7); if (!game.bait.float) splash(b.x, b.y, 0.3 + f.len / 140); sound.bite();
+  game.fight = newFight(f, rod(), reel(), Math.hypot(b.x - dock.x, b.y - dock.y) / dock.m, Math.atan2(b.y - dock.y, b.x - dock.x));
+  game.fight.ox = f.x - b.x; game.fight.oy = f.y - b.y;
+  game.holding = false; game.work.down = false; buzz(25);
+  setState('hooked');
 }
 function updateHooked(dt) {
   const f = game.fish, fi = game.fight, b = game.bobber, before = fi.dist, wasOut = fi.outTime, before2 = fi.strain;
@@ -1385,19 +1529,23 @@ function update(dt) {
   const b = game.bobber;
   if (game.state !== 'hooked') b.dip = Math.max(0, b.dip - dt * 1.7);
 
-  if (game.state === 'idle' && !game.panel && keys.size) moveAimByKeys(dt);
+  if (game.state === 'idle' && !game.panel) {
+    const L = game.load, turn = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
+    if (L && L.src === 'key') { L.t += dt; L.angle = clamp(L.angle + turn * dt * 1.1, CAST_MIN, CAST_MAX); L.power = 0.5 - 0.5 * Math.cos(L.t * 1.9); Object.assign(game.aim, spotOut(L.angle, reachFor(L.power))); }      // Space: the load swings up and down
+    else if (!L && turn) Object.assign(game.aim, spotOut(clamp(Math.atan2(game.aim.y - dock.y, game.aim.x - dock.x) + turn * dt * 1.1, CAST_MIN, CAST_MAX), Math.hypot(game.aim.x - dock.x, game.aim.y - dock.y)));
+  }
   const look = game.state === 'idle' || game.state === 'casting' ? game.aim : b;
   if (game.state !== 'caught') game.face += angleDiff(game.face, Math.atan2(look.y - dock.y - 22, look.x - dock.x)) * Math.min(1, dt * 7);
 
   if (game.state === 'casting') {
-    const tip = rodTip(), p = clamp((game.t - 0.5) / 0.95, 0, 1);
+    const tip = rodTip(), p = clamp((game.t - 0.5) / game.flight, 0, 1);
     if (p <= 0) { b.x = tip.x; b.y = tip.y; Object.assign(game.from, { x: tip.x, y: tip.y }); }
-    else { const e = 1 - Math.pow(1 - p, 1.7); b.x = lerp(game.from.x, game.aim.x, e); b.y = lerp(game.from.y, game.aim.y, e); }
+    else { const e = 1 - Math.pow(1 - p, 1.7); b.x = lerp(game.from.x, game.aim.x, e) + game.drift.x * p * p; b.y = lerp(game.from.y, game.aim.y, e) + game.drift.y * p * p; }
     b.height = Math.sin(p * Math.PI) * 62;
-    if (p >= 1) { b.height = 0; b.dip = 0.9; addRipple(b.x, b.y, 62, 0.75); addRipple(b.x, b.y, 34, 0.6); sound.plop(); splash(b.x, b.y, 0.25, 0.7); scare(b.x, b.y, 90); startWaiting(); }
+    if (p >= 1) { b.height = 0; b.dip = 0.9; const soft = game.clean > 0.85; addRipple(b.x, b.y, soft ? 40 : 62, soft ? 0.45 : 0.75); sound.plop(); splash(b.x, b.y, soft ? 0.05 : 0.32, soft ? 0.4 : 0.8); scare(b.x, b.y, soft ? 45 : 95); startWaiting(); }
   } else if (game.state === 'waiting') {
-    updateWaiting(dt);
-    if (game.state === 'waiting' && Math.random() < dt * 0.45) addRipple(b.x, b.y, 22, 0.25);
+    if (!game.panel) updateWaiting(dt);
+    if (game.state === 'waiting' && game.bait.float && Math.random() < dt * 0.45) addRipple(b.x, b.y, 22, 0.25);
   } else if (game.state === 'hooked') {
     if (!game.panel) updateHooked(dt);                     // a fight pauses while a menu is open
   } else if (game.state === 'retrieve') {
@@ -2574,23 +2722,109 @@ function drawSurface(now, sun) {
   }
   c.globalAlpha = 1;
 }
+/** While loading: where the cast will land, what the wind will do to it, and how much rod is loaded. */
 function drawAim(now) {
-  const c = ctx, a = game.aim, R = rod().cast * dock.m;
-  c.save(); lakePath(c, -4); c.clip();
-  c.lineCap = 'round';                              // reach of the rod: a faint band of light, no hard line
-  for (const [w, a2] of [[9, 0.05], [4, 0.08], [1.1, 0.24]]) { c.lineWidth = w; c.strokeStyle = `rgba(252,246,222,${a2})`; c.beginPath(); c.arc(dock.x, dock.y, R, -Math.PI, 0); c.stroke(); }
+  const c = ctx, R = rod().cast * dock.m, L = game.load, size = Math.max(16, 15 / view.scale);         // text stays readable on small screens
+  c.save(); lakePath(c, -4); c.clip(); c.lineCap = 'round';
+  for (const [w, a2] of [[9, 0.05], [4, 0.08], [1.1, 0.24]]) { c.lineWidth = w; c.strokeStyle = `rgba(252,246,222,${a2})`; c.beginPath(); c.arc(dock.x, dock.y, R, -Math.PI, 0); c.stroke(); }      // reach of the rod
   c.restore();
-  const r = 12 + Math.sin(now * 2.2) * 1.4;
-  for (const [q, w, a2] of [[r, 4, 0.16], [r, 1.5, 0.85], [r * 0.5, 1, 0.5]]) { c.lineWidth = w; c.strokeStyle = `rgba(255,248,222,${a2})`; c.beginPath(); c.ellipse(a.x, a.y, q, q * 0.93, 0, 0, TAU); c.stroke(); }
-  c.fillStyle = '#c8412b'; c.beginPath(); c.arc(a.x, a.y, 2.2, 0, TAU); c.fill();
-  const size = Math.max(16, 15 / view.scale);         // stays readable on small screens
-  c.font = '700 ' + size + 'px Averia, Georgia, serif'; c.fillStyle = '#fbf3da'; c.textAlign = 'center';
-  const text = `${Math.round(Math.hypot(a.x - dock.x, a.y - dock.y) / dock.m)} m, ${spotAt(a.x, a.y) ? 'hot spot!' : depthName(depthAt(a.x, a.y))}`;
-  const x = clamp(a.x, size * 6, view.W - size * 6);
-  c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,38,44,.6)'; c.strokeText(text, x, a.y - 23); c.fillText(text, x, a.y - 23);
+  if (!L) { if (save.casts < 3 && !game.panel) drawFlickHint(now); return; }
+  if (L.power < 0.02) return;
+  const a = game.aim, push = windPush(a), end = clampAim(a.x + push.x, a.y + push.y), tip = rodTip(), glow = L.power >= 1 ? 1 : 0.8;
+  const g = c.createLinearGradient(dock.x, dock.y, a.x, a.y); g.addColorStop(0, 'rgba(255,246,214,0)'); g.addColorStop(1, 'rgba(255,246,214,.34)');
+  c.lineCap = 'round'; for (const [w, k] of [[8, 0.35], [2, 1]]) { c.globalAlpha = k; c.strokeStyle = g; c.lineWidth = w; c.beginPath(); c.moveTo(dock.x, dock.y); c.lineTo(a.x, a.y); c.stroke(); } c.globalAlpha = 1;
+  if (Math.hypot(end.x - a.x, end.y - a.y) > 7) {                // the wind's share, drawn as a bent streak
+    c.strokeStyle = 'rgba(210,238,246,.75)'; c.lineWidth = 2; c.beginPath(); c.moveTo(a.x + 13, a.y - 2); c.quadraticCurveTo((a.x + end.x) / 2, a.y - 9, end.x, end.y); c.stroke();
+    const t = Math.atan2(end.y - a.y + 6, end.x - a.x); c.beginPath(); c.moveTo(end.x - Math.cos(t - 0.6) * 7, end.y - Math.sin(t - 0.6) * 7); c.lineTo(end.x, end.y); c.lineTo(end.x - Math.cos(t + 0.6) * 7, end.y - Math.sin(t + 0.6) * 7); c.stroke();
+  }
+  const r = 13 + Math.sin(now * 3) * 1.2; for (const [q, w, k] of [[r, 5, 0.18], [r, 1.7, glow], [r * 0.5, 1, 0.5]]) { c.lineWidth = w; c.strokeStyle = `rgba(255,248,222,${k})`; c.beginPath(); c.ellipse(a.x, a.y, q, q * 0.93, 0, 0, TAU); c.stroke(); }
+  c.fillStyle = '#c8412b'; c.beginPath(); c.arc(a.x, a.y, 2.3, 0, TAU); c.fill();
+  c.strokeStyle = L.power >= 1 ? '#ffe08a' : 'rgba(255,236,176,.9)'; c.lineWidth = 4; c.beginPath(); c.arc(dock.x, dock.y + 22, 33, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * L.power)); c.stroke();      // load, round the angler
+  const text = `${Math.round(Math.hypot(a.x - dock.x, a.y - dock.y) / dock.m)} m, ${spotAt(end.x, end.y) ? 'hot spot!' : depthName(depthAt(a.x, a.y))}`; label(c, text, clamp(a.x, size * 6, view.W - size * 6), a.y - 24, size, 1);
+}
+function label(c, text, x, y, size, alpha) { c.globalAlpha = alpha; c.font = '700 ' + size + 'px Averia, Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,38,44,.6)'; c.strokeText(text, x, y); c.fillStyle = '#fbf3da'; c.fillText(text, x, y); c.globalAlpha = 1; }
+/** A ghostly fingertip that shows newcomers the move: press, pull back, flick. */
+function drawFlickHint(now) {
+  const c = ctx, t = now * 1.25 % 3, x = dock.x - 96, y0 = dock.y - 96, back = smooth(0.35, 1.45, t), go = smooth(1.6, 1.86, t), y = y0 + back * 74 - go * 178, k = smooth(0, 0.3, t) * (1 - smooth(1.8, 2.05, t));
+  if (k <= 0) return; c.lineCap = 'round';
+  if (go > 0) { const g = c.createLinearGradient(0, y, 0, y0 + 74); g.addColorStop(0, 'rgba(255,248,222,.7)'); g.addColorStop(1, 'rgba(255,248,222,0)'); c.strokeStyle = g; c.lineWidth = 13; c.globalAlpha = k; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y0 + 74); c.stroke(); }
+  c.globalAlpha = 0.85 * k; c.fillStyle = 'rgba(255,248,226,.5)'; c.beginPath(); c.arc(x, y, 17, 0, TAU); c.fill(); c.strokeStyle = '#fff8e2'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 17 + (1 - smooth(0, 0.5, t)) * 12, 0, TAU); c.stroke(); c.globalAlpha = 1;
+}
+/** Out on the water: the lure itself, the ring that shows a fish's interest, and a note where a cast landed. */
+function drawLure(c, now, size) {
+  const b = game.bobber, w = game.work, bait = game.bait, img = art.baits[bait.id], air = game.state === 'casting' || game.state === 'retrieve', hooked = game.state === 'hooked';
+  const span = { fly: 21, spinner: 29, frog: 31, jig: 27, glow: 29, shad: 42 }[bait.id] || 26, moving = clamp((w.speed + w.hop) / 20, 0, 1), under = !bait.surface && !air;
+  const way = air ? now * 7 % TAU * (b.height > 4 ? 1 : 0) : Math.atan2(dock.y - b.y, dock.x - b.x) + Math.sin(now * 15) * 0.2 * moving + Math.sin(now * 1.1) * 0.07, k = 1 + b.height / 110 + (bait.id === 'jig' ? w.lift * 0.22 : bait.surface ? w.lift * 0.16 : 0);
+  if (bait.id === 'glow' && !air) { const n = isNight() ? 1 : 0.45; c.globalCompositeOperation = 'lighter'; c.globalAlpha = (0.42 + 0.1 * Math.sin(now * 3)) * n; c.drawImage(greenDot, b.x - 46, b.y - 46, 92, 92); c.globalCompositeOperation = 'source-over'; }
+  c.globalAlpha = air ? 0.7 : 0.34; c.drawImage(cloudDot, b.x - span * 0.42 + b.height * 0.3, b.y - b.height * -0.3 - span * 0.3, span, span * 0.8);
+  c.globalAlpha = hooked ? 0.75 : under ? (bait.id === 'jig' ? 0.62 + w.lift * 0.3 : 0.86) : 1;
+  c.save(); c.translate(b.x, b.y - b.height); c.rotate(way); if (Math.cos(way) < 0) c.scale(1, -1); c.drawImage(img, -span * k / 2, -span * k / 2, span * k, span * k); c.restore(); c.globalAlpha = 1;
+  if (bait.id === 'spinner' && moving > 0.2) { const f = Math.pow(Math.max(0, Math.sin(now * 19)), 5); c.globalAlpha = f * moving; c.drawImage(softDot, b.x - 11, b.y - 11, 22, 22); c.globalAlpha = 1; }
+}
+function drawInterest(c, now) {
+  const b = game.bobber;
+  if (game.state === 'waiting' && game.fish && !game.strike) {
+    const k = clamp(game.interest, 0, 1), good = game.work.q > 0.45, r = 25; c.lineCap = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(8,38,44,.35)'; c.beginPath(); c.arc(b.x, b.y, r, 0, TAU); c.stroke();
+    c.strokeStyle = good ? (k > 0.75 ? '#ffe08a' : '#f6ecc6') : '#e8906a'; c.globalAlpha = good ? 0.92 : 0.6 + 0.3 * Math.sin(now * 9); c.beginPath(); c.arc(b.x, b.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); c.globalAlpha = 1;
+  }
+  const n = game.note; if (n && (n.t += 1 / 60) < 2) label(c, n.text, clamp(n.x, 90, view.W - 90), n.y - 30 - n.t * 9, Math.max(16, 15 / view.scale), smooth(2, 1.2, n.t)); else game.note = null;
+}
+/** A strip of cloth on the dock post, streaming with the wind. */
+function drawPennant(c, now) {
+  const w = clamp(weather.wind, 0, 1.7), x = dock.x - 41, y = dock.y + 5, len = 13 + 23 * w, n = 9; c.lineCap = c.lineJoin = 'round';
+  const at = i => { const u = i / n; return [x - 2 + Math.cos(-0.24) * len * u * 1.05, y - 3 + Math.sin(-0.24) * len * u + Math.sin(now * (3 + w * 5) - u * 5) * (1.2 + 2.6 * u) * (1.3 - w * 0.4) + (1 - Math.min(1, w)) * u * 9]; };
+  for (const [dx, dy, col, wide] of [[5, 7, 'rgba(6,20,20,.25)', 5], [0, 0, '#7e2417', 5.6], [0, -0.4, '#c8412b', 4.2], [0, -1.3, 'rgba(255,214,188,.5)', 1]]) for (let i = 0; i < n; i++) { const p = at(i), q = at(i + 1); c.strokeStyle = col; c.lineWidth = wide * (1 - i / n * 0.62); c.beginPath(); c.moveTo(p[0] + dx, p[1] + dy); c.lineTo(q[0] + dx, q[1] + dy); c.stroke(); }
 }
 /* ---------- The angler, rod and bobber ---------- */
 const AK = 5;                                        // sprite pixels per world unit
+/** Every bait, painted once: used in the shop, on the bait button and out on the water. Heads point right. */
+function buildBaitArt() {
+  art.baits = {}; const r = seeded(303);
+  const make = (id, draw) => { const cv = makeCanvas(132, 132), c = cv.getContext('2d'); c.translate(66, 66); c.lineCap = c.lineJoin = 'round'; draw(c); art.baits[id] = cv; };
+  const steel = (c, w, path) => { for (const [col, k, o] of [['#2f3538', 1.25, 0.8], ['#aeb7b9', 1, 0], ['#f2f6f6', 0.32, -0.7]]) { c.strokeStyle = col; c.lineWidth = w * k; c.save(); c.translate(o, o); c.beginPath(); path(); c.stroke(); c.restore(); } };
+  const hook = (c, x, y, s) => steel(c, 4 * s, () => { c.moveTo(x + 30 * s, y - 30 * s); c.lineTo(x + 6 * s, y + 6 * s); c.bezierCurveTo(x - 12 * s, y + 32 * s, x - 38 * s, y + 14 * s, x - 26 * s, y - 8 * s); c.moveTo(x - 26 * s, y - 8 * s); c.lineTo(x - 20 * s, y + 3 * s); });
+  const treble = (c, x, y, s) => steel(c, 2.6 * s, () => { c.moveTo(x, y); c.lineTo(x - 5 * s, y + 9 * s); for (const k of [-1, 1]) { c.moveTo(x - 5 * s, y + 9 * s); c.quadraticCurveTo(x - 6 * s + k * 1, y + 21 * s, x - 5 * s + k * 11 * s, y + 16 * s); c.lineTo(x - 5 * s + k * 10 * s, y + 11 * s); } });
+  const ball = (c, x, y, q, light, mid, dark) => { const g = c.createRadialGradient(x - q * 0.35, y - q * 0.4, q * 0.1, x, y, q * 1.05); g.addColorStop(0, light); g.addColorStop(0.55, mid); g.addColorStop(1, dark); c.fillStyle = g; c.beginPath(); c.arc(x, y, q, 0, TAU); c.fill(); };
+  make('worm', c => {
+    hook(c, 6, -4, 1.1); const path = () => { c.beginPath(); c.moveTo(34, -22); c.bezierCurveTo(8, -40, 2, -6, 14, 8); c.bezierCurveTo(26, 24, -2, 40, -18, 26); c.bezierCurveTo(-36, 10, -44, 30, -52, 14); };
+    for (const [w, col] of [[15, '#5f2c26'], [12.5, '#b4665a'], [8, '#cf8576'], [3, 'rgba(255,226,214,.75)']]) { path(); c.strokeStyle = col; c.lineWidth = w; c.save(); if (w < 9) c.translate(-1, -1.6); c.stroke(); c.restore(); }
+    c.setLineDash([1.6, 4.4]); path(); c.strokeStyle = 'rgba(96,40,34,.5)'; c.lineWidth = 12; c.lineCap = 'butt'; c.stroke(); c.setLineDash([]);
+  });
+  make('corn', c => { hook(c, 8, -6, 1.1); for (const [x, y, a] of [[16, 2, -0.7], [2, 20, -0.2], [-18, 22, 0.5]]) { c.save(); c.translate(x, y); c.rotate(a); const g = c.createRadialGradient(-4, -6, 1, 0, 0, 18); g.addColorStop(0, '#fff3ad'); g.addColorStop(0.5, '#f3c637'); g.addColorStop(1, '#a86f12'); c.fillStyle = g; c.beginPath(); c.moveTo(-11, -8); c.quadraticCurveTo(0, -17, 11, -8); c.quadraticCurveTo(14, 6, 5, 13); c.quadraticCurveTo(0, 16, -5, 13); c.quadraticCurveTo(-14, 6, -11, -8); c.fill(); c.fillStyle = 'rgba(255,250,224,.75)'; c.beginPath(); c.ellipse(0, 11, 4, 2.6, 0, 0, TAU); c.fill(); c.restore(); } });
+  make('fly', c => {
+    hook(c, -2, 8, 0.95); c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.2; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(-14, 8); c.lineTo(-48 - r() * 10, 2 + (i - 4) * 4.4); c.stroke(); }       // tail
+    c.lineWidth = 10; c.strokeStyle = '#4d3a22'; c.beginPath(); c.moveTo(-14, 8); c.lineTo(20, -14); c.stroke(); c.lineWidth = 1.6; c.strokeStyle = '#d8b050'; for (let i = 0; i < 6; i++) { const x = -10 + i * 5.4, y = 5 - i * 3.5; c.beginPath(); c.moveTo(x - 3, y - 5); c.lineTo(x + 3, y + 5); c.stroke(); }
+    for (const [a, col] of [[-2.5, 'rgba(226,218,196,.85)'], [-2, 'rgba(244,238,220,.9)']]) { c.save(); c.translate(16, -12); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(20, -13, 40, -2); c.quadraticCurveTo(22, 9, 0, 0); c.fill(); c.strokeStyle = 'rgba(110,92,60,.5)'; c.lineWidth = 0.7; for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(3, 0); c.lineTo(8 + i * 5.4, -6 + i * 1.4); c.stroke(); } c.restore(); }
+    for (let i = 0; i < 74; i++) { const a = r() * TAU, l = 13 + r() * 13; c.strokeStyle = `hsla(${22 + r() * 14},${48 + r() * 20}%,${26 + r() * 30}%,.85)`; c.lineWidth = 0.9; c.beginPath(); c.moveTo(20, -14); c.lineTo(20 + Math.cos(a) * l, -14 + Math.sin(a) * l); c.stroke(); } ball(c, 29, -21, 5, '#6b5a3a', '#33261a', '#120c07');
+  });
+  make('spinner', c => {
+    steel(c, 3, () => { c.moveTo(56, -20); c.lineTo(-32, 14); }); treble(c, -34, 14, 1.25);
+    for (let i = 0; i < 26; i++) { c.strokeStyle = i % 3 ? '#c23a26' : '#f0d9b0'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(-32, 14); c.lineTo(-54 - r() * 10, 20 + (r() - 0.4) * 26); c.stroke(); }
+    ball(c, -20, 9, 6.5, '#ff9a7c', '#c4351f', '#5e120a'); ball(c, -8, 4.5, 5, '#fbeab8', '#c79a42', '#5f4315'); ball(c, 2, 0.5, 6.5, '#ff9a7c', '#c4351f', '#5e120a'); ball(c, 13, -3.6, 5, '#fbeab8', '#c79a42', '#5f4315');
+    c.save(); c.translate(30, -12); c.rotate(-0.9); const g = c.createLinearGradient(-12, 0, 13, 6); g.addColorStop(0, '#7a5516'); g.addColorStop(0.35, '#f9e39b'); g.addColorStop(0.55, '#d7a544'); g.addColorStop(1, '#6d4a12'); c.fillStyle = g; c.beginPath(); c.moveTo(0, 6); c.bezierCurveTo(-17, -10, -13, -38, 0, -48); c.bezierCurveTo(13, -38, 17, -10, 0, 6); c.fill(); c.strokeStyle = 'rgba(80,52,12,.6)'; c.lineWidth = 1; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(-8 + i * 0.6, -8 - i * 7); c.quadraticCurveTo(0, -3 - i * 7, 8 - i * 0.6, -8 - i * 7); c.stroke(); } c.restore();
+  });
+  make('frog', c => {
+    for (const k of [-1, 1]) { for (let i = 0; i < 8; i++) { c.strokeStyle = i % 2 ? '#d8d25a' : '#4f7f2f'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-20, k * 9); c.bezierCurveTo(-34, k * (14 + i), -42, k * (8 + i * 3), -58 + i * 1.5, k * (12 + i * 3.6)); c.stroke(); } c.strokeStyle = '#4f7f2f'; c.lineWidth = 6; c.beginPath(); c.moveTo(14, k * 14); c.lineTo(20, k * 27); c.stroke(); }
+    steel(c, 3.6, () => { c.moveTo(-22, -5); c.quadraticCurveTo(-42, -10, -36, -22); c.moveTo(-22, 5); c.quadraticCurveTo(-42, 10, -36, 22); });
+    const g = c.createRadialGradient(-4, -9, 2, 0, 0, 38); g.addColorStop(0, '#c0df72'); g.addColorStop(0.5, '#6fa13a'); g.addColorStop(1, '#2f5220'); c.fillStyle = g; c.beginPath(); c.moveTo(42, 0); c.bezierCurveTo(38, -20, 0, -26, -24, -11); c.quadraticCurveTo(-30, 0, -24, 11); c.bezierCurveTo(0, 26, 38, 20, 42, 0); c.fill();
+    c.fillStyle = 'rgba(38,70,24,.6)'; for (const [x, y, q] of [[4, -9, 5], [-9, 5, 6], [13, 7, 4], [-13, -7, 3.6], [23, -2, 3]]) { c.beginPath(); blob(c, x, y, q, q * 0.8, r); c.fill(); } c.fillStyle = 'rgba(255,255,240,.35)'; c.beginPath(); c.ellipse(5, -11, 17, 3.4, 0.1, 0, TAU); c.fill();
+    for (const k of [-1, 1]) { ball(c, 26, k * 11, 6.4, '#fff0a0', '#dcb23a', '#7d5a12'); c.fillStyle = '#11140c'; c.beginPath(); c.arc(28, k * 11.4, 3.1, 0, TAU); c.fill(); }
+  });
+  make('jig', c => {
+    for (let i = 0; i < 90; i++) { const a = Math.PI + (r() - 0.5) * 0.85, l = 34 + r() * 26; c.strokeStyle = i % 4 ? `hsla(${66 + r() * 16},${70 + r() * 20}%,${62 + r() * 24}%,.75)` : 'rgba(255,255,250,.85)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(12, 0); c.quadraticCurveTo(12 + Math.cos(a) * l * 0.5, Math.sin(a) * l * 0.4, 12 + Math.cos(a) * l, Math.sin(a) * l * 1.2 + (r() - 0.5) * 6); c.stroke(); }
+    steel(c, 4, () => { c.moveTo(24, -4); c.lineTo(-24, -4); c.bezierCurveTo(-44, -6, -42, -34, -22, -30); c.lineTo(-25, -22); }); c.strokeStyle = '#b13322'; c.lineWidth = 9; c.beginPath(); c.moveTo(9, -7); c.lineTo(9, 7); c.stroke();
+    ball(c, 26, 0, 15, '#fdfbe8', '#d7d76a', '#6f7424'); ball(c, 31, -3, 5.4, '#fffdf0', '#f6efd6', '#c9b98c'); c.fillStyle = '#14160f'; c.beginPath(); c.arc(32, -3, 2.9, 0, TAU); c.fill(); steel(c, 2.4, () => { c.arc(30, -17, 4, 0, TAU); });
+  });
+  make('glow', c => {
+    const halo = c.createRadialGradient(0, 0, 6, 0, 0, 62); halo.addColorStop(0, 'rgba(120,255,190,.55)'); halo.addColorStop(1, 'rgba(120,255,190,0)'); c.fillStyle = halo; c.fillRect(-66, -66, 132, 132); treble(c, -34, 6, 1.2); treble(c, 6, 11, 1.1);
+    const g = c.createLinearGradient(0, -16, 0, 16); g.addColorStop(0, '#f0fff0'); g.addColorStop(0.35, '#8ff7c0'); g.addColorStop(0.7, '#36b98a'); g.addColorStop(1, '#125a49'); c.fillStyle = g; c.beginPath(); c.moveTo(44, 0); c.bezierCurveTo(34, -18, -10, -18, -38, -3); c.quadraticCurveTo(-41, 0, -38, 3); c.bezierCurveTo(-10, 17, 34, 17, 44, 0); c.fill();
+    c.fillStyle = 'rgba(240,255,235,.9)'; for (let i = 0; i < 7; i++) { c.beginPath(); c.arc(24 - i * 9, 1 + Math.sin(i * 1.7) * 3, 2.3 - i * 0.14, 0, TAU); c.fill(); } ball(c, 33, -4, 4.6, '#fff', '#fbe9a0', '#a37b1e'); c.fillStyle = '#0b1a16'; c.beginPath(); c.arc(34, -4, 2.4, 0, TAU); c.fill(); steel(c, 2.4, () => { c.arc(48, 0, 4, 0, TAU); });
+  });
+  make('shad', c => {
+    treble(c, 10, 14, 1.25); treble(c, -26, 9, 1.2); c.save(); c.translate(4, -1); drawFishSide(c, { ...speciesById.roach, tall: 0.15, ink: '#22303a', back: '#2f4f66', side: '#c3d2d6', belly: '#fbfaf2', fin: '#c94a30' }, 0, 0, 112, false, 987654321, 0.5); c.restore();
+    c.strokeStyle = 'rgba(20,28,34,.75)'; c.lineWidth = 2; for (const x of [-20, -4]) { c.beginPath(); c.moveTo(x, -15); c.quadraticCurveTo(x - 4, 0, x, 14); c.stroke(); } ball(c, 44, -5, 5.6, '#fffbe0', '#f0c948', '#8c6414'); c.fillStyle = '#10130f'; c.beginPath(); c.arc(45, -5, 3, 0, TAU); c.fill();
+  });
+}
 function buildAnglerArt() {
   const sheet = (w, h) => { const cv = makeCanvas(w * AK, h * AK), c = cv.getContext('2d'); c.scale(AK, AK); c.translate(w / 2, h / 2); c.lineCap = c.lineJoin = 'round'; return [cv, c]; };
   const r = seeded(42);
@@ -2698,6 +2932,7 @@ function drawLineAndBobber(tip, now) {
   const lx = b.x + size * 0.06, ly = by - size * 0.12;
   c.lineCap = 'round'; c.strokeStyle = 'rgba(4,30,36,.2)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(tip.x + 9, tip.y + 15); c.quadraticCurveTo((tip.x + b.x) / 2 + sag + 8, (tip.y + by) / 2 + sag * 0.6 + 12, lx + 3, ly + 5 + b.height * 0.3); c.stroke();
   c.strokeStyle = 'rgba(250,250,240,.7)'; c.lineWidth = 0.75; c.beginPath(); c.moveTo(tip.x, tip.y); c.quadraticCurveTo((tip.x + b.x) / 2 + sag, (tip.y + by) / 2 + sag * 0.6, lx, ly); c.stroke();
+  if (!game.bait.float) return drawLure(c, now, size);
   c.globalAlpha = afloat ? 0.4 : 0.8; c.drawImage(cloudDot, b.x - size * 0.42 + b.height * 0.3, b.y - size * 0.3 + b.height * 0.3, size * 1.1, size * 0.95); c.globalAlpha = 1;
   c.save(); c.translate(b.x, by + low * size * 0.2); c.rotate(lean);
   if (afloat) {                                    // the part below the surface, seen dimly through the water
@@ -2730,6 +2965,7 @@ function draw(now, dt = 1 / 60) {
   const box = layers.dock.box; c.drawImage(layers.dock, box.x, box.y, box.w, box.h);
   const snow = seasonMix().winter; if (snow > 0.02) { c.globalAlpha = snow; c.drawImage(layers.dockSnow, box.x, box.y, box.w, box.h); c.globalAlpha = 1; }
   const tip = rodTip();
+  drawPennant(c, now);
   drawLineAndBobber(tip, now);
   drawAngler(tip, now);
   drawAloft(c, life.clock, sky);
@@ -2747,6 +2983,7 @@ function draw(now, dt = 1 / 60) {
   }
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
   if (game.state === 'idle') drawAim(now);          // after the tint, so it stays readable at night
+  drawInterest(c, now);
   if (dark > 0) {                                   // lantern and fireflies after sunset
     const l = lanternPos(), r = (water.ok ? 70 : 170) + Math.sin(now * 3.1) * 4;
     c.globalCompositeOperation = 'lighter';
@@ -2764,7 +3001,7 @@ function tintDot(color) {
   g.drawImage(softDot, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, 128, 128);
   return c;
 }
-let warmDot = null, cloudDot = null;
+let warmDot = null, cloudDot = null, greenDot = null;
 
 /* =====================================================================
    10. SOUND - generated with Web Audio, starts on your first click or key
@@ -2827,6 +3064,7 @@ const sound = (() => {
     refresh() { if (out) out.gain.setTargetAtTime(target(), ac.currentTime, 0.12); },
     whoosh() { tone(260, 0.35, 0.03, { to: 520, attack: 0.12, delay: 0.42 }); },
     plop() { tone(420, 0.2, 0.13, { to: 130 }); tone(760, 0.12, 0.035, { to: 380, delay: 0.07 }); },
+    twitch(top) { if (top) tone(300, 0.14, 0.05, { to: 150 }); else tone(210, 0.12, 0.022, { to: 260 }); },
     nibble() { tone(340, 0.12, 0.06, { to: 240 }); },
     bite() { tone(330, 0.5, 0.09); tone(494, 0.7, 0.07, { delay: 0.12 }); },
     creak() { tone(150, 0.35, 0.045, { to: 210, type: 'triangle' }); },
@@ -2854,18 +3092,35 @@ function refreshHud() {
   setText($('gear'), `${rod().name} + ${reel().name}`);
   setText($('last'), save.last ? `Last catch: ${fishName(save.last)}, ${fmtKg(save.last.kg)}` : 'No catches yet');
   setText($('basketLabel'), save.basket.length ? `Basket (${save.basket.length})` : 'Basket');
+  setText($('baitChip').lastElementChild, BAITS.find(b => b.id === save.bait).name.split(' ').pop()); paintBait($('baitChip').firstElementChild, save.bait);
   setText($('muteLabel'), save.muted ? 'Quiet' : 'Sound');
   $('mute').classList.toggle('quiet', save.muted); $('mute').setAttribute('aria-pressed', String(!save.muted));
+}
+function paintBait(canvas, id) { const g = canvas.getContext('2d'); g.clearRect(0, 0, 132, 132); g.drawImage(art.baits[id], 0, 0); }
+function chooseBait(id) { if (!save.baits.includes(id)) return; save.bait = id; persist(); refreshHud(); const b = BAITS.find(x => x.id === id); toast(b.how); }
+function toggleTray() {
+  const tray = $('tray'); if (!tray.hidden) { tray.hidden = true; return; }
+  const own = BAITS.filter(b => save.baits.includes(b.id));
+  tray.innerHTML = own.map(b => `<button data-bait="${b.id}" aria-pressed="${b.id === save.bait}"><canvas width="132" height="132"></canvas>${b.name}</button>`).join('') + (own.length < BAITS.length ? '<button data-open="shop">More in Upgrades</button>' : '');
+  tray.querySelectorAll('[data-bait]').forEach(b => paintBait(b.firstElementChild, b.dataset.bait)); tray.hidden = false;
+}
+/** What to do right now, in a few words. */
+function waitingPrompt() {
+  const bait = game.bait, w = game.work, tap = usingTouch ? 'Tap' : 'Click';
+  if (game.strike) return bait.float ? 'It is nibbling. Wait for it&hellip;' : 'Here it comes!';
+  if (game.fish) return w.q < 0.2 ? { still: 'Keep still, it is losing interest', twitch: `${tap} to move it, it is losing interest`, steady: 'Keep it moving, it is losing interest' }[bait.work] : game.interest > 0.72 ? 'Almost. Keep doing that' : bait.float ? 'Something is curious. Keep still' : 'Something is following';
+  if (game.lostAt && game.t - game.lostAt < 2.5) return 'It lost interest. Try again';
+  return { still: 'Keep still and watch the float', twitch: bait.id === 'fly' ? `${tap} now and then to twitch it` : bait.id === 'frog' ? `${tap} to hop, then let it rest` : `${tap} to lift it, then let it sink`, steady: 'Hold to reel slowly, with pauses' }[bait.work];
 }
 function updateUi() {
   let p = '';
   const s = game.state;
-  if (s === 'idle') p = usingTouch ? 'Tap the water to cast, or drag to aim' : 'Click the water to cast, or use <kbd>Arrows</kbd> and <kbd>Space</kbd>';
+  if (s === 'idle') p = game.load ? (game.load.src === 'key' ? 'Let go to cast' : game.load.power > 0.06 ? 'Now flick forward' : 'Pull back to load the rod') : usingTouch ? 'Pull back, then flick to cast' : 'Drag back and flick, or hold <kbd>Space</kbd>';
   else if (s === 'casting') p = 'Casting&hellip;';
-  else if (s === 'waiting') p = game.fish && game.fish.t > 1.5 ? 'Something is curious. Stay still&hellip;' : usingTouch ? 'Waiting for a bite. Tap to reel in' : 'Waiting for a bite. Click or <kbd>Space</kbd> to reel in';
+  else if (s === 'waiting') p = waitingPrompt();
   else if (s === 'hooked') p = game.fight.started ? '' : usingTouch ? 'Fish on! Hold to go right, let go to drift left' : 'Fish on! Hold the mouse or <kbd>Space</kbd> to go right, let go to drift left';
   if (p !== promptNow) { promptNow = p; $('prompt').innerHTML = p; }
-  $('prompt').hidden = !p;
+  $('prompt').hidden = !p; $('reelIn').hidden = s !== 'waiting'; $('baitChip').hidden = s !== 'idle' || !!game.panel || !!game.load; if (s !== 'idle' || game.panel) $('tray').hidden = true;
   $('fight').hidden = !(s === 'hooked' && game.fight.started);
   document.body.classList.toggle('fighting', s === 'hooked');
   if (s === 'hooked') {
@@ -2901,7 +3156,7 @@ function showCard(f, note) {
 
 function openPanel(tab) {
   if (game.state === 'caught') closeCard(false);
-  game.panel = tab; game.holding = false; keys.clear();
+  game.panel = tab; letLoose();
   $('panel').hidden = false; $('menu').hidden = true; $('panelBody').scrollTop = 0;
   renderPanel();
 }
@@ -2915,6 +3170,10 @@ function gearRows(list, owned, kind, stats) {
     return `<div class="item ${i > owned + 1 ? 'far' : ''}"><div>${g.name}<small>${stats(g)}</small></div>${right}</div>`;
   }).join('');
 }
+function baitRows() {
+  return BAITS.map(b => { const own = save.baits.includes(b.id), right = b.id === save.bait ? '<span class="tag">In use</span>' : own ? `<button data-act="bait" data-arg="${b.id}">Use</button>` : `<button class="primary" data-act="bait" data-arg="${b.id}" ${save.coins < b.price ? 'disabled' : ''}>${fmtCoins(b.price)} coins</button>`;
+    return `<div class="item"><canvas class="bait" width="132" height="132" data-id="${b.id}"></canvas><div>${b.name}<small>${b.how}</small></div>${right}</div>`; }).join('');
+}
 const basketValue = () => save.basket.reduce((sum, f) => sum + valueOf(f), 0);
 const sellAllButton = () => save.basket.length ? `<button class="primary" data-act="sellAll">Sell all for ${fmtCoins(basketValue())}</button>` : '';
 
@@ -2927,7 +3186,10 @@ function renderPanel() {
       <h3>Rods</h3><p>Cast further into deeper water and handle heavier fish, which makes their green zone wider and calmer.</p>
       ${gearRows(RODS, save.rod, 'rod', g => `Casts ${g.cast} m, handles up to ${fmtLimit(g.maxKg)}`)}
       <h3>Reels</h3><p>Bring fish in faster, with a stronger line that strains less and widens the green zone.</p>
-      ${gearRows(REELS, save.reel, 'reel', g => `Reels ${g.speed.toFixed(1)} m/s, line strength ${fmtLimit(g.line)}`)}`;
+      ${gearRows(REELS, save.reel, 'reel', g => `Reels ${g.speed.toFixed(1)} m/s, line strength ${fmtLimit(g.line)}`)}
+      <h3>Bait and lures</h3><p>Each lasts for ever. Pick one with the bait button by the lake.</p>
+      ${baitRows()}`;
+    body.querySelectorAll('canvas.bait').forEach(c => paintBait(c, c.dataset.id));
   } else if (tab === 'basket') {
     const shown = save.basket.map((f, i) => ({ f, i })).reverse().slice(0, 80);
     body.innerHTML = `<div class="bar"><h3>Your basket</h3>${sellAllButton()}</div>` + (shown.length
@@ -2941,7 +3203,7 @@ function renderPanel() {
       <p>${(n => n ? `Rare colour forms found: ${n}.` : 'Watch for fish in rare colours. They sell for far more.')(Object.values(save.records).reduce((n, r) => n + (r.forms || []).length, 0))}</p>` + RARITY.map((tier, level) => { const group = SPECIES.filter(sp => sp.rarity === level); return `
       <h3>${tier.name} <small>${group.filter(sp => save.records[sp.id]).length} of ${group.length}</small></h3>` + group.map(sp => {
         const r = save.records[sp.id], where = sp.depth[0] >= 0.6 ? 'deep water' : sp.depth[0] >= 0.3 ? 'mid to deep water' : 'shallows and open water';
-        return `<div class="item"><canvas width="312" height="156" data-fish="${sp.id}" ${r ? `data-seed="${r.seed}" data-kg="${r.best}"` : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small>${sp.only ? `Only in ${sp.only}, ` : ''}${sp.only ? where : where[0].toUpperCase() + where.slice(1)}${(l => l.length ? ', likes ' + l.join(', ').replace(/, ([^,]*)$/, ' and $1') : '')([...(sp.night ? ['the night'] : []), ...(LIKES[sp.id] || []).map(k => ({ windy: 'wind', storm: 'storms' })[k] || k)])}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}${r && r.forms && r.forms.length ? `<div class="forms">${r.forms.map(k => `<i style="background:${FORMS[k].colors ? FORMS[k].colors[1] : 'linear-gradient(135deg,#f8f1e8 50%,#4c4438 50%)'}"></i>${FORMS[k].name}`).join(' ')}</div>` : ''}</div>`;
+        return `<div class="item"><canvas width="312" height="156" data-fish="${sp.id}" ${r ? `data-seed="${r.seed}" data-kg="${r.best}"` : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small>${sp.only ? `Only in ${sp.only}, ` : ''}${sp.only ? where : where[0].toUpperCase() + where.slice(1)}${(l => l.length ? ', likes ' + l.join(', ').replace(/, ([^,]*)$/, ' and $1') : '')([...(sp.night ? ['the night'] : []), ...(LIKES[sp.id] || []).map(k => ({ windy: 'wind', storm: 'storms' })[k] || k)])}<br>Takes ${BAITS.filter(b => b.loves.includes(sp.id)).map(b => b.short).join(', ').replace(/, ([^,]*)$/, ' and $1')}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}${r && r.forms && r.forms.length ? `<div class="forms">${r.forms.map(k => `<i style="background:${FORMS[k].colors ? FORMS[k].colors[1] : 'linear-gradient(135deg,#f8f1e8 50%,#4c4438 50%)'}"></i>${FORMS[k].name}`).join(' ')}</div>` : ''}</div>`;
       }).join(''); }).join('') + `<div class="foot"><button data-act="units">Show weights in ${save.units === 'kg' ? 'lb' : 'kg'}</button><button data-act="reset">Start over</button></div>
       <h3>Move your progress</h3><p id="moveNote">Copy a code here, then paste it into Stillwater on another device or address.</p>
       <textarea id="moveCode" aria-label="Progress code" placeholder="Paste a progress code here" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
@@ -2983,6 +3245,10 @@ function panelAction(btn) {
     if (!next || save.coins < next.price) return;
     save.coins -= next.price; save[arg]++;
     sound.caught(1); toast(`${next.name} is ready to use`);
+  } else if (act === 'bait') {
+    const b = BAITS.find(x => x.id === arg); if (!b) return;
+    if (!save.baits.includes(arg)) { if (save.coins < b.price) return; save.coins -= b.price; save.baits.push(arg); sound.caught(1); }
+    save.bait = arg; toast(`${b.name}. ${b.how}`);
   } else if (act === 'sell') {
     const [f] = save.basket.splice(Number(arg), 1);
     if (f) { save.coins += valueOf(f); sound.coins(); }
@@ -3003,63 +3269,49 @@ function toggleMute() { save.muted = !save.muted; sound.refresh(); persist(); re
 function press() {
   sound.start();
   if (game.panel) return closePanel();
-  if (game.state === 'idle') cast();
-  else if (game.state === 'waiting') { if (!(game.fish && game.fish.t > 1.5)) retrieve(); }  // no accidental reel-in near a bite
+  if (game.state === 'waiting') { game.work.down = true; game.work.t = 0; }                    // a short press twitches the lure, a long one reels it in slowly
   else if (game.state === 'hooked') game.holding = true;
   else if (game.state === 'caught' && game.t > 0.6) closeCard(false);
 }
-function release() { game.holding = false; }
-/** Move the aim marker. A dragging finger would cover it, so the marker lifts above the fingertip. */
-function aimAt(e) {
-  if (game.state !== 'idle' && game.state !== 'caught') return;
-  let lift = 0;
-  if (touchAim) {
-    touchAim.moved = Math.max(touchAim.moved, Math.hypot(e.clientX - touchAim.x, e.clientY - touchAim.y));
-    lift = clamp((touchAim.moved - 10) * 1.5, 0, 56);
-  }
-  Object.assign(game.aim, clampAim(e.clientX / view.scale, (e.clientY - lift) / view.scale));
+function release() {
+  game.holding = false; const w = game.work;
+  if (w.down) { w.down = false; if (w.t <= 0.22 && game.state === 'waiting') twitch(); }
 }
-let usingTouch = false, activePointer = null, touchAim = null;
+/** Drop whatever the player was in the middle of, without acting on it. */
+function letLoose() { game.holding = game.work.down = false; game.load = null; keys.clear(); activePointer = null; }
+let usingTouch = false, activePointer = null;
 function setTouch(on) { if (on !== usingTouch) { usingTouch = on; document.body.classList.toggle('touch', on); } }
 setTouch(window.matchMedia('(hover: none) and (pointer: coarse)').matches);
-function moveAimByKeys(dt) {
-  const a = game.aim, step = 230 * dt, has = (...k) => k.some(x => keys.has(x));
-  const dx = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), dy = (has('ArrowDown', 'KeyS') ? 1 : 0) - (has('ArrowUp', 'KeyW') ? 1 : 0);
-  if (dx || dy) Object.assign(a, clampAim(a.x + dx * step, a.y + dy * step));
-}
 /** Your finger stirs the water. */
 function stir(e, power) { const x = e.clientX / view.scale, y = e.clientY / view.scale; if (inWater(x, y, 0.98)) { water.drop(x, y, 8, power); scare(x, y, 75); } }
-canvas.addEventListener('pointermove', e => { if (e.pointerId === activePointer && game.state !== 'hooked') stir(e, -0.035); if (e.pointerType === 'mouse' || e.pointerId === activePointer) aimAt(e); });
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== activePointer || !game.load || game.load.src !== 'pointer') return;
+  for (const p of e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]) if (game.load) moveLoad(p.clientX, p.clientY, p.timeStamp);
+  stir(e, -0.02);
+});
 canvas.addEventListener('pointerdown', e => {
   if (e.button !== 0 || activePointer !== null) return;            // one finger at a time
   e.preventDefault();
-  activePointer = e.pointerId;
+  activePointer = e.pointerId; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* fine without */ }
   setTouch(e.pointerType !== 'mouse');
-  if (game.state !== 'hooked' && !game.panel) stir(e, -0.16);
   if (document.activeElement) document.activeElement.blur();
-  if (usingTouch && game.state === 'idle' && !game.panel) {         // touch: aim now, cast on lifting the finger
-    touchAim = { x: e.clientX, y: e.clientY, moved: 0 };
-    aimAt(e);
-    return;
-  }
-  if (!game.panel) aimAt(e);
+  if (!$('tray').hidden) { $('tray').hidden = true; return; }
+  if (game.state === 'idle' && !game.panel) { sound.start(); stir(e, -0.12); beginLoad('pointer', e.clientX, e.clientY); moveLoad(e.clientX, e.clientY, e.timeStamp); return; }
   press();
 });
 function pointerDone(e, cancelled) {
   if (e.pointerId !== activePointer) return;
   activePointer = null;
+  if (cancelled) { game.load = null; game.work.down = false; } else if (game.load) { moveLoad(e.clientX, e.clientY, e.timeStamp); endLoad(); }
   release();
   sound.start();                                                    // iPhones only allow sound from here
-  const casting = touchAim && !cancelled && game.state === 'idle' && !game.panel;
-  touchAim = null;
-  if (casting) cast();
 }
 window.addEventListener('pointerup', e => pointerDone(e, false));
 window.addEventListener('pointercancel', e => pointerDone(e, true));
 // Stop the page itself from zooming, scrolling or showing the magnifier
 canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
-window.addEventListener('blur', () => { release(); keys.clear(); activePointer = touchAim = null; });
+window.addEventListener('blur', letLoose);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 window.addEventListener('keydown', e => {
@@ -3071,12 +3323,14 @@ window.addEventListener('keydown', e => {
   if (tab && !e.repeat) return game.panel === tab ? closePanel() : openPanel(tab);
   if (e.code === 'KeyM' && !e.repeat) { sound.start(); return toggleMute(); }
   if (game.panel) return;
-  if (action) { e.preventDefault(); if (!e.repeat) press(); return; }
+  if (action) { e.preventDefault(); if (e.repeat) return; if (game.state === 'idle') { sound.start(); beginLoad('key'); } else press(); return; }
+  if (e.code === 'KeyR' && game.state === 'waiting') return retrieve();
+  const digit = /^Digit([1-8])$/.exec(e.code); if (digit && game.state === 'idle') { const own = BAITS.filter(b => save.baits.includes(b.id))[digit[1] - 1]; if (own) chooseBait(own.id); return; }
   if (e.code === 'KeyQ') return letGo();
   if (e.code === 'KeyS' && game.state === 'caught') { if (!e.repeat) closeCard(true); return; }
   if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' || e.code === 'Enter') release(); });
+window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' || e.code === 'Enter') { if (game.load && game.load.src === 'key') endLoad(); release(); } });
 
 document.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('button');
@@ -3086,6 +3340,9 @@ document.addEventListener('click', e => {
   else if (btn.dataset.act) panelAction(btn);
   else if (btn.id === 'mute') toggleMute();
   else if (btn.id === 'letGo') letGo();
+  else if (btn.id === 'reelIn') { if (game.state === 'waiting') retrieve(); }
+  else if (btn.id === 'baitChip') toggleTray();
+  else if (btn.dataset.bait) { chooseBait(btn.dataset.bait); $('tray').hidden = true; }
   else if (btn.id === 'cardKeep') closeCard(false);
   else if (btn.id === 'cardSell') closeCard(true);
   if (e.detail > 0) btn.blur();                                    // after a mouse click, Space goes back to fishing
@@ -3095,7 +3352,7 @@ function resizeSoon() { clearTimeout(resizeTimer); resizeTimer = setTimeout(resi
 window.addEventListener('resize', resizeSoon);
 window.addEventListener('orientationchange', () => { resizeSoon(); setTimeout(resize, 600); });   // iOS reports the new size late
 window.addEventListener('pagehide', () => persist(false));
-document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); persist(false); } else if (sound.started()) sound.start(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { letLoose(); persist(false); } else if (sound.started()) sound.start(); });
 
 /** Home Screen apps hold on to old copies, so look for a newer version on opening and on
     coming back, then reload between casts. Fetching this way also replaces the stored copy. */
@@ -3162,6 +3419,7 @@ causticTile = buildCausticTile();
 softDot = buildSoftDot();
 warmDot = tintDot('#ffc56b');
 cloudDot = tintDot('#0a2c34');
+greenDot = tintDot('#6dffb4');
 buildArt();
 water.init();
 resize();
