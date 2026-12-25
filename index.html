@@ -174,6 +174,7 @@
 
 <script>
 'use strict';
+const VERSION = '1.2';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -1420,7 +1421,8 @@ function renderPanel() {
       }).join('') + `<div class="foot"><button data-act="units">Show weights in ${save.units === 'kg' ? 'lb' : 'kg'}</button><button data-act="reset">Start over</button></div>
       <h3>Move your progress</h3><p id="moveNote">Copy a code here, then paste it into Stillwater on another device or address.</p>
       <textarea id="moveCode" aria-label="Progress code" placeholder="Paste a progress code here" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
-      <div class="foot" style="margin-top:8px"><button data-act="copyCode">Copy my progress</button><button data-act="loadCode">Load this code</button></div>`;
+      <div class="foot" style="margin-top:8px"><button data-act="copyCode">Copy my progress</button><button data-act="loadCode">Load this code</button></div>
+      <p style="margin-top:18px">Version ${VERSION}</p>`;
   }
   for (const c of body.querySelectorAll('canvas[data-fish]')) drawFishSide(c.getContext('2d'), speciesById[c.dataset.fish], 86, 42, 156, !!c.dataset.hidden);
 }
@@ -1565,6 +1567,31 @@ window.addEventListener('resize', resizeSoon);
 window.addEventListener('orientationchange', () => { resizeSoon(); setTimeout(resize, 600); });   // iOS reports the new size late
 window.addEventListener('pagehide', () => persist(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); persist(false); } else if (sound.started()) sound.start(); });
+
+/** Home Screen apps hold on to old copies, so look for a newer version on opening and on
+    coming back, then reload between casts. Fetching this way also replaces the stored copy. */
+const updater = {
+  checked: 0, found: null,
+  async check() {
+    if (!/github\.io$|^localhost$/.test(location.hostname) || Date.now() - this.checked < 60000) return;
+    this.checked = Date.now();
+    try {
+      const page = await fetch(location.pathname, { cache: 'reload' });
+      const match = page.ok && /const VERSION = '([\w.]+)'/.exec(await page.text());
+      if (!match || match[1] === VERSION || sessionStorage.getItem('stillwater-tried') === match[1]) return;
+      this.found = match[1];
+      this.apply();
+    } catch (e) { /* offline: play the copy we have */ }
+  },
+  apply() {
+    if (game.state !== 'idle' || game.panel || activePointer !== null) { setTimeout(() => this.apply(), 1000); return; }
+    sessionStorage.setItem('stillwater-tried', this.found);         // try once per version, never loop
+    persist(false);
+    location.reload();
+  },
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updater.check(); });
+window.addEventListener('pageshow', () => updater.check());
 
 /* =====================================================================
    13. MAIN LOOP
