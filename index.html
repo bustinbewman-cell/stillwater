@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stillwater</title>
+<meta name="claude:search" content="A calm top-down fishing game on a quiet lake. Tap or click the water to cast, wait for a bite, and hold to reel in one of 17 species. Sell catches to buy better rods and reels, and fill a journal of personal bests. Soft water light, a day and night cycle, for phones and computers.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Stillwater">
+<meta name="theme-color" content="#16393d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root {
+    --ink: #f3efe0; --ink-dim: #c3cdbd; --panel: rgba(18, 38, 38, .97);
+    --chip: rgba(14, 34, 35, .62); --line: rgba(243, 239, 224, .16);
+    --accent: #e9c46f; --accent-ink: #2a2310; --good: #9fcf9a; --warn: #e79a72;
+    --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+    --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { position: fixed; inset: 0; margin: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; background: #16393d; color: var(--ink); font: 15px/1.45 var(--sans); }
+  [hidden] { display: none !important; }
+  canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--chip); border-radius: 8px; padding: 8px 13px; cursor: pointer; }
+  button:hover:not(:disabled) { background: rgba(48, 82, 78, .9); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #f3d58c; }
+  kbd { font: 600 12px var(--sans); padding: 2px 6px; border-radius: 5px; background: rgba(243,239,224,.16); white-space: nowrap; }
+
+  #safe { position: fixed; visibility: hidden; padding: var(--st) var(--sr) var(--sb) var(--sl); }
+  .touch kbd { display: none; }
+  .touch button { min-height: 44px; }
+
+  /* --- HUD --- */
+  #hud { position: fixed; top: calc(14px + var(--st)); left: calc(14px + var(--sl)); padding: 10px 15px; background: var(--chip); border-radius: 12px; pointer-events: none; max-width: 260px; }
+  #coins { font: 600 25px/1.15 var(--serif); font-variant-numeric: tabular-nums; }
+  #coins::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fbe7ae, #d9a944 70%); }
+  #hud small { display: block; color: var(--ink-dim); font-size: 13px; }
+  #last { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+  #menu { position: fixed; top: calc(14px + var(--st)); right: calc(14px + var(--sr)); display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+
+  #bottom { position: fixed; left: 0; right: 0; bottom: calc(18px + var(--sb)); display: flex; flex-direction: column; align-items: center; gap: 9px; pointer-events: none; padding: 0 12px; text-align: center; }
+  #prompt, #toast { background: var(--chip); border-radius: 10px; padding: 8px 16px; }
+  #toast { opacity: 0; transition: opacity .6s; font-family: var(--serif); font-size: 16px; }
+  #toast.show { opacity: 1; }
+
+  /* --- Tension meter --- */
+  #fight { width: min(400px, 92vw); background: var(--chip); border-radius: 12px; padding: 10px 14px; }
+  #fight .row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-dim); }
+  #fight .row b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #meter { height: 12px; margin: 7px 0; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.35); position: relative; }
+  #meter i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); background: var(--good); }
+  #meter::after { content: ""; position: absolute; left: 82%; top: 0; bottom: 0; width: 2px; background: rgba(243,239,224,.6); }
+  #fight button { pointer-events: auto; padding: 3px 9px; font-size: 12px; }
+
+  /* --- Catch card --- */
+  #card { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); width: min(370px, 92vw); padding: 18px 22px 20px; text-align: center; background: var(--panel); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.35); animation: rise .45s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translate(-50%, -44%); } }
+  #card canvas { width: 100%; height: 130px; display: block; }
+  #card h2 { margin: 4px 0 0; font: 600 25px/1.2 var(--serif); }
+  #cardWeight { font: 600 33px/1.25 var(--serif); font-variant-numeric: tabular-nums; }
+  #cardNote { color: var(--accent); min-height: 1.45em; }
+  #card .btns { display: flex; gap: 9px; margin-top: 13px; }
+  #card .btns button { flex: 1; }
+
+  /* --- Side panel --- */
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(calc(470px + var(--sr)), 100%); padding: var(--st) var(--sr) 0 0; background: var(--panel); display: flex; flex-direction: column; box-shadow: -14px 0 50px rgba(0,0,0,.3); }
+  #tabs { display: flex; gap: 6px; padding: 14px; border-bottom: 1px solid var(--line); }
+  #tabs button[aria-selected="true"] { background: rgba(243,239,224,.17); }
+  #tabs .close { margin-left: auto; }
+  #panelBody { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 16px 18px calc(30px + var(--sb)); }
+  #panelBody h3 { font: 600 20px var(--serif); margin: 20px 0 3px; }
+  #panelBody h3:first-child { margin-top: 0; }
+  #panelBody p { margin: 0 0 9px; color: var(--ink-dim); }
+  .item { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .item > div { flex: 1; min-width: 0; }
+  .item small { display: block; color: var(--ink-dim); }
+  .item.far { opacity: .55; }
+  .item canvas { width: 86px; height: 42px; flex: none; }
+  .tag { color: var(--good); font-size: 13px; white-space: nowrap; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+  .stats b { display: block; font: 600 20px var(--serif); }
+  .stats span { color: var(--ink-dim); font-size: 13px; }
+  textarea { width: 100%; height: 84px; margin-top: 4px; padding: 10px; font: 16px/1.3 ui-monospace, Menlo, monospace; color: var(--ink); background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 8px; resize: none; -webkit-user-select: text; user-select: text; }
+  .foot { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+
+  /* --- Phones held upright, and the unfolded iPhone Duo: menu within thumb reach --- */
+  @media (max-width: 700px) and (orientation: portrait) {
+    #hud { top: calc(8px + var(--st)); left: 10px; right: 10px; margin: 0 auto; width: fit-content; max-width: calc(100vw - 20px); padding: 7px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
+    #coins { grid-row: 1 / 3; font-size: 22px; }
+    #hud small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #last { margin: 0; padding: 0; border: 0; }
+    #menu { top: auto; left: 10px; right: 10px; bottom: calc(12px + var(--sb)); margin: 0 auto; max-width: 480px; flex-wrap: nowrap; gap: 6px; }
+    #menu button { flex: 1 1 auto; min-height: 46px; padding: 6px 4px; font-size: 14px; white-space: nowrap; background: rgba(14, 34, 35, .78); }
+    #bottom { bottom: calc(68px + var(--sb)); }
+    .fighting #menu { display: none; }
+    .fighting #bottom { bottom: calc(14px + var(--sb)); }
+    #tabs { padding: 10px; } #tabs button { padding: 8px 10px; }
+  }
+  /* --- Phones held sideways: messages move to the corner, clear of the dock --- */
+  @media (max-height: 499px) and (orientation: landscape) {
+    #hud, #menu { top: calc(8px + var(--st)); }
+    #hud { padding: 6px 12px; } #coins { font-size: 20px; }
+    #bottom { left: auto; right: calc(12px + var(--sr)); bottom: calc(10px + var(--sb)); width: 290px; padding: 0; align-items: flex-end; }
+    #prompt, #toast { font-size: 14px; } #fight { width: 290px; }
+    #card { top: 50%; padding: 8px 20px 12px; } #card canvas { height: 84px; width: 213px; margin: 0 auto; }
+    #card h2 { font-size: 20px; } #cardWeight { font-size: 26px; } #card .btns { margin-top: 6px; }
+    #tabs { padding: 8px 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="safe"></div>
+<canvas id="game" aria-label="A lake seen from above"></canvas>
+
+<div id="hud">
+  <div id="coins">0</div>
+  <small id="gear"></small>
+  <small id="last"></small>
+</div>
+
+<div id="menu">
+  <button data-open="shop">Upgrades <kbd>U</kbd></button>
+  <button data-open="basket"><span id="basketLabel">Basket</span> <kbd>B</kbd></button>
+  <button data-open="journal">Journal <kbd>J</kbd></button>
+  <button id="mute"></button>
+</div>
+
+<div id="bottom">
+  <div id="toast" role="status"></div>
+  <div id="fight" hidden>
+    <div class="row"><span id="fightMsg"></span><b id="fightDist"></b></div>
+    <div id="meter"><i></i></div>
+    <div class="row"><span>Line tension</span><button id="letGo">Let it go <kbd>Q</kbd></button></div>
+  </div>
+  <div id="prompt"></div>
+</div>
+
+<div id="card" role="dialog" aria-label="Your catch" hidden>
+  <canvas id="cardFish" width="660" height="260"></canvas>
+  <h2 id="cardName"></h2>
+  <small id="cardRarity"></small>
+  <div id="cardWeight"></div>
+  <div id="cardNote"></div>
+  <div class="btns">
+    <button id="cardKeep">Keep <kbd>Space</kbd></button>
+    <button id="cardSell" class="primary"></button>
+  </div>
+</div>
+
+<div id="panel" role="dialog" aria-label="Menu" hidden>
+  <div id="tabs" role="tablist">
+    <button role="tab" data-open="shop">Upgrades</button>
+    <button role="tab" data-open="basket">Basket</button>
+    <button role="tab" data-open="journal">Journal</button>
+    <button class="close" data-act="close">Close <kbd>Esc</kbd></button>
+  </div>
+  <div id="panelBody"></div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   1. TWEAK ME - all game balance lives in this section
+   ===================================================================== */
+const CONFIG = {
+  saveKey: 'stillwater-save-v1',  // change this to start a separate save
+  dayLength: 480,                 // seconds for a full dawn-to-dawn cycle
+  ambientFish: 13,                // fish visibly swimming in the lake
+  biteWait: [2.5, 7],             // seconds before a fish takes interest [min, max]
+  weightSkew: 2.2,                // higher = big specimens are rarer
+  sellMultiplier: 1,              // raise for faster progress
+  lakeMetres: 50,                 // distance from the dock to the far shore
+  minFrameTime: 0.0105,           // seconds; holds 120 Hz screens to a steady 60 fps. 0 = no limit
+  volume: 0.5,                    // master volume, 0 to 1
+};
+
+/* Rarity tiers. minPull is the least resistance a fish of that tier gives,
+   so rare fish always put up some fight, even against the best reel. */
+const RARITY = [
+  { name: 'Common',    color: '#c3cdbd', minPull: 0.15 },
+  { name: 'Uncommon',  color: '#9fcf9a', minPull: 0.24 },
+  { name: 'Rare',      color: '#8fc3e0', minPull: 0.36 },
+  { name: 'Epic',      color: '#cfa8e0', minPull: 0.50 },
+  { name: 'Legendary', color: '#f0cc78', minPull: 0.62 },
+];
+
+/* Species.
+   kg:     [lightest, heaviest]          odds:  relative chance to appear
+   depth:  [shallowest, deepest], 0..1   fight: strength for its weight
+   base + perKg * weight = sale price    night: true = twice as likely at night
+   Looks:  back/side/belly colours, tall = body height, wide = width from above,
+           mark = 'bars' | 'spots' | 'stripe' | 'patches' | '', barbels = whiskers */
+const SPECIES = [
+  { id:'bluegill', name:'Bluegill',        rarity:0, odds:30,  kg:[0.08,0.9], depth:[0,0.5],     fight:0.8,  base:4,  perKg:9,  back:'#3d5a55', side:'#6f9a8a', belly:'#e0a65c', tall:0.21,  wide:0.085, mark:'bars',    ink:'#2c4644' },
+  { id:'roach',    name:'Silver Roach',    rarity:0, odds:28,  kg:[0.1,1.4],  depth:[0,0.6],     fight:0.8,  base:4,  perKg:8,  back:'#5b7078', side:'#b9c8c8', belly:'#eef0e6', tall:0.15,  wide:0.08,  mark:'',        ink:'#445', fin:'#c9705a' },
+  { id:'perch',    name:'Yellow Perch',    rarity:0, odds:26,  kg:[0.1,1.8],  depth:[0,0.8],     fight:0.9,  base:5,  perKg:9,  back:'#5d6a34', side:'#c9b04e', belly:'#f1e6b8', tall:0.145, wide:0.085, mark:'bars',    ink:'#46502a', fin:'#d98146' },
+  { id:'tench',    name:'Tench',           rarity:1, odds:11,  kg:[0.5,4.5],  depth:[0,0.55],    fight:0.95, base:10, perKg:8,  back:'#3f4a2b', side:'#7d8344', belly:'#c9b56b', tall:0.15,  wide:0.105, mark:'',        ink:'#343c22', barbels:true },
+  { id:'bass',     name:'Largemouth Bass', rarity:1, odds:12,  kg:[0.4,6],    depth:[0.1,0.65],  fight:1.15, base:12, perKg:9,  back:'#3e5636', side:'#86a068', belly:'#e9ead0', tall:0.15,  wide:0.105, mark:'stripe',  ink:'#2b3d28' },
+  { id:'rainbow',  name:'Rainbow Trout',   rarity:1, odds:11,  kg:[0.4,8],    depth:[0.3,1],     fight:1.2,  base:14, perKg:10, back:'#506c62', side:'#c58f8d', belly:'#eeeadc', tall:0.12,  wide:0.085, mark:'spots',   ink:'#2f423d' },
+  { id:'walleye',  name:'Walleye',         rarity:1, odds:10,  kg:[0.6,9],    depth:[0.4,1],     fight:1.05, base:14, perKg:10, back:'#565230', side:'#b09a4c', belly:'#efe8cc', tall:0.115, wide:0.085, mark:'spots',   ink:'#403c22', night:true },
+  { id:'carp',     name:'Common Carp',     rarity:1, odds:9,   kg:[1.5,22],   depth:[0.15,0.7],  fight:1.05, base:12, perKg:7,  back:'#5e4c2a', side:'#ad8a4a', belly:'#e3cd92', tall:0.165, wide:0.115, mark:'spots',   ink:'#7b6234', barbels:true },
+  { id:'channel',  name:'Channel Catfish', rarity:1, odds:7,   kg:[1,20],     depth:[0.35,1],    fight:1.05, base:16, perKg:8,  back:'#47545a', side:'#849190', belly:'#dcdccf', tall:0.12, wide:0.12, mark:'spots',   ink:'#2f3a3f', barbels:true, night:true },
+  { id:'pike',     name:'Northern Pike',   rarity:2, odds:5,   kg:[2,22],     depth:[0.2,0.75],  fight:1.25, base:30, perKg:11, back:'#3c5230', side:'#7d9455', belly:'#e8e6c4', tall:0.085, wide:0.065, mark:'spots',   ink:'#d8dc9c' },
+  { id:'laker',    name:'Lake Trout',      rarity:2, odds:5,   kg:[2,30],     depth:[0.6,1],     fight:1.15, base:32, perKg:11, back:'#38504f', side:'#7a918a', belly:'#e6dfcb', tall:0.12,  wide:0.09,  mark:'spots',   ink:'#d5dccb', fin:'#cf8f5e' },
+  { id:'koi',      name:'Golden Koi',      rarity:2, odds:2.2, kg:[0.8,12],   depth:[0.05,0.6],  fight:1.0,  base:70, perKg:18, back:'#e08a35', side:'#f2b04e', belly:'#fbeccb', tall:0.145, wide:0.105, mark:'patches', ink:'#fdf4e2', barbels:true },
+  { id:'musky',    name:'Muskellunge',     rarity:3, odds:1.8, kg:[5,32],     depth:[0.45,1],    fight:1.4,  base:70, perKg:15, back:'#545c3c', side:'#a7a874', belly:'#eeead2', tall:0.085, wide:0.065, mark:'bars',    ink:'#5d5c38', fin:'#b5694a' },
+  { id:'wels',     name:'Wels Catfish',    rarity:3, odds:1.5, kg:[10,95],    depth:[0.6,1],     fight:1.1,  base:80, perKg:11, back:'#2f383a', side:'#5e6a62', belly:'#cfc9b0', tall:0.105, wide:0.12,  mark:'spots',   ink:'#252d2e', barbels:true, night:true },
+  { id:'sturgeon', name:'Lake Sturgeon',   rarity:3, odds:1.4, kg:[15,120],   depth:[0.75,1],    fight:1.15, base:90, perKg:12, back:'#4a4a42', side:'#85806c', belly:'#ddd5bd', tall:0.085, wide:0.085, mark:'stripe',  ink:'#d3cbaf', barbels:true },
+  { id:'moonkoi',  name:'Moon Koi',        rarity:4, odds:0.4, kg:[8,45],     depth:[0.5,1],     fight:1.3,  base:400,perKg:30, back:'#c9d6ea', side:'#eaf0f8', belly:'#ffffff', tall:0.14,  wide:0.105, mark:'patches', ink:'#7f95c4', barbels:true, night:true },
+  { id:'elder',    name:'The Old One',     rarity:4, odds:0.3, kg:[45,130],   depth:[0.8,1],     fight:1.3,  base:600,perKg:25, back:'#27483f', side:'#4f8069', belly:'#e3d08c', tall:0.125, wide:0.1,   mark:'spots',   ink:'#e6cf7e', barbels:true },
+];
+
+/* Rods: cast = reach in metres, maxKg = heaviest fish it handles comfortably */
+const RODS = [
+  { name:'Willow Switch',     price:0,    cast:16, maxKg:3   },
+  { name:'Bamboo Pole',       price:90,   cast:21, maxKg:6   },
+  { name:'Cedar & Cork',      price:280,  cast:26, maxKg:11  },
+  { name:'River Glass',       price:700,  cast:31, maxKg:20  },
+  { name:'Graphite Heron',    price:1600, cast:36, maxKg:36  },
+  { name:'Deepwater Boron',   price:3500, cast:42, maxKg:65  },
+  { name:'Evening Star',      price:7500, cast:48, maxKg:130 },
+];
+
+/* Reels: speed = metres per second, line = line strength in kg */
+const REELS = [
+  { name:'Wooden Spool',      price:0,    speed:2.4, line:3   },
+  { name:'Brass Winder',      price:80,   speed:3.0, line:5.5 },
+  { name:'Quiet Click',       price:240,  speed:3.6, line:10  },
+  { name:'Smooth Bearing',    price:600,  speed:4.3, line:18  },
+  { name:'Silver Current',    price:1400, speed:5.1, line:32  },
+  { name:'Tidewheel',         price:3100, speed:6.0, line:58  },
+  { name:'Still Moon',        price:6800, speed:7.0, line:115 },
+];
+
+/* Time-of-day tint: t = 0..1 through the day, mul = colour multiplied over the scene */
+const SKY = [
+  { t:0.00, mul:[255,222,204], sun:0.55, name:'Dawn' },
+  { t:0.12, mul:[255,247,234], sun:0.85, name:'Morning' },
+  { t:0.35, mul:[255,255,252], sun:1.00, name:'Midday' },
+  { t:0.55, mul:[255,240,212], sun:0.90, name:'Afternoon' },
+  { t:0.68, mul:[246,192,162], sun:0.55, name:'Dusk' },
+  { t:0.78, mul:[116,134,188], sun:0.22, name:'Night' },
+  { t:0.93, mul:[112,130,186], sun:0.22, name:'Night' },
+  { t:1.00, mul:[255,222,204], sun:0.55, name:'Dawn' },
+];
+
+/* =====================================================================
+   2. HELPERS
+   ===================================================================== */
+const TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+/** Eased 0..1 ramp as v goes from a to b (a may be larger than b). */
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const speciesById = Object.fromEntries(SPECIES.map(s => [s.id, s]));
+
+/** Small seeded random generator, so scenery looks the same on every resize. */
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+/** Smooth 2D noise, 0..1 */
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), u = smooth(0, 1, x - xi), v = smooth(0, 1, y - yi);
+  return lerp(lerp(hash2(xi, yi), hash2(xi + 1, yi), u), lerp(hash2(xi, yi + 1), hash2(xi + 1, yi + 1), u), v);
+}
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+/* =====================================================================
+   3. SAVE DATA
+   ===================================================================== */
+function freshSave() {
+  return { coins: 0, rod: 0, reel: 0, basket: [], records: {}, totalKg: 0, totalCaught: 0,
+           last: null, muted: false, units: 'kg', time: 0.1, rev: 0 };
+}
+/** Read the save, ignoring anything missing or damaged. */
+function loadSave() {
+  try { return readSave(localStorage.getItem(CONFIG.saveKey)); } catch (e) { return freshSave(); }
+}
+function readSave(text) {
+  const s = freshSave();
+  try {
+    const raw = JSON.parse(text || 'null');
+    if (!raw || typeof raw !== 'object') return s;
+    const num = (v, d) => Number.isFinite(v) && v >= 0 ? v : d;
+    const fishOk = f => f && speciesById[f.id] && Number.isFinite(f.kg);
+    s.coins = num(raw.coins, 0);
+    s.rod = clamp(Math.floor(num(raw.rod, 0)), 0, RODS.length - 1);
+    s.reel = clamp(Math.floor(num(raw.reel, 0)), 0, REELS.length - 1);
+    s.totalKg = num(raw.totalKg, 0);
+    s.totalCaught = num(raw.totalCaught, 0);
+    if (Array.isArray(raw.basket)) s.basket = raw.basket.filter(fishOk);
+    if (raw.records && typeof raw.records === 'object')
+      for (const id in raw.records) {
+        const r = raw.records[id];
+        if (speciesById[id] && r) s.records[id] = { count: num(r.count, 1), best: num(r.best, 0) };
+      }
+    if (fishOk(raw.last)) s.last = raw.last;
+    s.muted = !!raw.muted;
+    s.units = raw.units === 'lb' ? 'lb' : 'kg';
+    s.time = num(raw.time, 0.1) % 1;
+    s.rev = num(raw.rev, 0);
+  } catch (e) { /* damaged: keep whatever was readable */ }
+  return s;
+}
+let save = loadSave();
+function persist(progress = true) {
+  if (progress) { save.rev++; cloud.push(); }
+  try { localStorage.setItem(CONFIG.saveKey, JSON.stringify(save)); } catch (e) { /* play on without saving */ }
+}
+/** When the game is opened from its claude.ai link, also keep a private copy of the
+    save with the player's account, because phones may clear a page's own storage.
+    Does nothing when the file is opened directly. The save with more changes wins. */
+const cloud = {
+  doc: null, timer: 0, busy: false,
+  async start() {
+    try {
+      if (!window.claude || !window.claude.use) return;
+      const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      const id = db && user && await user.id();
+      if (!id) return;
+      const doc = db.doc('data/users/' + id + '/save'), snap = await doc.get();
+      if (snap.metadata && snap.metadata.fromCache) return;           // unsure what is stored: leave it alone
+      const remote = snap.exists ? readSave(snap.data().json) : null;
+      while (game.state !== 'idle' || game.panel) await new Promise(r => setTimeout(r, 500));
+      if (remote && remote.rev > save.rev) { save = remote; persist(false); refreshHud(); sound.refresh(); }
+      this.doc = doc;
+      if (!remote || remote.rev < save.rev) this.push();
+    } catch (e) { /* offline or not signed in: this device's own save still works */ }
+  },
+  push() {
+    if (!this.doc || this.timer) return;
+    this.timer = setTimeout(async () => {
+      if (!this.busy) {
+        this.busy = true;
+        const rev = save.rev;
+        try { await this.doc.set({ json: JSON.stringify(save) }); } catch (e) { /* try again at the next catch */ }
+        this.busy = false; this.timer = 0;
+        if (save.rev !== rev) this.push();
+      }
+    }, 2500);
+  },
+};
+const rod = () => RODS[save.rod];
+const reel = () => REELS[save.reel];
+function fmtKg(kg) {
+  const v = save.units === 'lb' ? kg * 2.20462 : kg;
+  return (v < 10 ? v.toFixed(2) : v < 1000 ? v.toFixed(1) : Math.round(v).toLocaleString()) + ' ' + save.units;
+}
+const fmtLimit = kg => Math.round(save.units === 'lb' ? kg * 2.20462 : kg) + ' ' + save.units;
+const fmtCoins = n => Math.round(n).toLocaleString();
+const valueOf = f => Math.max(1, Math.round((speciesById[f.id].base + speciesById[f.id].perKg * f.kg) * CONFIG.sellMultiplier));
+
+/* =====================================================================
+   4. THE LAKE - geometry. World units: the short screen side sets the scale.
+   ===================================================================== */
+const view = { W: 1600, H: 900, scale: 1, pr: 1, quality: 2, cssW: 0, cssH: 0 };
+const lake = { cx: 0, cy: 0, rx: 0, ry: 0 };
+const dock = { x: 0, y: 0, m: 1 };   // dock tip, and world units per metre
+
+function shoreWobble(a) {
+  return 1 + 0.035 * Math.sin(a * 3 + 0.6) + 0.025 * Math.sin(a * 5 + 2.1) + 0.012 * Math.sin(a * 9 + 4);
+}
+/** 0 at the lake centre, 1 on the shoreline, above 1 on land. */
+function shoreT(x, y) {
+  const dx = (x - lake.cx) / lake.rx, dy = (y - lake.cy) / lake.ry;
+  return Math.hypot(dx, dy) / shoreWobble(Math.atan2(dy, dx));
+}
+const inWater = (x, y, margin = 0.95) => shoreT(x, y) < margin;
+/** Water depth, 0 (shore) to 1 (deep basin near the far side). */
+function depthAt(x, y) {
+  const edge = smooth(0, 0.35, 1 - shoreT(x, y));
+  const bx = (x - view.W * 0.5) / (view.W * 0.36), by = ((dock.y - y) / dock.m - 40) / 15.7;
+  return clamp(edge * (0.3 + 0.7 * Math.exp(-(bx * bx + by * by))), 0, 1);
+}
+const depthName = d => d < 0.25 ? 'shallows' : d < 0.5 ? 'open water' : d < 0.78 ? 'deep water' : 'the deep basin';
+function lakePath(c, grow = 0) {
+  c.beginPath();
+  for (let i = 0; i <= 140; i++) {
+    const a = i / 140 * TAU, k = shoreWobble(a);
+    c.lineTo(lake.cx + Math.cos(a) * (lake.rx * k + grow), lake.cy + Math.sin(a) * (lake.ry * k + grow));
+  }
+  c.closePath();
+}
+
+/* =====================================================================
+   5. PRE-RENDERED SCENERY (built once per resize so each frame is cheap)
+   ===================================================================== */
+const canvas = $('game');
+const ctx = canvas.getContext('2d', { alpha: false });
+const layers = {};       // back, front, caustic, causticMask
+let causticTile = null, softDot = null;
+
+/** Tileable web of light, made from distances to scattered points. */
+function buildCausticTile() {
+  const N = 256, r = seeded(11), pts = [];
+  for (let i = 0; i < 34; i++) pts.push([r() * N, r() * N]);
+  const c = makeCanvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), k = TAU / N;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const px = x + 7 * Math.sin(y * k * 2) + 4 * Math.sin((x + y) * k * 3), py = y + 7 * Math.sin(x * k * 2 + 1) + 4 * Math.cos((x - y) * k * 3);
+    let a = 1e9, b = 1e9;
+    for (const p of pts) {
+      let dx = Math.abs(px - p[0]) % N, dy = Math.abs(py - p[1]) % N;
+      if (dx > N / 2) dx = N - dx;
+      if (dy > N / 2) dy = N - dy;
+      const d = dx * dx + dy * dy;
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    const e = clamp(1 - (Math.sqrt(b) - Math.sqrt(a)) / 17, 0, 1), i = (y * N + x) * 4;
+    img.data[i] = 235; img.data[i + 1] = 255; img.data[i + 2] = 238;
+    img.data[i + 3] = 40 + 215 * e * e;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+function buildSoftDot() {
+  const c = makeCanvas(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return c;
+}
+
+/** Low-resolution image of the lake bed and water colour, smoothly enlarged. */
+function buildWater() {
+  const q = 5, w = Math.ceil(view.W / q), h = Math.ceil(view.H / q);
+  const water = makeCanvas(w, h), mask = makeCanvas(w, h);
+  const wg = water.getContext('2d'), mg = mask.getContext('2d');
+  const wi = wg.createImageData(w, h), mi = mg.createImageData(w, h);
+  const stops = [[0, 178, 174, 130], [0.1, 122, 168, 142], [0.27, 68, 138, 130], [0.5, 36, 103, 109], [0.78, 20, 72, 86], [1, 11, 48, 66]];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x * q, Y = y * q, i = (y * w + x) * 4;
+    const bed = noise(X / 70, Y / 70) * 0.6 + noise(X / 24 + 9, Y / 24) * 0.4;
+    const d = clamp(depthAt(X, Y) + (bed - 0.5) * 0.1, 0, 1);
+    let s = 0; while (s < stops.length - 2 && d > stops[s + 1][0]) s++;
+    const a = stops[s], b = stops[s + 1], t = (d - a[0]) / (b[0] - a[0]);
+    // Slightly brighter towards the sun (upper left), with weed patches in the shallows
+    const light = 1.07 - 0.13 * (X / view.W * 0.6 + Y / view.H * 0.4) - Math.max(0, bed - 0.55) * 0.5 * (1 - d);
+    for (let ch = 1; ch < 4; ch++) wi.data[i + ch - 1] = lerp(a[ch], b[ch], t) * light;
+    wi.data[i + 3] = 255;
+    mi.data[i + 3] = 255 * smooth(1, 0.93, shoreT(X, Y)) * lerp(1, 0.3, smooth(0.15, 0.9, d));
+  }
+  wg.putImageData(wi, 0, 0); mg.putImageData(mi, 0, 0);
+  layers.causticMask = mask;
+  return water;
+}
+
+function drawTree(c, x, y, r, rnd, hue) {
+  c.fillStyle = 'rgba(14,32,24,.26)';
+  c.beginPath(); c.ellipse(x + r * 0.35, y + r * 0.42, r * 1.08, r, 0.5, 0, TAU); c.fill();
+  const tones = [`hsl(${hue},27%,21%)`, `hsl(${hue},28%,27%)`, `hsl(${hue - 6},30%,34%)`, `hsl(${hue - 14},33%,42%)`];
+  tones.forEach((tone, layer) => {                 // stacked leaf clumps, lighter towards the sun
+    c.fillStyle = tone;
+    const n = 13 - layer * 2, spread = r * (0.72 - layer * 0.14), off = -layer * r * 0.11;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + rnd(), d = spread * (0.55 + rnd() * 0.45);
+      c.beginPath(); c.arc(x + off + Math.cos(a) * d, y + off + Math.sin(a) * d, r * (0.36 - layer * 0.065), 0, TAU); c.fill();
+    }
+    if (layer < 2) { c.beginPath(); c.arc(x + off, y + off, r * 0.6, 0, TAU); c.fill(); }
+  });
+}
+function drawRock(c, x, y, r, rnd) {
+  const pts = []; for (let i = 0; i < 8; i++) pts.push(0.78 + rnd() * 0.34);
+  const shape = (ox, oy, k) => { c.beginPath(); pts.forEach((p, i) => c.lineTo(x + ox + Math.cos(i / 8 * TAU) * r * p * k, y + oy + Math.sin(i / 8 * TAU) * r * p * k * 0.8)); c.closePath(); c.fill(); };
+  c.lineJoin = 'round';
+  c.fillStyle = 'rgba(10,30,32,.3)'; shape(r * 0.25, r * 0.35, 1.08);
+  c.fillStyle = '#6d7168'; shape(0, 0, 1);
+  c.fillStyle = '#8c9083'; shape(-r * 0.1, -r * 0.12, 0.76);
+  c.fillStyle = '#a7aa9a'; shape(-r * 0.2, -r * 0.22, 0.42);
+}
+function drawLily(c, x, y, r, a, flower) {
+  c.fillStyle = 'rgba(6,34,38,.3)'; c.beginPath(); c.ellipse(x + 4, y + 6, r, r * 0.95, 0, 0, TAU); c.fill();
+  const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
+  g.addColorStop(0, '#8db070'); g.addColorStop(1, '#55804f');
+  c.fillStyle = g; c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, a, a + TAU - 0.45); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(40,74,44,.35)'; c.lineWidth = 0.8;
+  for (let i = 1; i < 7; i++) { const b = a + i * 0.83; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(b) * r * 0.85, y + Math.sin(b) * r * 0.85); c.stroke(); }
+  if (flower) for (let ring = 0; ring < 2; ring++) {
+    c.fillStyle = ring ? '#fbeef0' : '#e9b9c4';
+    for (let i = 0; i < 7; i++) { const b = i / 7 * TAU + ring * 0.4, d = r * (0.3 - ring * 0.13); c.beginPath(); c.ellipse(x + Math.cos(b) * d, y + Math.sin(b) * d, r * 0.25, r * 0.12, b, 0, TAU); c.fill(); }
+    if (ring) { c.fillStyle = '#ecc766'; c.beginPath(); c.arc(x, y, r * 0.1, 0, TAU); c.fill(); }
+  }
+}
+function drawDock(c) {
+  const w = 74, x0 = dock.x - w / 2, y0 = dock.y - 6, len = view.H - y0 + 20;
+  c.fillStyle = 'rgba(5,28,32,.34)'; c.fillRect(x0 + 13, y0 + 16, w, len);
+  const r = seeded(5);
+  for (let y = 0; y < len; y += 17) {              // planks, each a slightly different brown
+    const l = 41 + r() * 8;
+    c.fillStyle = `hsl(31,${19 + r() * 6}%,${l}%)`; c.fillRect(x0 - r() * 3, y0 + y, w + r() * 4, 15.6);
+    c.fillStyle = 'rgba(255,240,210,.13)'; c.fillRect(x0, y0 + y, w, 2);
+    c.fillStyle = 'rgba(50,34,20,.4)'; c.beginPath(); c.arc(x0 + 7, y0 + y + 8, 1.3, 0, TAU); c.arc(x0 + w - 7, y0 + y + 8, 1.3, 0, TAU); c.fill();
+  }
+  for (const [px, py] of [[x0 - 3, y0 + 8], [x0 + w + 3, y0 + 8], [x0 - 3, y0 + 112], [x0 + w + 3, y0 + 112]]) {
+    c.fillStyle = '#59432f'; c.beginPath(); c.arc(px, py, 7, 0, TAU); c.fill();
+    c.fillStyle = '#927556'; c.beginPath(); c.arc(px - 1, py - 1.2, 4.7, 0, TAU); c.fill();
+  }
+  // Bucket and lantern
+  const bx = dock.x - 24, by = dock.y + 74, lx = lanternPos().x, ly = lanternPos().y;
+  c.fillStyle = 'rgba(20,14,8,.3)'; c.beginPath(); c.arc(bx + 4, by + 5, 12, 0, TAU); c.arc(lx + 3, ly + 4, 7, 0, TAU); c.fill();
+  c.fillStyle = '#8a9a9a'; c.beginPath(); c.arc(bx, by, 11.5, 0, TAU); c.fill();
+  c.fillStyle = '#2d5a62'; c.beginPath(); c.arc(bx, by, 9, 0, TAU); c.fill();
+  c.fillStyle = '#3a3a34'; c.beginPath(); c.arc(lx, ly, 7, 0, TAU); c.fill();
+  c.fillStyle = '#f4d58a'; c.beginPath(); c.arc(lx, ly, 4, 0, TAU); c.fill();
+}
+const lanternPos = () => ({ x: dock.x + 27, y: dock.y + 56 });
+
+function buildLayers() {
+  for (const k in layers) layers[k].width = layers[k].height = 0;     // phones are slow to free old canvases
+  const { W, H } = view, k = view.scale * view.pr;
+  const layer = () => { const c = makeCanvas(canvas.width, canvas.height), g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); return [c, g]; };
+  const rnd = seeded(2024);
+
+  /* Back layer: grass, bank, water, lake bed */
+  const [back, b] = layer();
+  b.fillStyle = '#70874f'; b.fillRect(0, 0, W, H);
+  for (let i = 0; i < 320; i++) {
+    b.globalAlpha = 0.09 + rnd() * 0.12; b.fillStyle = rnd() < 0.5 ? '#56703f' : '#93a35f';
+    b.beginPath(); b.ellipse(rnd() * W, rnd() * H, 14 + rnd() * 46, 8 + rnd() * 26, rnd() * 3, 0, TAU); b.fill();
+  }
+  b.globalAlpha = 1;
+  [[30, 'rgba(120,124,76,.45)'], [20, 'rgba(158,144,96,.55)'], [11, '#b5a474'], [4, '#978a62']].forEach(([grow, col]) => { b.fillStyle = col; lakePath(b, grow); b.fill(); });
+  b.save();
+  lakePath(b); b.clip();
+  b.imageSmoothingQuality = 'high';
+  b.drawImage(buildWater(), 0, 0, W, H);
+  for (let i = 0; i < 90; i++) {                    // pebbles on the bed near shore
+    const a = rnd() * TAU, t = 0.84 + rnd() * 0.14, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t;
+    b.fillStyle = rnd() < 0.5 ? 'rgba(70,84,70,.3)' : 'rgba(210,205,170,.22)';
+    b.beginPath(); b.ellipse(x, y, 3 + rnd() * 7, 2 + rnd() * 5, rnd() * 3, 0, TAU); b.fill();
+  }
+  b.translate(5, 7);                                // the bank's own shadow on the water
+  b.lineWidth = 1;
+  for (const w of [26, 17, 9]) { b.lineWidth = w; b.strokeStyle = 'rgba(16,44,40,.12)'; lakePath(b, 3); b.stroke(); }
+  b.restore();
+  b.strokeStyle = 'rgba(240,244,222,.35)'; b.lineWidth = 1.6; lakePath(b, -1); b.stroke();
+  layers.back = back;
+
+  /* Front layer: things above the water surface */
+  const [front, f] = layer();
+  const nearDock = (x, y, r) => Math.abs(x - dock.x) < r && y > dock.y - r;
+  for (let i = 0; i < 9; i++) {                     // lily pad clusters
+    const a = rnd() * TAU, t = 0.8 + rnd() * 0.08, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, n = 3 + rnd() * 4;
+    for (let j = 0; j < n; j++) {
+      const px = x + (rnd() - 0.5) * 100, py = y + (rnd() - 0.5) * 74, r = 9 + rnd() * 10, ang = rnd() * TAU, fl = rnd() < 0.24;
+      if (!nearDock(px, py, 150) && shoreT(px, py) < 0.96) drawLily(f, px, py, r, ang, fl);
+    }
+  }
+  for (let i = 0; i < 26; i++) {                    // rocks on the waterline
+    const a = rnd() * TAU, x = lake.cx + Math.cos(a) * lake.rx * shoreWobble(a) * 1.005, y = lake.cy + Math.sin(a) * lake.ry * shoreWobble(a) * 1.005, r = 6 + rnd() * 13;
+    if (!nearDock(x, y, 90)) drawRock(f, x, y, r, rnd);
+  }
+  for (let i = 0; i < 60; i++) {                    // reeds
+    const a = rnd() * TAU, k2 = shoreWobble(a) * (0.99 + rnd() * 0.03), x = lake.cx + Math.cos(a) * lake.rx * k2, y = lake.cy + Math.sin(a) * lake.ry * k2;
+    const n = 5 + rnd() * 6;
+    for (let j = 0; j < n; j++) {
+      const ox = (rnd() - 0.5) * 20, oy = (rnd() - 0.5) * 14, lx = (rnd() - 0.3) * 15, ly = -9 - rnd() * 16, tone = 27 + rnd() * 19;
+      if (nearDock(x, y, 80)) continue;
+      f.lineCap = 'round'; f.lineWidth = 1.7;
+      f.strokeStyle = 'rgba(10,34,30,.2)'; f.beginPath(); f.moveTo(x + ox, y + oy); f.lineTo(x + ox - ly * 0.6, y + oy - ly * 0.45); f.stroke();
+      f.strokeStyle = `hsl(80,30%,${tone}%)`; f.beginPath(); f.moveTo(x + ox, y + oy); f.quadraticCurveTo(x + ox, y + oy + ly * 0.6, x + ox + lx, y + oy + ly); f.stroke();
+    }
+  }
+  drawDock(f);
+  const trees = [];                                 // trees fill the land around the lake
+  for (let i = 0; i < 700 && trees.length < 90; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 26 + rnd() * 36;
+    if (shoreT(x, y) < 1.03 + r / Math.min(lake.rx, lake.ry) || nearDock(x, y, 100)) continue;
+    if (trees.some(t => Math.hypot(t.x - x, t.y - y) < (t.r + r) * 0.72)) continue;
+    trees.push({ x, y, r });
+  }
+  trees.sort((p, q) => p.y - q.y).forEach(t => drawTree(f, t.x, t.y, t.r, rnd, 92 + rnd() * 34));
+  layers.front = front;
+
+  /* Vignette, painted into both layers here so it costs nothing per frame */
+  const v = makeCanvas(256, 256), vg = v.getContext('2d'), gr = vg.createRadialGradient(128, 118, 70, 128, 128, 184);
+  gr.addColorStop(0, 'rgba(6,22,26,0)'); gr.addColorStop(1, 'rgba(6,22,26,.52)');
+  vg.fillStyle = gr; vg.fillRect(0, 0, 256, 256);
+  b.drawImage(v, 0, 0, W, H);
+  f.globalCompositeOperation = 'source-atop'; f.drawImage(v, 0, 0, W, H);
+  layers.caustic = makeCanvas(W / 2, H / 2);
+}
+
+/** Size of the drawing surface. Cheap, so quality can change without a hitch. */
+function sizeCanvas() {
+  const { cssW: cw, cssH: ch } = view;
+  view.pr = Math.min(window.devicePixelRatio || 1, view.quality, Math.sqrt(5e6 / (cw * ch)));
+  canvas.width = Math.max(1, Math.round(cw * view.pr)); canvas.height = Math.max(1, Math.round(ch * view.pr));
+}
+/** Fit the canvas and lake to the screen, keeping everything already in the water in place.
+    Runs on rotation and when a folding phone opens or closes, even in the middle of a fight. */
+function resize() {
+  const box = canvas.getBoundingClientRect(), cw = Math.max(1, box.width), ch = Math.max(1, box.height);
+  const oldW = view.W, oldH = view.H, first = !view.cssW;
+  const safe = getComputedStyle($('safe')), safeTop = parseFloat(safe.paddingTop) || 0, safeBottom = parseFloat(safe.paddingBottom) || 0;
+  const key = [cw, ch, window.devicePixelRatio, safeTop, safeBottom].join();
+  if (key === view.key) return;
+  view.key = key; view.cssW = cw; view.cssH = ch; view.quality = 2; pace.reset();
+  const sideways = ch < 500 && cw > ch, upright = cw <= 700 && ch >= cw;   // match the CSS media queries
+  view.scale = Math.min(ch / (sideways ? 640 : 900), cw / 640);
+  view.W = cw / view.scale; view.H = ch / view.scale;
+  sizeCanvas();
+  const top = (safeTop + (upright ? 34 : 0)) / view.scale, h = view.H - top;
+  Object.assign(lake, { cx: view.W / 2, cy: top + h * 0.47, rx: view.W * 0.465, ry: h * 0.435 });
+  // Keep the angler clear of the messages along the bottom edge
+  dock.x = view.W / 2;
+  dock.y = Math.min(top + h * 0.76, view.H - (sideways ? 60 : 132 + safeBottom) / view.scale - 48);
+  dock.m = (dock.y - (lake.cy - lake.ry * 0.94)) / CONFIG.lakeMetres;
+  if (!first) {
+    const sx = view.W / oldW, sy = view.H / oldH;
+    for (const o of [...fishes, game.bobber, game.aim, game.from, ...ripples]) { o.x *= sx; o.y *= sy; }
+    for (const f of fishes) if (f.goal) f.goal = null;
+    if (game.fish && game.state === 'hooked') {
+      game.fight.dist = Math.hypot(game.bobber.x - dock.x, game.bobber.y - dock.y) / dock.m;
+      game.fight.angle = Math.atan2(game.bobber.y - dock.y, game.bobber.x - dock.x);
+    }
+  }
+  buildLayers();
+  buildSurface();
+}
+
+/* =====================================================================
+   6. FISH - endless and procedural
+   ===================================================================== */
+const fishes = [];
+const isNight = () => save.time > 0.72 && save.time < 0.97;
+
+/** Choose a species for this depth. There is always an answer, so fish never run out. */
+function rollSpecies(depth) {
+  const weights = SPECIES.map(s => {
+    const miss = Math.max(s.depth[0] - depth, depth - s.depth[1], 0);
+    return miss > 0.08 ? 0 : s.odds * (1 - miss / 0.08) * (s.night && isNight() ? 2 : 1);
+  });
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < SPECIES.length; i++) { r -= weights[i]; if (r < 0) return SPECIES[i]; }
+  return SPECIES[0];
+}
+function rollWeight(sp) {
+  return Math.round(lerp(sp.kg[0], sp.kg[1], Math.pow(Math.random(), CONFIG.weightSkew)) * 100) / 100;
+}
+const tooHeavy = f => f.kg > rod().maxKg * 1.25;    // beyond this a fish will not commit to the bait
+const fishLength = kg => 14 + 26 * Math.pow(kg, 0.34);
+
+function makeFish(x, y, mustFitRod) {
+  const depth = depthAt(x, y);
+  let sp, kg, tries = 0;
+  do { sp = rollSpecies(depth); kg = rollWeight(sp); } while (mustFitRod && tooHeavy({ kg }) && ++tries < 60);
+  if (mustFitRod && tooHeavy({ kg })) { sp = SPECIES[0]; kg = rollWeight(sp); }
+  return { id: sp.id, sp, kg, len: fishLength(kg), x, y, angle: rand(0, TAU), speed: 14, phase: rand(0, TAU),
+           alpha: 0, mode: 'wander', goal: null, rest: 0, life: rand(50, 140), shy: 0 };
+}
+function randomWater(margin = 0.86) {
+  for (let i = 0; i < 60; i++) {
+    const x = rand(0, view.W), y = rand(0, view.H);
+    if (inWater(x, y, margin)) return { x, y };
+  }
+  return { x: lake.cx, y: lake.cy };
+}
+function steer(f, tx, ty, speed, turn, dt) {
+  const want = Math.atan2(ty - f.y, tx - f.x), diff = angleDiff(f.angle, want);
+  f.angle += clamp(diff, -turn * dt, turn * dt);
+  f.speed = lerp(f.speed, speed * (Math.abs(diff) > 1.2 ? 0.45 : 1), Math.min(1, dt * 1.8));
+  f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt;
+  f.phase += dt * (2.2 + f.speed * 0.09);
+}
+function updateFish(dt) {
+  while (fishes.length < CONFIG.ambientFish) { const p = randomWater(); fishes.push(makeFish(p.x, p.y, false)); }
+  for (let i = fishes.length - 1; i >= 0; i--) {
+    const f = fishes[i];
+    f.shy = Math.max(0, f.shy - dt);
+    if (f.mode === 'wander') {
+      f.life -= dt;
+      f.alpha = f.life > 0 ? Math.min(1, f.alpha + dt * 0.5) : f.alpha - dt * 0.35;   // sink out of sight, replaced elsewhere
+      if (f.alpha <= 0 && f.life <= 0) { fishes.splice(i, 1); continue; }
+      if (f.rest > 0) { f.rest -= dt; f.speed *= 1 - Math.min(1, dt); f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * 1.6; if (!inWater(f.x, f.y, 0.9)) f.rest = 0; continue; }
+      if (!f.goal) f.goal = pickGoal(f);
+      steer(f, f.goal.x, f.goal.y, 24 + 10 * f.sp.fight, 1.1, dt);
+      if (Math.hypot(f.goal.x - f.x, f.goal.y - f.y) < 34) { f.goal = null; if (Math.random() < 0.45) f.rest = rand(1, 4); }
+    } else if (f.mode === 'leave') {
+      steer(f, f.goal.x, f.goal.y, 62, 2.2, dt);
+      f.alpha -= dt * 0.4;
+      if (f.alpha <= 0) fishes.splice(i, 1);
+    }
+    // 'approach' and 'hooked' fish are moved by the game loop below
+  }
+}
+/** Wander towards water at a depth the species likes. */
+function pickGoal(f) {
+  let best = null, score = 1e9;
+  for (let i = 0; i < 5; i++) {
+    const p = randomWater(), d = depthAt(p.x, p.y);
+    const s = Math.max(f.sp.depth[0] - d, d - f.sp.depth[1], 0) * 900 + Math.hypot(p.x - f.x, p.y - f.y) * 0.5;
+    if (s < score) { score = s; best = p; }
+  }
+  return best;
+}
+function sendAway(f) { f.mode = 'leave'; f.goal = randomWater(); }
+
+/* =====================================================================
+   7. THE FIGHT - tension model. Kept separate from drawing and input.
+   Nothing here can lose a fish: too much tension only lets some line out.
+   ===================================================================== */
+function newFight(fish, rodStats, reelStats, dist, angle) {
+  const over = Math.max(1, fish.kg / rodStats.maxKg);     // straining the rod makes it much harder
+  const load = fish.sp.fight * Math.pow(fish.kg / reelStats.line, 0.7) * over * over;
+  return { pull: clamp(load, RARITY[fish.sp.rarity].minPull, 1.6), speed: reelStats.speed, dist, angle, base: angle,
+           vel: 0, tension: 0, stamina: 1, running: false, wild: 0, swayT: 0, timer: rand(2, 3.5), slip: 0, started: false, time: 0 };
+}
+function stepFight(f, holding, dt) {
+  if (holding) f.started = true;
+  if (!f.started) return;                                  // the fish waits until you are ready
+  f.time += dt;
+  f.timer -= dt;
+  if (f.timer <= 0) {                                      // alternate between resting and running
+    f.running = !f.running && f.stamina > 0.1;
+    f.timer = f.running ? rand(1.1, 2) * (0.7 + 0.5 * f.pull) : rand(2.4, 4.6);
+  }
+  const pull = f.pull * (0.35 + 0.65 * f.stamina);
+  const move = v => { f.vel += (v - f.vel) * (1 - Math.exp(-6 * dt)); f.dist += f.vel * dt; };   // no sudden changes of speed
+  if (f.slip > 0) {                                        // the drag slips: line runs out, tension eases
+    f.slip -= dt; move(1.4 + 3 * pull); f.tension = lerp(f.tension, 0.35, Math.min(1, dt * 2.5));
+    return;
+  }
+  const target = holding ? 0.26 + pull * (f.running ? 1.15 : 0.5) : f.running ? 0.3 * pull : 0;
+  f.tension += (target - f.tension) * (1 - Math.exp(-(target > f.tension ? 0.85 : 2.2) * dt));
+  if (f.tension >= 1) { f.tension = 1; f.slip = 1.4; f.stamina = Math.min(1, f.stamina + 0.1); return; }
+  if (holding) move(-f.speed * (f.running ? 0.4 * (1 - pull) : 1 - 0.55 * Math.min(1, pull)));
+  else move(f.running ? 0.4 + 1.2 * pull : 0.08);
+  const steady = f.tension > 0.35 && f.tension < 0.85 ? 1.5 : 1;   // steady tension tires a fish fastest
+  f.stamina = Math.max(0, f.stamina - dt * (0.02 + 0.12 * f.tension) * steady / (0.5 + f.pull));
+}
+
+/* =====================================================================
+   8. GAME STATE:  idle -> casting -> waiting -> hooked -> caught -> idle
+   ===================================================================== */
+const game = {
+  state: 'idle', t: 0, holding: false, panel: null,
+  aim: { x: 0, y: 0 }, from: { x: 0, y: 0 }, bobber: { x: 0, y: 0, dip: 0, height: 0 },
+  wait: 0, fish: null, nibbles: 0, nibbleT: 0, fight: null, face: -Math.PI / 2,
+};
+const ripples = [];
+const keys = new Set();
+/** A tiny vibration where the phone allows it (Android; iPhones ignore it). */
+function buzz(ms) { try { if (usingTouch && !save.muted && navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not available */ } }
+
+function setState(s) { game.state = s; game.t = 0; }
+function addRipple(x, y, max = 40, a = 0.5) { if (ripples.length < 60) ripples.push({ x, y, max, a, t: 0 }); }
+
+/** Keep an aim point within reach of the rod and on the water. */
+function clampAim(x, y) {
+  let a = Math.atan2(y - dock.y, x - dock.x);
+  if (a > 0) a = a > Math.PI / 2 ? -Math.PI + 0.12 : -0.12;          // pointing behind the dock
+  a = clamp(a, -Math.PI + 0.12, -0.12);
+  let d = clamp(Math.hypot(x - dock.x, y - dock.y), 5 * dock.m, rod().cast * dock.m);
+  while (d > 4 * dock.m && !inWater(dock.x + Math.cos(a) * d, dock.y + Math.sin(a) * d, 0.93)) d -= 4;
+  return { x: dock.x + Math.cos(a) * d, y: dock.y + Math.sin(a) * d };
+}
+function rodTip() {
+  let back = 0;
+  if (game.state === 'casting') back = game.t < 0.45 ? Math.sin(game.t / 0.45 * Math.PI / 2) : Math.max(0, 1 - (game.t - 0.45) * 7);
+  const bend = game.state === 'hooked' ? game.fight.tension : 0;
+  const a = game.face + 0.22 - back * 1.9, len = 78 - bend * 13;
+  return { x: dock.x + Math.cos(a) * len, y: dock.y + 22 + Math.sin(a) * len, a, back, bend };
+}
+
+function cast() {
+  Object.assign(game.aim, clampAim(game.aim.x, game.aim.y));
+  Object.assign(game.bobber, rodTip(), { dip: 0, height: 0 });
+  setState('casting');
+  sound.whoosh();
+}
+function retrieve() {
+  if (game.fish) { sendAway(game.fish); game.fish = null; }
+  Object.assign(game.from, { x: game.bobber.x, y: game.bobber.y });
+  setState('retrieve');
+}
+function startWaiting() {
+  game.wait = rand(...CONFIG.biteWait); game.fish = null; game.nibbles = 0;
+  setState('waiting');
+}
+/** Interest a visible fish near the bobber, or bring a new one up from below. */
+function attractFish() {
+  const b = game.bobber;
+  let near = null, best = 210;
+  for (const f of fishes) {
+    const d = Math.hypot(f.x - b.x, f.y - b.y);
+    if (f.mode === 'wander' && f.life > 0 && f.alpha > 0.5 && !f.shy && d < best) { best = d; near = f; }
+  }
+  if (!near || Math.random() < 0.25) {
+    // Roll the fish for the water under the bobber, then start it a little way off
+    near = makeFish(b.x, b.y, true);
+    for (let i = 0; i < 12; i++) {
+      const a = rand(0, TAU), d = rand(100, 170), x = b.x + Math.cos(a) * d, y = b.y + Math.sin(a) * d;
+      if (inWater(x, y, 0.93)) { near.x = x; near.y = y; near.angle = a + Math.PI; break; }
+    }
+    fishes.push(near);
+  }
+  near.mode = 'approach'; near.t = 0;
+  game.fish = near; game.nibbles = 1 + Math.floor(rand(0, 3)); game.nibbleT = 0.5;
+}
+function updateWaiting(dt) {
+  const b = game.bobber;
+  if (!game.fish) {
+    game.wait -= dt;
+    if (game.wait <= 0) attractFish();
+    return;
+  }
+  const f = game.fish;
+  f.t += dt; f.alpha = Math.min(1, f.alpha + dt * 0.7);
+  const stop = f.len * 0.5 + 3, dx = b.x - f.x, dy = b.y - f.y, d = Math.hypot(dx, dy) || 1;
+  if (d > stop + 7) {
+    steer(f, b.x, b.y, clamp(d * 0.8, 16, 58), 2.6, dt);
+    if (f.t > 7) { f.x += dx * dt * 0.9; f.y += dy * dt * 0.9; }      // never circle forever
+    return;
+  }
+  f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 4);
+  f.phase += dt * 2.5;
+  game.nibbleT -= dt;
+  if (game.nibbleT > 0) return;
+  if (tooHeavy(f)) {
+    toast(`A ${f.sp.name} of about ${fmtLimit(f.kg)} looks, then drifts off. It is too heavy for this rod.`);
+    f.mode = 'wander'; f.goal = null; f.shy = 40;
+    game.fish = null; game.wait = rand(1.5, 4);
+  } else if (game.nibbles-- > 0) {
+    b.dip = 0.5; addRipple(b.x, b.y, 26, 0.4); sound.nibble();
+    game.nibbleT = rand(0.6, 1.4);
+  } else {
+    f.mode = 'hooked'; b.dip = 1; addRipple(b.x, b.y, 60, 0.7); sound.bite();
+    game.fight = newFight(f, rod(), reel(), Math.hypot(b.x - dock.x, b.y - dock.y) / dock.m, Math.atan2(b.y - dock.y, b.x - dock.x));
+    game.fight.ox = f.x - b.x; game.fight.oy = f.y - b.y;
+    game.holding = false; buzz(25);
+    setState('hooked');
+  }
+}
+function updateHooked(dt) {
+  const f = game.fish, fi = game.fight, b = game.bobber, before = fi.dist, slipping = fi.slip > 0;
+  stepFight(fi, game.holding, dt);
+  if (!slipping && fi.slip > 0) { sound.slip(); buzz(12); }
+  // The fish weaves from side to side, wider when it runs
+  const ease = 1 - Math.exp(-3 * dt);
+  fi.wild += ((fi.running ? 1 : 0) - fi.wild) * ease;                 // blends between resting and running
+  fi.swayT += dt * lerp(0.8, 1.7, fi.wild);
+  const sway = lerp(0.12, 0.26, fi.wild) * Math.sin(fi.swayT) * (fi.started ? 1 : 0.4);
+  const angle = fi.angle + (fi.base + sway - fi.angle) * Math.min(1, dt * 1.5);
+  let x = dock.x + Math.cos(angle) * fi.dist * dock.m, y = dock.y + Math.sin(angle) * fi.dist * dock.m;
+  if (!inWater(x, y, 0.94) && fi.dist > before) { fi.dist = before; fi.vel = 0; }     // shoreline: no more line to take
+  if (!inWater(x, y, 0.96)) fi.base += angleDiff(fi.base, -Math.PI / 2) * Math.min(1, dt);
+  fi.angle = angle;
+  x = dock.x + Math.cos(angle) * fi.dist * dock.m; y = dock.y + Math.sin(angle) * fi.dist * dock.m;
+  b.x = x; b.y = y;
+  fi.dip = lerp(0.6 + 0.25 * Math.sin(game.t * 5), 1, fi.wild);
+  b.dip += (fi.dip - b.dip) * (1 - Math.exp(-10 * dt));
+  const away = fi.running || fi.slip > 0 || !fi.started, face = away ? angle + sway * 2 : angle + Math.PI + sway * 2;
+  f.angle += angleDiff(f.angle, face) * Math.min(1, dt * 3.5);
+  // Offset of the fish from the bobber, eased so it never jumps when it turns
+  const lead = (away ? 0.45 : -0.45) * f.len;
+  fi.ox += (Math.cos(f.angle) * lead - fi.ox) * ease; fi.oy += (Math.sin(f.angle) * lead - fi.oy) * ease;
+  f.x = x + fi.ox; f.y = y + fi.oy;
+  f.phase += dt * lerp(5, 13, fi.wild); f.alpha = 1;
+  if (Math.random() < dt * (fi.running ? 7 : 2)) addRipple(x + rand(-8, 8), y + rand(-8, 8), rand(18, 44), fi.running ? 0.55 : 0.3);
+  if (game.holding && fi.slip <= 0) sound.reel(dt, fi.running ? 0.5 : 1);
+  if (fi.dist <= 2.6) land();
+}
+function land() {
+  const f = game.fish, rec = save.records[f.id], isFirst = !rec, isBest = !!rec && f.kg > rec.best;
+  fishes.splice(fishes.indexOf(f), 1);
+  save.records[f.id] = { count: (rec ? rec.count : 0) + 1, best: Math.max(f.kg, rec ? rec.best : 0) };
+  save.totalKg += f.kg; save.totalCaught++;
+  save.last = { id: f.id, kg: f.kg };
+  save.basket.push({ id: f.id, kg: f.kg });               // saved at once, so closing the tab never loses it
+  persist();
+  addRipple(game.bobber.x, game.bobber.y, 80, 0.7);
+  sound.caught(f.sp.rarity);
+  game.fish = null; game.fight = null; game.holding = false;
+  setState('caught');
+  showCard(save.last, isFirst ? 'First of its kind in your journal' : isBest ? 'New personal best' : '');
+  refreshHud();
+}
+function closeCard(sell) {
+  if (game.state !== 'caught') return;
+  if (sell) { const f = save.basket.pop(); save.coins += valueOf(f); sound.coins(); toast(`Sold for ${fmtCoins(valueOf(f))} coins`); }
+  $('card').hidden = true;
+  persist(); setState('idle'); refreshHud();
+}
+function letGo() {
+  if (game.state !== 'hooked') return;
+  toast(`The ${game.fish.sp.name} slips back into the lake.`);
+  sendAway(game.fish);
+  game.fish = null; game.fight = null; game.holding = false;
+  retrieve();
+}
+
+function update(dt) {
+  save.time = (save.time + dt / CONFIG.dayLength) % 1;
+  game.t += dt;
+  updateFish(dt);
+  for (let i = ripples.length - 1; i >= 0; i--) if ((ripples[i].t += dt / 1.9) >= 1) ripples.splice(i, 1);
+  const b = game.bobber;
+  if (game.state !== 'hooked') b.dip = Math.max(0, b.dip - dt * 1.7);
+
+  if (game.state === 'idle' && !game.panel && keys.size) moveAimByKeys(dt);
+  const look = game.state === 'idle' || game.state === 'casting' ? game.aim : b;
+  if (game.state !== 'caught') game.face += angleDiff(game.face, Math.atan2(look.y - dock.y - 22, look.x - dock.x)) * Math.min(1, dt * 7);
+
+  if (game.state === 'casting') {
+    const tip = rodTip(), p = clamp((game.t - 0.5) / 0.95, 0, 1);
+    if (p <= 0) { b.x = tip.x; b.y = tip.y; Object.assign(game.from, { x: tip.x, y: tip.y }); }
+    else { const e = 1 - Math.pow(1 - p, 1.7); b.x = lerp(game.from.x, game.aim.x, e); b.y = lerp(game.from.y, game.aim.y, e); }
+    b.height = Math.sin(p * Math.PI) * 62;
+    if (p >= 1) { b.height = 0; b.dip = 0.9; addRipple(b.x, b.y, 62, 0.75); addRipple(b.x, b.y, 34, 0.6); sound.plop(); startWaiting(); }
+  } else if (game.state === 'waiting') {
+    updateWaiting(dt);
+    if (game.state === 'waiting' && Math.random() < dt * 0.45) addRipple(b.x, b.y, 22, 0.25);
+  } else if (game.state === 'hooked') {
+    if (!game.panel) updateHooked(dt);                     // a fight pauses while a menu is open
+  } else if (game.state === 'retrieve') {
+    const p = clamp(game.t / 0.8, 0, 1), tip = rodTip();
+    b.x = lerp(game.from.x, tip.x, p * p); b.y = lerp(game.from.y, tip.y, p * p);
+    if (p >= 1) setState('idle');
+  }
+  if (Math.random() < dt * 0.5) { const p = randomWater(0.9); addRipple(p.x, p.y, rand(14, 40), 0.22); }  // insects, bubbles
+}
+
+/* =====================================================================
+   9. DRAWING
+   ===================================================================== */
+const SEG = 10, spineX = new Float32Array(SEG + 1), spineY = new Float32Array(SEG + 1), halfW = new Float32Array(SEG + 1);
+
+/** Outline of a fish seen from above, in its own space (nose towards +x). */
+function fishOutline(c, f) {
+  const L = f.len, wide = f.sp.wide * L;
+  for (let i = 0; i <= SEG; i++) {
+    const u = i / SEG;
+    spineX[i] = L * (0.5 - u * 0.82);
+    spineY[i] = Math.sin(f.phase - u * 3.1) * L * 0.055 * Math.pow(u, 1.3);
+    halfW[i] = wide * (Math.sin(Math.PI * Math.pow(u, 0.62)) * 0.94 + 0.1 * Math.min(1, u * 6));
+  }
+  const ex = spineX[SEG], ey = spineY[SEG], ta = Math.atan2(ey - spineY[SEG - 1], ex - spineX[SEG - 1]), tl = L * 0.2;
+  // Side fins and tail
+  c.beginPath();
+  for (const s of [-1, 1]) {
+    c.moveTo(spineX[3] + L * 0.03, spineY[3] + s * halfW[3] * 0.8);
+    c.lineTo(spineX[3] - L * 0.09, spineY[3] + s * (halfW[3] + L * 0.075));
+    c.lineTo(spineX[3] - L * 0.07, spineY[3] + s * halfW[3] * 0.7);
+  }
+  c.moveTo(ex + L * 0.03, ey);
+  c.lineTo(ex + Math.cos(ta - 0.3) * tl, ey + Math.sin(ta - 0.3) * tl);
+  c.lineTo(ex + Math.cos(ta) * tl * 0.62, ey + Math.sin(ta) * tl * 0.62);
+  c.lineTo(ex + Math.cos(ta + 0.3) * tl, ey + Math.sin(ta + 0.3) * tl);
+  c.closePath();
+}
+function fishBody(c, k) {
+  c.beginPath();
+  c.moveTo(spineX[0], spineY[0]);
+  for (let i = 1; i <= SEG; i++) c.lineTo(spineX[i], spineY[i] - halfW[i] * k);
+  for (let i = SEG; i >= 1; i--) c.lineTo(spineX[i], spineY[i] + halfW[i] * k);
+  c.closePath();
+}
+function drawFishTop(f) {
+  const d = depthAt(f.x, f.y), near = f.mode === 'hooked' ? 0.35 : 1, a = clamp(f.alpha, 0, 1), c = ctx;
+  const co = Math.cos(f.angle), si = Math.sin(f.angle);
+  // Shadow on the lake bed: further from the fish in deeper water
+  c.save();
+  c.translate(f.x + 7 + 15 * d, f.y + 9 + 19 * d); c.transform(co, si, -si, co, 0, 0);
+  c.fillStyle = '#04191f'; c.globalAlpha = a * 0.15;
+  fishOutline(c, f); c.fill(); fishBody(c, 1.25); c.fill(); fishBody(c, 0.95); c.fill();
+  c.restore();
+  // Body: deeper fish fade into the water colour
+  c.save();
+  c.translate(f.x, f.y); c.transform(co, si, -si, co, 0, 0);
+  c.globalAlpha = a * lerp(0.92, 0.42, d * near);
+  c.fillStyle = f.sp.fin || f.sp.back; fishOutline(c, f); c.fill();
+  c.fillStyle = f.sp.side; fishBody(c, 1); c.fill();
+  c.fillStyle = f.sp.back; fishBody(c, 0.7); c.fill();
+  if (f.sp.mark) {
+    c.fillStyle = f.sp.ink; c.globalAlpha *= f.sp.mark === 'patches' ? 0.9 : 0.55;
+    for (let i = 2; i < SEG - 1; i += f.sp.mark === 'patches' ? 3 : 1) {
+      if (f.sp.mark === 'bars') c.fillRect(spineX[i], spineY[i] - halfW[i] * 0.85, f.len * 0.022, halfW[i] * 1.7);
+      else if (f.sp.mark === 'stripe') c.fillRect(spineX[i], spineY[i] - 0.8, f.len * 0.07, 1.6);
+      else { const r = f.sp.mark === 'patches' ? halfW[i] * 0.7 : f.len * 0.011; c.beginPath(); c.arc(spineX[i], spineY[i] + (i % 2 ? 1 : -1) * halfW[i] * 0.3, r, 0, TAU); c.fill(); }
+    }
+  }
+  c.restore();
+}
+
+/** Side view used on the catch card and in the journal. */
+function drawFishSide(c, sp, x, y, L, hidden) {
+  const h = L * sp.tall, fin = hidden ? '#40595a' : sp.fin || sp.back;
+  c.save(); c.translate(x, y); c.lineJoin = 'round';
+  c.fillStyle = fin;
+  c.beginPath(); c.moveTo(-L * 0.31, 0); c.quadraticCurveTo(-L * 0.42, -h * 0.2, -L * 0.5, -h * 0.72 - L * 0.03); c.quadraticCurveTo(-L * 0.45, 0, -L * 0.5, h * 0.72 + L * 0.03); c.quadraticCurveTo(-L * 0.42, h * 0.2, -L * 0.31, 0); c.fill();
+  c.beginPath(); c.moveTo(L * 0.12, -h * 0.68); c.quadraticCurveTo(L * 0.02, -h * 1.1 - L * 0.04, -L * 0.13, -h * 0.82 - L * 0.025); c.lineTo(-L * 0.17, -h * 0.5); c.fill();
+  c.beginPath(); c.moveTo(L * 0.06, h * 0.6); c.lineTo(-L * 0.03, h + L * 0.035); c.lineTo(-L * 0.05, h * 0.55); c.moveTo(-L * 0.13, h * 0.45); c.lineTo(-L * 0.22, h * 0.72 + L * 0.03); c.lineTo(-L * 0.23, h * 0.3); c.fill();
+  if (sp.barbels) { c.strokeStyle = fin; c.lineWidth = Math.max(1, L * 0.006); for (const k of [0.05, 0.1]) { c.beginPath(); c.moveTo(L * 0.43, h * 0.15); c.quadraticCurveTo(L * (0.45 + k * 0.3), h * 0.5, L * (0.4 + k * 0.5), h * 0.65 + L * k * 0.4); c.stroke(); } }
+  const body = () => { c.beginPath(); c.moveTo(L * 0.47, 0); c.bezierCurveTo(L * 0.34, -h * 1.05, -L * 0.02, -h * 1.12, -L * 0.34, -h * 0.2); c.lineTo(-L * 0.34, h * 0.2); c.bezierCurveTo(-L * 0.02, h * 1.05, L * 0.32, h * 1.0, L * 0.47, 0); c.closePath(); };
+  body();
+  if (hidden) { c.fillStyle = '#40595a'; c.fill(); c.restore(); return; }
+  const g = c.createLinearGradient(0, -h, 0, h);
+  g.addColorStop(0.05, sp.back); g.addColorStop(0.5, sp.side); g.addColorStop(0.95, sp.belly);
+  c.fillStyle = g; c.fill();
+  c.save(); body(); c.clip();
+  c.fillStyle = sp.ink; c.globalAlpha = 0.5;
+  const r = seeded(sp.id.length * 31 + sp.name.length);
+  if (sp.mark === 'bars') for (let i = 0; i < 7; i++) { c.beginPath(); c.ellipse(L * (0.2 - i * 0.075), -h * 0.3, L * 0.013, h * 0.65, 0.06, 0, TAU); c.fill(); }
+  if (sp.mark === 'spots') for (let i = 0; i < 60; i++) { c.beginPath(); c.arc(L * (0.27 - r() * 0.58), h * (r() * 1.05 - 0.8), L * (0.004 + r() * 0.005), 0, TAU); c.fill(); }
+  if (sp.mark === 'stripe') for (let i = 0; i < 13; i++) { c.beginPath(); c.ellipse(L * (0.23 - i * 0.044), -h * 0.02 + Math.sin(i * 2) * h * 0.05, L * 0.021, h * 0.1, 0, 0, TAU); c.fill(); }
+  if (sp.mark === 'patches') { c.globalAlpha = 0.9; for (let i = 0; i < 4; i++) { c.beginPath(); c.ellipse(L * (0.2 - i * 0.14), -h * (0.35 + r() * 0.3), L * (0.035 + r() * 0.03), h * 0.42, r(), 0, TAU); c.fill(); } }
+  c.globalAlpha = 0.24; c.fillStyle = '#fff'; c.beginPath(); c.ellipse(L * 0.07, -h * 0.5, L * 0.25, h * 0.1, 0.02, 0, TAU); c.fill();
+  c.restore();
+  c.strokeStyle = 'rgba(20,30,28,.35)'; c.lineWidth = L * 0.005;
+  c.beginPath(); c.arc(L * 0.24, 0, h * 0.6, -0.95, 0.95); c.stroke();
+  const er = clamp(h * 0.12, L * 0.011, L * 0.02);
+  c.fillStyle = '#efe3b4'; c.beginPath(); c.arc(L * 0.375, -h * 0.2, er * 1.4, 0, TAU); c.fill();
+  c.fillStyle = '#14201f'; c.beginPath(); c.arc(L * 0.378, -h * 0.2, er * 0.9, 0, TAU); c.fill();
+  c.restore();
+}
+
+/* Moving light on the surface */
+let web = null, causticFrame = 0;
+let glints = [], wavelets = [], clouds = [], fireflies = [];
+function buildSurface() {
+  const r = seeded(77), spots = (n, make) => { const out = []; for (let i = 0; out.length < n && i < n * 20; i++) { const x = r() * view.W, y = r() * view.H; if (inWater(x, y, 0.92)) out.push(make(x, y)); } return out; };
+  glints = spots(95, (x, y) => ({ x, y, p: r() * TAU, s: 0.5 + r() * 0.9, r: 1.5 + r() * 2.6, k: Math.exp(-Math.pow((x / view.W - 0.36 - (y / view.H) * 0.12) / 0.2, 2)) }));
+  wavelets = spots(46, (x, y) => ({ x, y, p: r() * TAU, w: 14 + r() * 26 }));
+  clouds = [0, 1, 2].map(i => ({ x: r() * view.W, y: view.H * (0.15 + i * 0.3), r: 230 + r() * 170 }));
+  fireflies = Array.from({ length: 16 }, () => { const a = r() * TAU, t = 0.9 + r() * 0.2; return { x: lake.cx + Math.cos(a) * lake.rx * t, y: lake.cy + Math.sin(a) * lake.ry * t, p: r() * TAU }; });
+}
+function skyAt(t) {
+  let i = 0; while (i < SKY.length - 2 && t > SKY[i + 1].t) i++;
+  const a = SKY[i], b = SKY[i + 1], k = (t - a.t) / (b.t - a.t);
+  return { mul: a.mul.map((v, j) => Math.round(lerp(v, b.mul[j], k))), sun: lerp(a.sun, b.sun, k), name: k < 0.5 ? a.name : b.name };
+}
+function drawCaustics(now, strength) {
+  // The light drifts slowly, so refreshing it on alternate frames looks the same at half the cost
+  if (causticFrame++ % 2 === 0) refreshCaustics(now);
+  ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.5 * strength;
+  ctx.drawImage(layers.caustic, 0, 0, view.W, view.H);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+}
+function refreshCaustics(now) {
+  const c = layers.caustic, g = c.getContext('2d');
+  if (!web) web = g.createPattern(causticTile, 'repeat');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, c.width, c.height);
+  // Two drifting webs; only where they overlap does light survive
+  const layWeb = (scale, vx, vy) => {
+    const s = 256 * scale, ox = ((now * vx) % s + s) % s - s, oy = ((now * vy) % s + s) % s - s;
+    g.setTransform(scale, 0, 0, scale, ox, oy);
+    g.fillStyle = web;
+    g.fillRect(0, 0, (c.width + 2 * s) / scale, (c.height + 2 * s) / scale);
+  };
+  layWeb(0.62, 5, 3.2);
+  g.globalCompositeOperation = 'destination-in';
+  layWeb(0.81, -4, 2.3);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(layers.causticMask, 0, 0, c.width, c.height);
+}
+function drawSurface(now, sun) {
+  const c = ctx;
+  // Broad, slowly breathing patch of reflected sky
+  c.globalCompositeOperation = 'screen';
+  c.globalAlpha = 0.2 * sun * (0.9 + 0.1 * Math.sin(now * 0.4));
+  c.drawImage(softDot, view.W * 0.08, -view.H * 0.12, view.W * 0.62, view.H * 0.95);
+  c.globalCompositeOperation = 'source-over';
+  c.strokeStyle = '#e4f4ea'; c.lineWidth = 1.2; c.lineCap = 'round';
+  for (const w of wavelets) {
+    const a = Math.sin(now * 0.5 + w.p), x = w.x + Math.sin(now * 0.13 + w.p) * 14;
+    if (a <= 0) continue;
+    c.globalAlpha = a * 0.15 * (0.4 + sun * 0.6);
+    c.beginPath(); c.moveTo(x - w.w / 2, w.y); c.quadraticCurveTo(x, w.y - 4, x + w.w / 2, w.y); c.stroke();
+  }
+  c.fillStyle = '#fffbe8';
+  for (const g of glints) {
+    const tw = Math.pow(Math.max(0, Math.sin(now * g.s + g.p)), 10) * (0.25 + 0.75 * g.k) * (0.25 + 0.75 * sun);
+    if (tw < 0.03) continue;
+    c.globalAlpha = tw * 0.85;
+    c.beginPath(); c.ellipse(g.x, g.y, g.r * 2.1, g.r * 0.5, 0, 0, TAU); c.ellipse(g.x, g.y, g.r * 0.6, g.r * 0.85, 0, 0, TAU); c.fill();
+  }
+  for (const r of ripples) {
+    const rad = r.max * (1 - Math.pow(1 - r.t, 1.8));
+    c.lineWidth = 1.7 * (1 - r.t) + 0.4;
+    c.globalAlpha = r.a * (1 - r.t); c.strokeStyle = '#eefaf2';
+    c.beginPath(); c.arc(r.x, r.y, rad, 0, TAU); c.stroke();
+    c.globalAlpha *= 0.4; c.strokeStyle = '#06303a';
+    c.beginPath(); c.arc(r.x + 1, r.y + 1.6, Math.max(0, rad - 2), 0, TAU); c.stroke();
+  }
+  c.globalAlpha = 1;
+}
+function drawAim(now) {
+  const c = ctx, a = game.aim, R = rod().cast * dock.m;
+  c.save(); lakePath(c, -4); c.clip();
+  c.setLineDash([3, 11]); c.lineCap = 'round'; c.lineWidth = 1.8; c.strokeStyle = 'rgba(248,244,224,.42)';
+  c.beginPath(); c.arc(dock.x, dock.y, R, -Math.PI, 0); c.stroke();
+  c.restore();
+  const r = 11 + Math.sin(now * 2.2) * 1.6;
+  c.strokeStyle = 'rgba(253,247,224,.88)'; c.lineWidth = 2;
+  c.beginPath(); c.arc(a.x, a.y, r, 0, TAU); c.stroke();
+  c.fillStyle = 'rgba(253,247,224,.88)'; c.beginPath(); c.arc(a.x, a.y, 2, 0, TAU); c.fill();
+  const size = Math.max(14, 13 / view.scale);         // stays readable on small screens
+  c.font = size + 'px system-ui, sans-serif'; c.textAlign = 'center';
+  const text = `${Math.round(Math.hypot(a.x - dock.x, a.y - dock.y) / dock.m)} m, ${depthName(depthAt(a.x, a.y))}`;
+  const x = clamp(a.x, size * 6, view.W - size * 6);
+  c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,38,44,.6)'; c.strokeText(text, x, a.y - 23); c.fillText(text, x, a.y - 23);
+}
+function drawAngler(tip) {
+  const c = ctx, x = dock.x, y = dock.y + 22, a = game.face;
+  // Person: shadow, shoulders, arms, straw hat
+  c.save(); c.translate(x, y);
+  c.fillStyle = 'rgba(16,14,10,.32)'; c.beginPath(); c.ellipse(8, 11, 22, 17, 0, 0, TAU); c.fill();
+  c.rotate(a + Math.PI / 2);
+  c.fillStyle = '#4d6a72'; c.beginPath(); c.ellipse(0, 3, 21, 12, 0, 0, TAU); c.fill();
+  c.fillStyle = '#63828a'; c.beginPath(); c.ellipse(-3, 1, 16, 7.5, 0, 0, TAU); c.fill();
+  c.lineCap = 'round'; c.strokeStyle = '#587780'; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(-15, 0); c.lineTo(2, -15); c.moveTo(16, 0); c.lineTo(7, -13); c.stroke();
+  c.fillStyle = '#d9ab86'; c.beginPath(); c.arc(4, -16, 4.2, 0, TAU); c.fill();
+  c.restore();
+  // Rod, bending under tension
+  const hx = x + Math.cos(a) * 14, hy = y + Math.sin(a) * 14, mx = lerp(hx, tip.x, 0.62), my = lerp(hy, tip.y, 0.62);
+  const bow = tip.bend * 15, cx = mx - Math.sin(tip.a) * bow, cy = my + Math.cos(tip.a) * bow;
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(8,26,28,.28)'; c.lineWidth = 3; c.beginPath(); c.moveTo(hx + 6, hy + 9); c.quadraticCurveTo(cx + 9, cy + 13, tip.x + 10, tip.y + 15); c.stroke();
+  c.strokeStyle = '#7a5330'; c.lineWidth = 4; c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo(lerp(hx, cx, 0.5), lerp(hy, cy, 0.5), cx, cy); c.stroke();
+  c.strokeStyle = '#c39a62'; c.lineWidth = 2.1; c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo(cx, cy, tip.x, tip.y); c.stroke();
+  c.save(); c.translate(x, y);
+  const g = c.createRadialGradient(-5, -6, 1, 0, 0, 17);
+  g.addColorStop(0, '#f0dba4'); g.addColorStop(1, '#c4a263');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(120,88,44,.28)'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, 12.5, 0, TAU); c.stroke();
+  c.fillStyle = '#8c4f3c'; c.beginPath(); c.arc(0.6, 0.8, 8.9, 0, TAU); c.fill();
+  c.fillStyle = '#e4cb90'; c.beginPath(); c.arc(0, 0, 7.4, 0, TAU); c.fill();
+  c.restore();
+}
+function drawLineAndBobber(tip, now) {
+  if (game.state === 'idle' || game.state === 'caught') return;
+  const c = ctx, b = game.bobber, tight = game.state === 'hooked' ? clamp(game.fight.tension * 1.6, 0, 1) : 0;
+  const by = b.y - b.height + (game.state === 'waiting' ? Math.sin(now * 1.7) * 1.2 : 0);
+  const sag = game.state === 'casting' ? 6 : (1 - tight) * Math.min(38, Math.hypot(b.x - tip.x, b.y - tip.y) * 0.13);
+  c.strokeStyle = 'rgba(250,250,238,.62)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(tip.x, tip.y); c.quadraticCurveTo((tip.x + b.x) / 2 + sag, (tip.y + by) / 2 + sag * 0.6, b.x, by); c.stroke();
+  const s = (1 + b.height / 110) * (1 - b.dip * 0.3);
+  c.fillStyle = 'rgba(4,26,32,.32)'; c.beginPath(); c.ellipse(b.x + 4 + b.height * 0.25, b.y + 5 + b.height * 0.2, 7 * s, 6 * s, 0, 0, TAU); c.fill();
+  c.globalAlpha = 1 - b.dip * 0.45;
+  c.fillStyle = '#f7f1de'; c.beginPath(); c.arc(b.x, by, 7 * s, 0, TAU); c.fill();
+  c.fillStyle = '#d2553f'; c.beginPath(); c.arc(b.x, by, 5 * s, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(b.x - 1.8 * s, by - 1.9 * s, 1.4 * s, 0, TAU); c.fill();
+  c.globalAlpha = 1;
+}
+function draw(now) {
+  const c = ctx, k = view.scale * view.pr, { W, H } = view, sky = skyAt(save.time), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1);
+  c.setTransform(k, 0, 0, k, 0, 0);
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  c.drawImage(layers.back, 0, 0, W, H);
+  for (const f of fishes) drawFishTop(f);
+  drawCaustics(now, 0.25 + 0.75 * sky.sun);
+  drawSurface(now, sky.sun);
+  c.drawImage(layers.front, 0, 0, W, H);
+  const tip = rodTip();
+  drawLineAndBobber(tip, now);
+  drawAngler(tip);
+  // Time-of-day colour, then drifting cloud shade
+  c.globalCompositeOperation = 'multiply';
+  c.fillStyle = `rgb(${sky.mul})`; c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 0.1 * sky.sun;
+  for (const cl of clouds) { const x = (cl.x + now * 7) % (W + cl.r * 4) - cl.r * 2; c.drawImage(cloudDot, x - cl.r, cl.y - cl.r * 0.6, cl.r * 2, cl.r * 1.2); }
+  c.globalAlpha = 1;
+  if (game.state === 'idle') drawAim(now);          // after the tint, so it stays readable at night
+  if (dark > 0) {                                   // lantern and fireflies after sunset
+    const l = lanternPos(), r = 170 + Math.sin(now * 3.1) * 4;
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = dark * 0.5; c.drawImage(warmDot, l.x - r, l.y - r, r * 2, r * 2);
+    for (const f of fireflies) {
+      const x = f.x + Math.sin(now * 0.3 + f.p) * 34, y = f.y + Math.cos(now * 0.23 + f.p * 2) * 26;
+      c.globalAlpha = dark * Math.max(0, Math.sin(now * 1.1 + f.p)) * 0.9; c.drawImage(warmDot, x - 9, y - 9, 18, 18);
+    }
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  }
+}
+/** Recolour the soft dot sprite. */
+function tintDot(color) {
+  const c = makeCanvas(128, 128), g = c.getContext('2d');
+  g.drawImage(softDot, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, 128, 128);
+  return c;
+}
+let warmDot = null, cloudDot = null;
+
+/* =====================================================================
+   10. SOUND - generated with Web Audio, starts on your first click or key
+   ===================================================================== */
+const sound = (() => {
+  let ac = null, out = null, nextNote = 0, clickT = 0;
+  const target = () => save.muted ? 0 : CONFIG.volume;
+  function start() {
+    if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      ac = new AC();
+      out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+      out.gain.setTargetAtTime(target(), ac.currentTime, 1.2);
+      // Lapping water: soft brown noise through a slowly moving filter
+      const buf = ac.createBuffer(1, ac.sampleRate * 6, ac.sampleRate), d = buf.getChannelData(0);
+      let v = 0; for (let i = 0; i < d.length; i++) { v = (v + (Math.random() * 2 - 1) * 0.02) / 1.02; d[i] = v * 3.2; }
+      const fade = Math.floor(ac.sampleRate * 0.5);   // blend the ends so the loop has no click
+      for (let i = 0; i < fade; i++) { const k = i / fade, j = d.length - fade + i; d[j] = d[j] * (1 - k) + d[i] * k; }
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = 0.5;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 480;
+      const g = ac.createGain(); g.gain.value = 0.2;
+      for (const [rate, depth, param] of [[0.11, 190, lp.frequency], [0.17, 0.07, g.gain]]) {
+        const o = ac.createOscillator(), og = ac.createGain(); o.frequency.value = rate; og.gain.value = depth; o.connect(og); og.connect(param); o.start();
+      }
+      src.connect(lp); lp.connect(g); g.connect(out); src.start();
+      nextNote = ac.currentTime + 3;
+    } catch (e) { ac = null; out = null; }
+  }
+  function tone(freq, len, vol, { to = freq, attack = 0.01, delay = 0, type = 'sine' } = {}) {
+    if (!ac || !out || save.muted) return;
+    const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.05);
+  }
+  const scale = [220, 261.6, 293.7, 329.6, 392, 440, 523.3];     // A minor pentatonic
+  return {
+    start,
+    started: () => !!ac,
+    ambient() {                                                    // a sparse, quiet note now and then
+      if (!ac || ac.currentTime < nextNote) return;
+      nextNote = ac.currentTime + rand(4, 9);
+      const f = scale[Math.floor(rand(0, scale.length))];
+      tone(f, 5, 0.035, { attack: 1.2 });
+      if (Math.random() < 0.5) tone(f * 1.5, 5, 0.018, { attack: 1.6, delay: 0.7 });
+    },
+    refresh() { if (out) out.gain.setTargetAtTime(target(), ac.currentTime, 0.12); },
+    whoosh() { tone(260, 0.35, 0.03, { to: 520, attack: 0.12, delay: 0.42 }); },
+    plop() { tone(420, 0.2, 0.13, { to: 130 }); tone(760, 0.12, 0.035, { to: 380, delay: 0.07 }); },
+    nibble() { tone(340, 0.12, 0.06, { to: 240 }); },
+    bite() { tone(330, 0.5, 0.09); tone(494, 0.7, 0.07, { delay: 0.12 }); },
+    slip() { tone(230, 0.5, 0.05, { to: 150, type: 'triangle' }); },
+    reel(dt, rate) { clickT -= dt * rate; if (clickT <= 0) { clickT = 0.11; tone(900, 0.03, 0.013, { to: 600, attack: 0.004, type: 'triangle' }); } },
+    caught(r) { [262, 330, 392, 523, 659].slice(0, 3 + Math.min(2, r)).forEach((f, i) => tone(f, 1.4, 0.07, { delay: i * 0.13, attack: 0.03 })); },
+    coins() { tone(784, 0.4, 0.045); tone(1047, 0.6, 0.04, { delay: 0.08 }); },
+  };
+})();
+
+/* =====================================================================
+   11. INTERFACE - HUD, prompts, catch card, menus
+   ===================================================================== */
+function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+let promptNow = '', toastTimer = 0;
+
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 4200);
+}
+function refreshHud() {
+  setText($('coins'), fmtCoins(save.coins));
+  $('coins').setAttribute('aria-label', fmtCoins(save.coins) + ' coins');
+  setText($('gear'), `${rod().name} + ${reel().name}`);
+  setText($('last'), save.last ? `Last catch: ${speciesById[save.last.id].name}, ${fmtKg(save.last.kg)}` : 'No catches yet');
+  setText($('basketLabel'), save.basket.length ? `Basket (${save.basket.length})` : 'Basket');
+  setText($('mute'), save.muted ? 'Sound off' : 'Sound on');
+}
+function updateUi() {
+  let p = '';
+  const s = game.state;
+  if (s === 'idle') p = usingTouch ? 'Tap the water to cast, or drag to aim' : 'Click the water to cast, or use <kbd>Arrows</kbd> and <kbd>Space</kbd>';
+  else if (s === 'casting') p = 'Casting&hellip;';
+  else if (s === 'waiting') p = game.fish && game.fish.t > 1.5 ? 'Something is curious. Stay still&hellip;' : usingTouch ? 'Waiting for a bite. Tap to reel in' : 'Waiting for a bite. Click or <kbd>Space</kbd> to reel in';
+  else if (s === 'hooked') p = game.fight.started ? (usingTouch ? '' : 'Hold to reel, let go to ease the line') : usingTouch ? 'Fish on! Press and hold anywhere to reel' : 'Fish on! Hold the mouse or <kbd>Space</kbd> to reel, whenever you are ready';
+  if (p !== promptNow) { promptNow = p; $('prompt').innerHTML = p; }
+  $('prompt').hidden = !p;
+  $('fight').hidden = !(s === 'hooked' && game.fight.started);
+  document.body.classList.toggle('fighting', s === 'hooked');
+  if (s === 'hooked') {
+    const f = game.fight, soon = !f.running && f.started && f.timer < 0.9 && f.stamina > 0.1 && f.pull > 0.4;
+    setText($('fightMsg'), f.slip > 0 ? 'Line slipping, ease off' : f.running ? (f.pull > 0.6 ? 'It is running, ease off' : 'It is running') : soon ? 'It is about to run' : f.stamina < 0.3 ? 'It is getting tired' : 'Steady now');
+    setText($('fightDist'), `${Math.max(0, f.dist).toFixed(0)} m`);
+    const bar = $('meter').firstElementChild;
+    bar.style.transform = `scaleX(${f.tension.toFixed(3)})`;
+    bar.style.background = f.tension > 0.82 ? 'var(--warn)' : f.tension > 0.62 ? 'var(--accent)' : 'var(--good)';
+  }
+}
+function showCard(f, note) {
+  const sp = speciesById[f.id], c = $('cardFish'), g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  drawFishSide(g, sp, c.width / 2, c.height / 2, 520, false);
+  setText($('cardName'), sp.name);
+  setText($('cardRarity'), RARITY[sp.rarity].name); $('cardRarity').style.color = RARITY[sp.rarity].color;
+  setText($('cardWeight'), fmtKg(f.kg));
+  setText($('cardNote'), note);
+  $('cardSell').innerHTML = `Sell for ${fmtCoins(valueOf(f))} <kbd>S</kbd>`;
+  $('card').hidden = false;
+}
+
+function openPanel(tab) {
+  if (game.state === 'caught') closeCard(false);
+  game.panel = tab; game.holding = false; keys.clear();
+  $('panel').hidden = false; $('menu').hidden = true; $('panelBody').scrollTop = 0;
+  renderPanel();
+}
+function closePanel() { game.panel = null; $('panel').hidden = true; $('menu').hidden = false; if (document.activeElement) document.activeElement.blur(); }
+
+function gearRows(list, owned, kind, stats) {
+  return list.map((g, i) => {
+    const right = i === owned ? '<span class="tag">In use</span>' : i < owned ? '<span class="tag">Owned</span>'
+      : i === owned + 1 ? `<button class="primary" data-act="buy" data-arg="${kind}" ${save.coins < g.price ? 'disabled' : ''}>${fmtCoins(g.price)} coins</button>`
+      : `<small>${fmtCoins(g.price)} coins</small>`;
+    return `<div class="item ${i > owned + 1 ? 'far' : ''}"><div>${g.name}<small>${stats(g)}</small></div>${right}</div>`;
+  }).join('');
+}
+const basketValue = () => save.basket.reduce((sum, f) => sum + valueOf(f), 0);
+const sellAllButton = () => save.basket.length ? `<button class="primary" data-act="sellAll">Sell all for ${fmtCoins(basketValue())}</button>` : '';
+
+function renderPanel() {
+  const tab = game.panel, body = $('panelBody');
+  if (!tab) return;
+  for (const b of $('tabs').querySelectorAll('[data-open]')) b.setAttribute('aria-selected', String(b.dataset.open === tab));
+  if (tab === 'shop') {
+    body.innerHTML = `<div class="bar"><span>You have <b>${fmtCoins(save.coins)}</b> coins</span>${sellAllButton()}</div>
+      <h3>Rods</h3><p>Cast further into deeper water and handle heavier fish.</p>
+      ${gearRows(RODS, save.rod, 'rod', g => `Casts ${g.cast} m, handles up to ${fmtLimit(g.maxKg)}`)}
+      <h3>Reels</h3><p>Bring fish in faster, with a stronger line that strains less.</p>
+      ${gearRows(REELS, save.reel, 'reel', g => `Reels ${g.speed.toFixed(1)} m/s, line strength ${fmtLimit(g.line)}`)}`;
+  } else if (tab === 'basket') {
+    const shown = save.basket.map((f, i) => ({ f, i })).reverse().slice(0, 80);
+    body.innerHTML = `<div class="bar"><h3>Your basket</h3>${sellAllButton()}</div>` + (shown.length
+      ? shown.map(({ f, i }) => `<div class="item"><canvas width="172" height="84" data-fish="${f.id}"></canvas><div>${speciesById[f.id].name}<small>${fmtKg(f.kg)}</small></div><button data-act="sell" data-arg="${i}">Sell for ${fmtCoins(valueOf(f))}</button></div>`).join('')
+        + (save.basket.length > 80 ? `<p>And ${save.basket.length - 80} older fish.</p>` : '')
+      : '<p>Nothing here yet. Fish you keep are stored here until you sell them.</p>');
+  } else {
+    const found = Object.keys(save.records).length;
+    body.innerHTML = `<div class="stats"><div><b>${fmtCoins(save.totalCaught)}</b><span>fish caught</span></div><div><b>${fmtKg(save.totalKg)}</b><span>total weight</span></div><div><b>${found} of ${SPECIES.length}</b><span>species found</span></div></div>
+      <h3>Personal bests</h3>` + SPECIES.map(sp => {
+        const r = save.records[sp.id], where = sp.depth[0] >= 0.6 ? 'deep water' : sp.depth[0] >= 0.3 ? 'mid to deep water' : 'shallows and open water';
+        return `<div class="item"><canvas width="172" height="84" data-fish="${sp.id}" ${r ? '' : 'data-hidden="1"'}></canvas><div>${r ? sp.name : 'Not yet found'}<small><span style="color:${RARITY[sp.rarity].color}">${RARITY[sp.rarity].name}</span>, ${where}${sp.night ? ', likes the night' : ''}</small></div>${r ? `<div style="text-align:right;flex:none">${fmtKg(r.best)}<small>${r.count} caught</small></div>` : ''}</div>`;
+      }).join('') + `<div class="foot"><button data-act="units">Show weights in ${save.units === 'kg' ? 'lb' : 'kg'}</button><button data-act="reset">Start over</button></div>
+      <h3>Move your progress</h3><p id="moveNote">Copy a code here, then paste it into Stillwater on another device or address.</p>
+      <textarea id="moveCode" aria-label="Progress code" placeholder="Paste a progress code here" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+      <div class="foot" style="margin-top:8px"><button data-act="copyCode">Copy my progress</button><button data-act="loadCode">Load this code</button></div>`;
+  }
+  for (const c of body.querySelectorAll('canvas[data-fish]')) drawFishSide(c.getContext('2d'), speciesById[c.dataset.fish], 86, 42, 156, !!c.dataset.hidden);
+}
+/** Progress as a block of text, for moving between devices or addresses. */
+const makeCode = () => btoa(JSON.stringify(save));
+function readCode(text) {
+  try {
+    const json = atob(text.replace(/\s+/g, '')), raw = JSON.parse(json);
+    return raw && Number.isFinite(raw.coins) && Array.isArray(raw.basket) ? readSave(json) : null;
+  } catch (e) { return null; }
+}
+/** Every button inside the side panel ends up here. */
+function panelAction(btn) {
+  const { act, arg } = btn.dataset;
+  if (act === 'close') return closePanel();
+  if (act === 'copyCode') {
+    const box = $('moveCode'), note = $('moveNote');
+    box.value = makeCode(); box.focus(); box.select();
+    const manual = () => { note.textContent = 'Your code is in the box. Select all of it and copy it.'; };
+    try { navigator.clipboard.writeText(box.value).then(() => { note.textContent = 'Copied. Now paste it into the other Stillwater and tap Load this code.'; }, manual); } catch (e) { manual(); }
+    return;
+  }
+  if (act === 'loadCode') {
+    const loaded = readCode($('moveCode').value);
+    if (!loaded) { $('moveNote').textContent = 'That code is not complete. Copy it again and paste all of it.'; return; }
+    if (save.totalCaught && !btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Replace progress here? Tap again'; return; }
+    loaded.rev = Math.max(loaded.rev, save.rev);
+    save = loaded; sound.refresh(); sound.caught(1); toast('Your progress is loaded');
+  }
+  if (act === 'buy') {
+    const list = arg === 'rod' ? RODS : REELS, next = list[save[arg] + 1];
+    if (!next || save.coins < next.price) return;
+    save.coins -= next.price; save[arg]++;
+    sound.caught(1); toast(`${next.name} is ready to use`);
+  } else if (act === 'sell') {
+    const [f] = save.basket.splice(Number(arg), 1);
+    if (f) { save.coins += valueOf(f); sound.coins(); }
+  } else if (act === 'sellAll') {
+    save.coins += basketValue(); save.basket = []; sound.coins();
+  } else if (act === 'units') save.units = save.units === 'kg' ? 'lb' : 'kg';
+  else if (act === 'reset') {
+    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Erase all progress? Click again to confirm'; return; }
+    save = Object.assign(freshSave(), { muted: save.muted, units: save.units, rev: save.rev });
+  }
+  persist(); refreshHud(); renderPanel();
+}
+function toggleMute() { save.muted = !save.muted; sound.refresh(); persist(); refreshHud(); }
+
+/* =====================================================================
+   12. INPUT
+   ===================================================================== */
+function press() {
+  sound.start();
+  if (game.panel) return closePanel();
+  if (game.state === 'idle') cast();
+  else if (game.state === 'waiting') { if (!(game.fish && game.fish.t > 1.5)) retrieve(); }  // no accidental reel-in near a bite
+  else if (game.state === 'hooked') game.holding = true;
+  else if (game.state === 'caught' && game.t > 0.6) closeCard(false);
+}
+function release() { game.holding = false; }
+/** Move the aim marker. A dragging finger would cover it, so the marker lifts above the fingertip. */
+function aimAt(e) {
+  if (game.state !== 'idle' && game.state !== 'caught') return;
+  let lift = 0;
+  if (touchAim) {
+    touchAim.moved = Math.max(touchAim.moved, Math.hypot(e.clientX - touchAim.x, e.clientY - touchAim.y));
+    lift = clamp((touchAim.moved - 10) * 1.5, 0, 56);
+  }
+  Object.assign(game.aim, clampAim(e.clientX / view.scale, (e.clientY - lift) / view.scale));
+}
+let usingTouch = false, activePointer = null, touchAim = null;
+function setTouch(on) { if (on !== usingTouch) { usingTouch = on; document.body.classList.toggle('touch', on); } }
+setTouch(window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+function moveAimByKeys(dt) {
+  const a = game.aim, step = 230 * dt, has = (...k) => k.some(x => keys.has(x));
+  const dx = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), dy = (has('ArrowDown', 'KeyS') ? 1 : 0) - (has('ArrowUp', 'KeyW') ? 1 : 0);
+  if (dx || dy) Object.assign(a, clampAim(a.x + dx * step, a.y + dy * step));
+}
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.pointerId === activePointer) aimAt(e); });
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || activePointer !== null) return;            // one finger at a time
+  e.preventDefault();
+  activePointer = e.pointerId;
+  setTouch(e.pointerType !== 'mouse');
+  if (document.activeElement) document.activeElement.blur();
+  if (usingTouch && game.state === 'idle' && !game.panel) {         // touch: aim now, cast on lifting the finger
+    touchAim = { x: e.clientX, y: e.clientY, moved: 0 };
+    aimAt(e);
+    return;
+  }
+  if (!game.panel) aimAt(e);
+  press();
+});
+function pointerDone(e, cancelled) {
+  if (e.pointerId !== activePointer) return;
+  activePointer = null;
+  release();
+  sound.start();                                                    // iPhones only allow sound from here
+  const casting = touchAim && !cancelled && game.state === 'idle' && !game.panel;
+  touchAim = null;
+  if (casting) cast();
+}
+window.addEventListener('pointerup', e => pointerDone(e, false));
+window.addEventListener('pointercancel', e => pointerDone(e, true));
+// Stop the page itself from zooming, scrolling or showing the magnifier
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+window.addEventListener('blur', () => { release(); keys.clear(); activePointer = touchAim = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLTextAreaElement && e.code !== 'Escape')) return;
+  const action = e.code === 'Space' || e.code === 'Enter';
+  if (action && e.target instanceof HTMLButtonElement) return;     // let focused buttons work normally
+  if (e.code === 'Escape' && game.panel) return closePanel();
+  const tab = { KeyU: 'shop', KeyB: 'basket', KeyJ: 'journal' }[e.code];
+  if (tab && !e.repeat) return game.panel === tab ? closePanel() : openPanel(tab);
+  if (e.code === 'KeyM' && !e.repeat) { sound.start(); return toggleMute(); }
+  if (game.panel) return;
+  if (action) { e.preventDefault(); if (!e.repeat) press(); return; }
+  if (e.code === 'KeyQ') return letGo();
+  if (e.code === 'KeyS' && game.state === 'caught') { if (!e.repeat) closeCard(true); return; }
+  if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
+});
+window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' || e.code === 'Enter') release(); });
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('button');
+  if (!btn) return;
+  sound.start();
+  if (btn.dataset.open) openPanel(btn.dataset.open);
+  else if (btn.dataset.act) panelAction(btn);
+  else if (btn.id === 'mute') toggleMute();
+  else if (btn.id === 'letGo') letGo();
+  else if (btn.id === 'cardKeep') closeCard(false);
+  else if (btn.id === 'cardSell') closeCard(true);
+  if (e.detail > 0) btn.blur();                                    // after a mouse click, Space goes back to fishing
+});
+let resizeTimer = 0;
+function resizeSoon() { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 120); }
+window.addEventListener('resize', resizeSoon);
+window.addEventListener('orientationchange', () => { resizeSoon(); setTimeout(resize, 600); });   // iOS reports the new size late
+window.addEventListener('pagehide', () => persist(false));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); persist(false); } else if (sound.started()) sound.start(); });
+
+/* =====================================================================
+   13. MAIN LOOP
+   ===================================================================== */
+let lastTime = 0, clock = 0, step = 1 / 60;
+/** Watches the frame rate and lowers the drawing resolution, never the frame rate, on slower phones. */
+const pace = {
+  time: 0, frames: 0, before: null, settled: false,
+  reset() { this.time = this.frames = 0; this.before = null; this.settled = false; },
+  tick(raw) {
+    if (raw > 0.25 || this.settled) return;
+    this.time += raw;
+    if (++this.frames < 75) return;
+    const avg = this.time / this.frames;
+    this.time = this.frames = 0;
+    if (avg > 0.0185 && view.pr > 1) {                              // too slow: step the resolution down
+      if (!this.before) this.before = avg;
+      view.quality = Math.max(1, view.pr - 0.35); sizeCanvas();
+    } else if (this.before) {                                       // as low as needed, or as low as it goes
+      this.settled = true;
+      if (avg > this.before * 0.93) { view.quality = 1.6; sizeCanvas(); }   // no help (Low Power Mode, say): sharpen again
+    }
+  },
+};
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const raw = (ms - lastTime) / 1000;
+  if (raw < CONFIG.minFrameTime) return;
+  lastTime = ms;
+  pace.tick(raw);
+  step += (clamp(raw, 0, 0.05) - step) * 0.25;                      // evens out timing jitter so motion glides
+  clock += step;
+  update(step); draw(clock); updateUi(); sound.ambient();
+}
+causticTile = buildCausticTile();
+softDot = buildSoftDot();
+warmDot = tintDot('#ffc56b');
+cloudDot = tintDot('#0a2c34');
+resize();
+Object.assign(game.aim, clampAim(dock.x + 40, dock.y - rod().cast * dock.m * 0.75));
+refreshHud();
+cloud.start();
+requestAnimationFrame(ms => { lastTime = ms; frame(ms); });
+</script>
+</body>
+</html>
