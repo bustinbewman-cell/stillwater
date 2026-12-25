@@ -222,7 +222,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.8.1';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.8.2';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -232,13 +232,14 @@ const CONFIG = {
   ambientFish: 34,                // fish visibly swimming in the lake
   fishLife: [35, 100],            // seconds a fish stays up before sinking back to the bottom
   seasonDays: 1.25,               // game days in each season
+  hotSpots: { gap: [55, 120], life: [32, 48] },   // seconds between hot spots, and how long each lasts
   worldSpeed: 0.6,                // pace of insects, birds, ducks, leaves and visitors. 1 = brisk
   waterSpeed: 0.66,               // pace of the water, the wind and the clouds. 1 = brisk
   biteWait: [2.5, 7],             // seconds before a fish takes interest [min, max]
   weightSkew: 2.2,                // higher = big specimens are rarer
   sellMultiplier: 1,              // raise for faster progress
   lakeMetres: 50,                 // distance from the dock to the far shore
-  minFrameTime: 0.0105,           // seconds; holds 120 Hz screens to a steady 60 fps. 0 = no limit
+  maxFps: 120,                    // fast screens may go this high; if they cannot keep it up, the game settles at an even 60
   volume: 0.5,                    // master volume, 0 to 1
 };
 
@@ -485,7 +486,8 @@ const SKY = [
    2. HELPERS
    ===================================================================== */
 const TAU = Math.PI * 2;
-const $ = id => document.getElementById(id);
+const known = {};
+const $ = id => { const e = known[id]; return e && e.isConnected ? e : known[id] = document.getElementById(id); };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -608,7 +610,7 @@ const valueOf = f => Math.max(1, Math.round((speciesById[f.id].base + speciesByI
 /* =====================================================================
    4. THE LAKE - geometry. World units: the short screen side sets the scale.
    ===================================================================== */
-const view = { W: 1600, H: 900, scale: 1, pr: 1, quality: 2.5, detail: 1, cssW: 0, cssH: 0 };
+const view = { W: 1600, H: 900, scale: 1, pr: 1, quality: 2.1, detail: 1, cssW: 0, cssH: 0 };
 const lake = { cx: 0, cy: 0, rx: 0, ry: 0 };
 const dock = { x: 0, y: 0, m: 1 };   // dock tip, and world units per metre
 
@@ -1025,8 +1027,8 @@ function buildLayers() {
 function sizeCanvas() {
   const { cssW: cw, cssH: ch } = view;
   const dpr = window.devicePixelRatio || 1, area = cw * ch;
-  view.detail = Math.min(dpr, 2.5, Math.sqrt(4.2e6 / area));             // sharpness of the painted scenery
-  view.pr = water.ok ? Math.min(dpr, 3, Math.sqrt(6e6 / area)) : Math.min(dpr, view.quality, Math.sqrt(5e6 / area));
+  view.detail = Math.min(dpr, 2.1, Math.sqrt(4.2e6 / area));             // sharpness of the painted scenery
+  view.pr = water.ok ? Math.min(dpr, 2.5, Math.sqrt(5e6 / area)) : Math.min(dpr, view.quality, Math.sqrt(5e6 / area));
   canvas.width = Math.max(1, Math.round(cw * view.pr)); canvas.height = Math.max(1, Math.round(ch * view.pr));
   water.size();
 }
@@ -1038,7 +1040,7 @@ function resize() {
   const safe = getComputedStyle($('safe')), safeTop = parseFloat(safe.paddingTop) || 0, safeBottom = parseFloat(safe.paddingBottom) || 0;
   const key = [cw, ch, window.devicePixelRatio, safeTop, safeBottom].join();
   if (key === view.key) { view.seenW = canvas.clientWidth; view.seenH = canvas.clientHeight; return; }
-  view.key = key; view.seenW = canvas.clientWidth; view.seenH = canvas.clientHeight; view.cssW = cw; view.cssH = ch; view.quality = 2.5; pace.reset();
+  view.key = key; view.seenW = canvas.clientWidth; view.seenH = canvas.clientHeight; view.cssW = cw; view.cssH = ch; view.quality = 2.1; pace.reset();
   const sideways = ch < 500 && cw > ch, upright = cw <= 700 && ch >= cw;   // match the CSS media queries
   view.scale = Math.min(ch / (sideways ? 640 : 900), cw / 640);
   view.W = cw / view.scale; view.H = ch / view.scale;
@@ -1053,6 +1055,7 @@ function resize() {
     const sx = view.W / oldW, sy = view.H / oldH;
     for (const o of [...fishes, game.bobber, game.aim, game.from, ...ripples, ...life.ducks]) { o.x *= sx; o.y *= sy; }
     for (const f of fishes) { if (f.goal) f.goal = null; f.wake.length = 0; f.sprite = null; }
+    water.clearAtlas();
     if (game.fish && game.state === 'hooked') {
       game.fight.dist = Math.hypot(game.bobber.x - dock.x, game.bobber.y - dock.y) / dock.m;
       game.fight.angle = Math.atan2(game.bobber.y - dock.y, game.bobber.x - dock.x);
@@ -1121,9 +1124,10 @@ function updateFish(dt) {
     const f = fishes[i];
     f.shy = Math.max(0, f.shy - dt);
     if (!water.ok) updateWake(f, dt);
-    else if (f.z < 0.55 && !f.jump && f.speed > 4) {   // push the water aside; the simulation turns it into a wake
+    else if (water.on && (i + water.beatNo) % 2 && f.z < 0.55 && !f.jump && f.speed > 4) {   // half the shoal each beat, twice as hard
+       // push the water aside; the simulation turns it into a wake
       const k = f.len * 0.36, hard = f.mode === 'hooked' ? 2.6 : 1;
-      water.drop(f.x + Math.cos(f.angle) * k, f.y + Math.sin(f.angle) * k, 2.5 + f.len * 0.075, -0.00048 * Math.min(f.speed, 60) * hard * (1 - f.z / 0.55) * Math.min(1.5, 0.5 + f.len / 60));
+      water.drop(f.x + Math.cos(f.angle) * k, f.y + Math.sin(f.angle) * k, 2.5 + f.len * 0.075, -0.00096 * Math.min(f.speed, 60) * hard * (1 - f.z / 0.55) * Math.min(1.5, 0.5 + f.len / 60));
     }
     if (f.jump) continue;                            // in the air: moved by updateLife
     if ((f.zWait -= dt) <= 0) { f.zWait = rand(7, 20); f.zGoal = Math.random() < 0.25 ? rand(0.55, 0.8) : rand(0.03, 0.42); }
@@ -1375,7 +1379,7 @@ function updateLure(dt) {
   if (reeling) { if (!w.hold && w.rest > 0.35 && w.rest < 1.5 && game.fish && bait.work === 'steady') game.interest += 0.1; w.hold += dt; w.rest = 0; w.since = Math.max(w.since, 0.3); } else { w.rest += dt; w.hold = 0; }      // a pause, then off again: irresistible
   w.speed += ((reeling ? 1.45 * dock.m : 0) - w.speed) * (1 - Math.exp(-5 * dt)); w.hop *= Math.exp(-4.5 * dt); w.lift = Math.max(0, w.lift - dt * (bait.id === 'jig' ? 0.75 : 2.6)); w.kick = Math.max(0, (w.kick || 0) - dt * 5);
   const dx = dock.x - b.x, dy = dock.y - b.y, d = Math.hypot(dx, dy), go = (w.speed + w.hop) * dt; b.x += dx / d * go; b.y += dy / d * go;
-  if (w.speed > 4) { game.spin += dt * 7; sound.reel(dt, 0.55); water.drop(b.x, b.y, 4, bait.surface || bait.float ? -0.02 : -0.008); }
+  if (w.speed > 4) { game.spin += dt * 7; sound.reel(dt, 0.55); water.push(b.x, b.y, 4, bait.surface || bait.float ? -0.02 : -0.008); }
   w.q = lureAppeal(bait, w);
   if (d < 4.6 * dock.m) { if (game.fish) toast('It followed right up to the dock, then turned away.'); retrieve(); return false; }
   return true;
@@ -1523,6 +1527,7 @@ function letGo() {
 function update(dt) {
   save.time = (save.time + dt / CONFIG.dayLength) % 1;
   game.t += dt;
+  water.beat(dt);
   updateFish(dt);
   updateLife(dt);
   for (let i = ripples.length - 1; i >= 0; i--) if ((ripples[i].t += dt / 1.9) >= 1) ripples.splice(i, 1);
@@ -2016,16 +2021,14 @@ const water = (() => {
     varying vec2 uv; uniform sampler2D state; uniform vec2 px;
     float H(vec2 o){ return unpack(texture2D(state, vec2(uv.x,1.-uv.y)+o*px).rg); }
     void main(){ vec2 g = vec2(H(vec2(1,0))-H(vec2(-1,0)), H(vec2(0,-1))-H(vec2(0,1))); gl_FragColor = vec4(clamp(g*7.+.5,0.,1.), 0., 1.); }`;
-  const SPRITE_V = 'attribute vec2 a, t; attribute vec2 k; uniform vec2 size; varying vec2 uv, q; void main(){ uv = t; q = k; gl_Position = vec4(a.x/size.x*2.-1., 1.-a.y/size.y*2., 0., 1.); }';
+  const SPRITE_V = 'attribute vec2 a, t; attribute vec3 k; uniform vec2 size; varying vec2 uv; varying vec3 q; void main(){ uv = t; q = k; gl_Position = vec4(a/size*2.-1., 0., 1.); }';
+  const UPRIGHT = 'attribute vec2 a; varying vec2 uv; void main(){ uv = a*.5+.5; gl_Position = vec4(a,0.,1.); }';
   const SPRITE = HEAD + `
-    varying vec2 uv, q; uniform sampler2D tex; uniform float shadow;
-    void main(){ vec4 c = texture2D(tex, uv); vec3 rgb = mix(c.rgb, vec3(.045,.19,.235)*c.a, q.y); gl_FragColor = mix(vec4(rgb,c.a), vec4(vec3(.01,.07,.09)*c.a,c.a), shadow)*q.x; }`;
-  const COPY = HEAD + 'varying vec2 uv; uniform sampler2D tex; void main(){ gl_FragColor = vec4(texture2D(tex, uv).rgb,1.); }';
-  const SURFACE = HEAD + `
-    varying vec2 uv; uniform sampler2D scene, front, slope, mask, tile, cloud, web;
-    uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}], riverBox; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
-    float clouds(vec2 p){ return texture2D(cloud, p/1500.+time*vec2(.0052,.0021)).r*.65 + texture2D(cloud, p/620.+time*vec2(.009,.002)).r*.35; }
-    // Dress grass and trees for the season: x = spring, y = autumn, z = winter
+    varying vec2 uv; varying vec3 q; uniform sampler2D tex;                    // q = opacity, depth, 1 for a shadow
+    void main(){ mediump vec4 c = texture2D(tex, uv); mediump vec3 rgb = mix(c.rgb, vec3(.045,.19,.235)*c.a, q.y); gl_FragColor = mix(vec4(rgb,c.a), vec4(vec3(.01,.07,.09)*c.a,c.a), q.z)*q.x; }`;
+  // Grass and trees in the colours of the season. Seasons turn slowly, so this is painted now and then, not every frame.
+  const DRESS = HEAD + `
+    varying vec2 uv; uniform sampler2D src, mask, cloud; uniform vec2 size; uniform vec3 season; uniform float tree;   // season: x = spring, y = autumn, z = winter
     vec3 dress(vec3 c, vec2 p, float a, float tree){
       float n = texture2D(cloud, p/300.).r, n2 = texture2D(cloud, p/85.+.37).r, l = dot(c, vec3(.3,.55,.15)), leaf = smoothstep(.012,.06, c.g-max(c.r*.99,c.b));
       c = mix(c, c*vec3(1.08,1.17,.92), season.x*leaf);
@@ -2036,71 +2039,80 @@ const water = (() => {
       return mix(c, vec3(.89,.93,.98)*(a*.66+l*.85), season.z*smoothstep(.34,.66, n2*.62+l*1.15/max(a,.2))*.9);
     }
     void main(){
-      vec2 p = uv*size; vec4 m = texture2D(mask, uv); float wet = smoothstep(.35,.65,m.r);
-      float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;       // patches of wind crossing the lake
-      vec2 w1 = texture2D(tile, p/230.+time*vec2(.013,.009)).rg-.5, w2 = texture2D(tile, p/117.+time*vec2(-.019,.014)).rg-.5, w3 = texture2D(tile, p/51.+time*vec2(.031,-.022)).rg-.5;
-      vec2 s = (w1*.75+w2*.5+w3*.24*(.3+gust))*(.26+.42*gust+.12*rain) + (texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*1.25;
-      // The river: find the nearest point on its line, then move everything along that line
-      float flow = 0., white = 0.; vec2 push = vec2(0.);
-      if(p.x > riverBox.x && p.y > riverBox.y && p.x < riverBox.z && p.y < riverBox.w && wet > .001){
-        float best = 1e9, S = 0., T = 0., HW = 1.; vec2 D = vec2(1.,0.);
-        for(int i=0;i<${RIVER - 1};i++){ vec4 a = river[i], b = river[i+1]; vec2 e = b.xy-a.xy; float k = clamp(dot(p-a.xy,e)/dot(e,e),0.,1.); vec2 o = p-a.xy-e*k; float d2 = dot(o,o); if(d2 < best){ best = d2; S = mix(a.w,b.w,k); HW = mix(a.z,b.z,k); D = normalize(e); T = dot(o, vec2(-D.y,D.x)); } }
-        float ac = abs(T)/HW, out1 = smoothstep(mouth-14., mouth+12., S), dying = 1.-smoothstep(mouth, mouth+150., S);
-        flow = mix(1.-smoothstep(1.1,1.4,ac), dying*(1.-smoothstep(.35,1.,ac)), out1);
-        if(flow > .002){
-          float v = time*1.; vec2 N = vec2(-D.y,D.x);
-          vec2 r1 = texture2D(tile, vec2((S-v*36.)/190., T/64.)).rg-.5, r2 = texture2D(tile, vec2((S-v*27.)/104.+.37, T/37.)).rg-.5, r3 = texture2D(tile, vec2((S-v*50.)/58.+.71, T/21.)).rg-.5;
-          float n = texture2D(cloud, vec2((S-v*40.)/150., T/40.)).r, n2 = texture2D(cloud, vec2((S-v*55.)/62.+.5, T/17.)).r;
-          float churn = 0.;
-          for(int i=0;i<2;i++){ float u = S-(i==0 ? falls.x : falls.y); float lip = exp(-u*u/46.), tail = step(0.,u)*exp(-u/30.); churn += lip+tail*.8; white += lip*smoothstep(.22,.58,n2*.62+n*.45) + tail*smoothstep(.47,.72,n*.5+n2*.52)*.95; }
-          for(int i=0;i<4;i++){ vec2 q = vec2(S,T)-boulders[i].xy; float R = boulders[i].z, ring = length(q)-R*1.12;                                    // water parts round each boulder
-            white += exp(-ring*ring/3.2)*(q.x < 0. ? .55 : .15)*smoothstep(.3,.6,n2);
-            if(q.x > 0.){ float arm = (abs(q.y)-R*.75-q.x*.13)/2.1; white += exp(-arm*arm)*exp(-q.x/40.)*.75*smoothstep(.32,.62,n2*.5+n*.5); } }
-          white += smoothstep(.57,.76, texture2D(cloud, vec2((S-v*38.)/420.+.2, T/24.)).r)*(1.-ac*.6)*mix(.34,.12,out1);                                                 // long streaks in the current
-          white += smoothstep(.70,1.,ac)*(1.-out1)*smoothstep(.42,.66,n)*.42;
-          white += out1*dying*smoothstep(.52,.76, n*.55+n2*.45)*.34;
-          vec2 ls = vec2((r1.x+r2.x)*.34+r3.x*.3, r1.y*.62+r2.y*.6+r3.y*.42)*(.62+.8*min(churn,1.))*(1.-.62*out1);
-          push = D*ls.x + N*ls.y; white = clamp(white*flow, 0., 1.);
+      vec2 p = uv*size; float wet = smoothstep(.35,.65,texture2D(mask,uv).r); vec4 c = texture2D(src,uv);
+      c.rgb = mix(dress(c.rgb, p, c.a, tree), c.rgb, wet); if(tree > .5) c *= 1.-season.z*wet;                          // lily pads die back in winter
+      gl_FragColor = c;
+    }`;
+  const SURFACE = HEAD + `
+    varying vec2 uv; uniform sampler2D back, under, front, slope, mask, tile, cloud, web;
+    uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
+    void main(){
+      vec2 p = uv*size; mediump vec4 m = texture2D(mask, uv); mediump float wet = smoothstep(.35,.65,m.r);      // red = water, green = depth, blue = near the bank, alpha = river
+      mediump float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;        // patches of wind crossing the lake
+      mediump float shade = smoothstep(.47,.71, texture2D(cloud, (p+vec2(150.,210.))/1180.+time*vec2(.0062,.0024)).r)*sun;      // cloud shadows sliding over everything
+      mediump vec3 col = vec3(0.); vec2 s = vec2(0.);
+      if(wet > .001){                                                                                      // only water pays for water
+        vec2 w1 = texture2D(tile, p/230.+time*vec2(.013,.009)).rg-.5, w2 = texture2D(tile, p/117.+time*vec2(-.019,.014)).rg-.5, w3 = texture2D(tile, p/51.+time*vec2(.031,-.022)).rg-.5, live = texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5;
+        s = (w1*.75+w2*.5+w3*.24*(.3+gust))*(.26+.42*gust+.12*rain) + live*1.25;
+        // The river: find the nearest point on its line, then move everything along that line
+        float flow = 0., white = 0.; vec2 push = vec2(0.);
+        if(m.a > .02){
+          float best = 1e9, S = 0., T = 0., HW = 1.; vec2 D = vec2(1.,0.);
+          for(int i=0;i<${RIVER - 1};i++){ vec4 a = river[i], b = river[i+1]; vec2 e = b.xy-a.xy; float k = clamp(dot(p-a.xy,e)/dot(e,e),0.,1.); vec2 o = p-a.xy-e*k; float d2 = dot(o,o); if(d2 < best){ best = d2; S = mix(a.w,b.w,k); HW = mix(a.z,b.z,k); D = normalize(e); T = dot(o, vec2(-D.y,D.x)); } }
+          float ac = abs(T)/HW, out1 = smoothstep(mouth-14., mouth+12., S), dying = 1.-smoothstep(mouth, mouth+150., S);
+          flow = mix(1.-smoothstep(1.1,1.4,ac), dying*(1.-smoothstep(.35,1.,ac)), out1);
+          if(flow > .002){
+            float v = time*1.; vec2 N = vec2(-D.y,D.x);
+            vec2 r1 = texture2D(tile, vec2((S-v*36.)/190., T/64.)).rg-.5, r2 = texture2D(tile, vec2((S-v*27.)/104.+.37, T/37.)).rg-.5, r3 = texture2D(tile, vec2((S-v*50.)/58.+.71, T/21.)).rg-.5;
+            float n = texture2D(cloud, vec2((S-v*40.)/150., T/40.)).r, n2 = texture2D(cloud, vec2((S-v*55.)/62.+.5, T/17.)).r;
+            float churn = 0.;
+            for(int i=0;i<2;i++){ float u = S-(i==0 ? falls.x : falls.y); float lip = exp(-u*u/46.), tail = step(0.,u)*exp(-u/30.); churn += lip+tail*.8; white += lip*smoothstep(.22,.58,n2*.62+n*.45) + tail*smoothstep(.47,.72,n*.5+n2*.52)*.95; }
+            for(int i=0;i<4;i++){ vec2 q = vec2(S,T)-boulders[i].xy; float R = boulders[i].z, ring = length(q)-R*1.12;                                    // water parts round each boulder
+              white += exp(-ring*ring/3.2)*(q.x < 0. ? .55 : .15)*smoothstep(.3,.6,n2);
+              if(q.x > 0.){ float arm = (abs(q.y)-R*.75-q.x*.13)/2.1; white += exp(-arm*arm)*exp(-q.x/40.)*.75*smoothstep(.32,.62,n2*.5+n*.5); } }
+            white += smoothstep(.57,.76, texture2D(cloud, vec2((S-v*38.)/420.+.2, T/24.)).r)*(1.-ac*.6)*mix(.34,.12,out1);                                                 // long streaks in the current
+            white += smoothstep(.70,1.,ac)*(1.-out1)*smoothstep(.42,.66,n)*.42;
+            white += out1*dying*smoothstep(.52,.76, n*.55+n2*.45)*.34;
+            vec2 ls = vec2((r1.x+r2.x)*.34+r3.x*.3, r1.y*.62+r2.y*.6+r3.y*.42)*(.62+.8*min(churn,1.))*(1.-.62*out1);
+            push = D*ls.x + N*ls.y; white = clamp(white*flow, 0., 1.);
+          }
         }
-      }
-      s = mix(s, push*.8 + (texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*.6, flow);
-      // Look down through the moving surface
-      vec2 bent = uv - s*(3.+8.*m.g)/size; bent = mix(uv, bent, smoothstep(.3,.75,texture2D(mask,bent).r)*wet);
-      vec3 col = texture2D(scene, vec2(bent.x,1.-bent.y)).rgb;
-      if(wet > .001){
-        vec2 cp = p + s*26.; float c = min(texture2D(web, cp/125.+time*vec2(.016,.010)).a, texture2D(web, cp/163.-time*vec2(.014,.007)).a)*(1.-.8*flow);
-        vec3 lit = col*(1. + c*1.2*sun*(1.-.86*m.g)) + vec3(.09,.10,.07)*c*sun*(1.-m.g)*smoothstep(.10,.42,dot(col,vec3(.34)));
+        s = mix(s, push*.8 + live*.6, flow);
+        // Look down through the moving surface
+        vec2 bent = uv - s*(3.+8.*m.g)/size; if(m.b > .01 || m.a > .02) bent = mix(uv, bent, smoothstep(.3,.75,texture2D(mask,bent).r)*wet);
+        mediump vec4 swim = texture2D(under, bent); mediump vec3 bed = texture2D(back, bent).rgb*(1.-swim.a)+swim.rgb;
+        vec2 cp = p + s*26.; mediump float c = min(texture2D(web, cp/125.+time*vec2(.016,.010)).a, texture2D(web, cp/163.-time*vec2(.014,.007)).a)*(1.-.8*flow);
+        mediump vec3 lit = bed*(1. + c*1.2*sun*(1.-.86*m.g)) + vec3(.09,.10,.07)*c*sun*(1.-m.g)*smoothstep(.10,.42,dot(bed,vec3(.34)));
         lit *= 1. + clamp(dot(s, vec2(-.62,-.78)),-.8,.9)*.8;
-        vec2 broad = w1*.55+w2*.22+(texture2D(slope, vec2(uv.x,1.-uv.y)).rg-.5)*.5; float cl = clouds(p + broad*210.); vec3 sky = mix(vec3(.42,.58,.64), vec3(.93,.95,.93), smoothstep(.46,.66,cl));
-        lit = mix(lit, sky, clamp(.05+.10*m.g+.30*length(broad)*(.4+m.g),0.,.42)*(.25+.75*sun)*(.45+.75*smoothstep(.4,.7,cl)));
-        vec2 along2 = vec2(dot(p, vec2(.80,-.60)), dot(p, vec2(.60,.80)));                              // shafts of sunlight slanting down into the deep
-        float shaft = smoothstep(.50,.80, texture2D(cloud, vec2(along2.x/170.+time*.006, along2.y/2100.-time*.003)+s*.05).r)*smoothstep(.30,.62, texture2D(cloud, p/900.+time*.004).r);
-        lit += vec3(.20,.42,.40)*shaft*smoothstep(.22,.7,m.g)*sun*.24*(1.-storm);
-        vec3 n = normalize(vec3(-s*1.25,1.)); float g = pow(max(dot(n, normalize(vec3(-.30,-.40,1.))),0.), 520.);
+        vec2 broad = w1*.55+w2*.22+live*.5; mediump float cl = texture2D(cloud, (p+broad*150.)/1250.+time*vec2(.0060,.0021)).r; mediump vec3 sky = mix(vec3(.42,.58,.64), vec3(.93,.95,.93), smoothstep(.40,.72,cl));
+        lit = mix(lit, sky, clamp(.05+.10*m.g+.30*length(broad)*(.4+m.g),0.,.42)*(.25+.75*sun)*(.50+.62*smoothstep(.36,.76,cl)));
+        if(m.g > .22 && sun > .3){                                                                          // shafts of sunlight slanting down into the deep
+          vec2 al = vec2(dot(p, vec2(.80,-.60)), dot(p, vec2(.60,.80)));
+          mediump float shaft = smoothstep(.50,.80, texture2D(cloud, vec2(al.x/170.+time*.006, al.y/2100.-time*.003)+s*.05).r)*smoothstep(.30,.62, texture2D(cloud, p/900.+time*.004).r);
+          lit += vec3(.20,.42,.40)*shaft*smoothstep(.22,.7,m.g)*sun*.24*(1.-storm);
+        }
+        vec3 n = normalize(vec3(-s*1.25,1.)); mediump float g = pow(max(dot(n, vec3(-.2683,-.3578,.8944)),0.), 520.);
         lit += vec3(1.,.96,.84)*g*(.2+1.*sun)*.7*(1.-.6*rain);
-        float lap = sin(m.b*15.-time*.85+w1.x*4.5+w2.y*2.5);                                              // small waves reaching the bank
-        lit += vec3(.80,.88,.82)*(smoothstep(.45,1.,lap)*smoothstep(.2,.85,m.b)*.12 + smoothstep(.88,1.,m.b)*.10)*(1.-flow);
-        lit = mix(lit, vec3(.88,.95,.94)*(.62+.42*sun), white*.86);
-        col = mix(col, lit, wet);
+        if(m.b > .01){ mediump float lap = sin(m.b*15.-time*.85+w1.x*4.5+w2.y*2.5); lit += vec3(.80,.88,.82)*(smoothstep(.45,1.,lap)*smoothstep(.2,.85,m.b)*.12 + smoothstep(.88,1.,m.b)*.10)*(1.-flow); }      // small waves reaching the bank
+        lit = mix(lit, vec3(.88,.95,.94)*(.62+.42*sun), white*.86); col = lit;
+        if(season.z > .01 && m.b > .3){ mediump float ice = season.z*smoothstep(.40,.60, m.b*.9+(texture2D(cloud,p/210.).r-.5)*.55)*(1.-flow);      // ice grows in from the bank
+          if(ice > .001){ mediump float crack = texture2D(web, p/210.).a; col = mix(col, vec3(.70,.82,.88)+.16*texture2D(cloud,p/120.).r+crack*crack*.22, ice*.84); } }
       }
-      if(wet < .999) col = mix(dress(col, p, 1., 0.), col, wet);
-      float ice = season.z*smoothstep(.40,.60, m.b*.9+(texture2D(cloud,p/210.).r-.5)*.55)*wet*step(.3,m.b)*(1.-flow);           // ice grows in from the bank
-      if(ice > .001){ float crack = texture2D(web, p/210.).a; col = mix(col, vec3(.70,.82,.88)+.16*texture2D(cloud,p/120.).r+crack*crack*.22, ice*.84); }
-      float shade = smoothstep(.50,.68, clouds(p+vec2(150.,210.)))*sun;                                  // cloud shadows sliding over everything
+      if(wet < .999) col = mix(texture2D(back, uv).rgb, col, wet);
       vec2 sway = vec2(sin(time*1.25+p.x*.011+p.y*.017), cos(time*1.05+p.x*.019))*(.35+1.5*gust+.5*wind) + vec2(sin(time*3.3+p.y*.09+p.x*.06), cos(time*2.9+p.x*.08))*.75*gust;
-      vec4 f = texture2D(front, uv + mix(sway, clamp(-s*2.2,-1.6,1.6), wet)/size);
-      f.rgb = mix(dress(f.rgb, p, f.a, 1.), f.rgb, wet); f *= 1.-season.z*wet;                               // lily pads die back in winter
+      mediump vec4 f = texture2D(front, uv + mix(sway, clamp(-s*2.2,-1.6,1.6), wet)/size);
       col = col*(1.-f.a) + f.rgb*(1.+.10*gust*(1.-wet));
-      col *= (1.-.27*shade)*(1.-.12*rain); 
-      col *= 1.-.36*storm;
-      float mist = fog*(.42+.58*smoothstep(.32,.68, texture2D(cloud, p/700.+time*vec2(.012,.004)).r*.6+texture2D(cloud, p/330.-time*vec2(.007,.009)).r*.4))*.62;
-      col = mix(col, vec3(.77,.82,.83), mist); col *= tint; col += (col*.9+.10)*vec3(.85,.92,1.1)*flash;
-      float d = distance(p, lamp.xy); col += vec3(1.,.66,.30)*lamp.z*(exp(-d*d/15000.)*.34 + exp(-d*d/2500.)*.25) + vec3(1.,.72,.36)*lamp.z*wet*smoothstep(.04,.30,s.y)*exp(-d/120.)*.55;
+      col *= (1.-.27*shade)*(1.-.12*rain)*(1.-.36*storm);
+      if(fog > .004) col = mix(col, vec3(.77,.82,.83), fog*(.42+.58*smoothstep(.32,.68, texture2D(cloud, p/700.+time*vec2(.012,.004)).r*.6+texture2D(cloud, p/330.-time*vec2(.007,.009)).r*.4))*.62);
+      col *= tint; col += (col*.9+.10)*vec3(.85,.92,1.1)*flash;
+      if(lamp.z > .004){ float d = distance(p, lamp.xy); col += vec3(1.,.66,.30)*lamp.z*(exp(-d*d/15000.)*.34 + exp(-d*d/2500.)*.25) + vec3(1.,.72,.36)*lamp.z*wet*smoothstep(.04,.30,s.y)*exp(-d/120.)*.55; }
       col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
       gl_FragColor = vec4(col,1.);
     }`;
   const el = $('water'), me = { ok: false, drops: [], quality: 2.5, tex: {} };
-  let gl = null, prog = {}, quad = null, mesh = null, sims = [], slope = null, scene = null, flip = 0, data = new Float32Array(6 * 6 * 3600);
+  let gl = null, prog = {}, quad = null, mesh = null, order = null, sims = [], slope = null, under = null, flip = 0, dressed = null, worn = [9, 9, 9], wornAt = 0;
+  const STRIDE = 7, verts = new Float32Array(STRIDE * 9000), index = new Uint16Array(6 * 8000), pushes = new Float32Array(MAX_DROPS * 4);
+  Object.assign(me, { due: 0, late: 0, beatNo: 0, on: true });
 
   function program(vs, fs) {
     const p = gl.createProgram();
@@ -2138,9 +2150,9 @@ const water = (() => {
     try {
       gl = el.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       if (!gl || gl.isContextLost() || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 || !gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision) return;
-      prog = { sim: program(QUAD, SIM), slope: program(QUAD, SLOPE), sprite: program(SPRITE_V, SPRITE), copy: program(QUAD, COPY), surface: program(QUAD, SURFACE) };
+      prog = { sim: program(QUAD, SIM), slope: program(QUAD, SLOPE), sprite: program(SPRITE_V, SPRITE), dress: program(UPRIGHT, DRESS), surface: program(QUAD, SURFACE) };
       quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      mesh = gl.createBuffer(); sims = []; slope = scene = null; me.tex = {}; me.sprites = new WeakMap();
+      mesh = gl.createBuffer(); order = gl.createBuffer(); sims = []; slope = under = dressed = null; me.tex = {}; me.riverOf = null; me.clearAtlas();
       me.tex.tile = texture(art.slopes, { repeat: true }); me.tex.cloud = texture(art.clouds, { repeat: true }); me.tex.web = texture(causticTile, { repeat: true });
       me.ok = true;
     } catch (e) { me.ok = false; console.warn('Using simple water:', e.message); }
@@ -2150,77 +2162,105 @@ const water = (() => {
     if (!me.ok) return;
     const pr = Math.min(window.devicePixelRatio || 1, view.quality, Math.sqrt(4.2e6 / (view.cssW * view.cssH)));
     el.width = Math.max(1, Math.round(view.cssW * pr)); el.height = Math.max(1, Math.round(view.cssH * pr)); me.pr = pr;
-    drop(scene); scene = target(el.width, el.height, false);
+    const k = Math.min(1, 1.75 / pr); drop(under); under = target(Math.round(el.width * k), Math.round(el.height * k), false);      // fish are seen through water: a little softer is plenty
   };
   me.setLayers = () => {
-    for (const name of ['back', 'front', 'mask']) { if (me.tex[name]) gl.deleteTexture(me.tex[name]); me.tex[name] = texture(layers[name]); }
+    const w = Math.round(view.W / CELL), h = Math.round(view.H / CELL), m = layers.mask, bytes = m.getContext('2d').getImageData(0, 0, m.width, m.height).data;
+    for (let y = 0, i = 3; y < m.height; y++) for (let x = 0; x < m.width; x++, i += 4) bytes[i] = 255 * riverReach((x + 0.5) / m.width * view.W, (y + 0.5) / m.height * view.H);   // alpha marks the river, so only it runs the river's sums
+    for (const name of ['back', 'front', 'mask']) if (me.tex[name]) gl.deleteTexture(me.tex[name]);
+    me.tex.mask = texture({ w: m.width, h: m.height, data: new Uint8Array(bytes.buffer) }); me.tex.back = texture(layers.back); me.tex.front = texture(layers.front);
+    const lw = layers.back.width, lh = layers.back.height; if (dressed) { drop(dressed.back); drop(dressed.front); } dressed = { back: target(lw, lh, false), front: target(lw, lh, false) }; worn = [9, 9, 9];
     layers.back.width = layers.back.height = layers.front.width = layers.front.height = 0;      // now held by the graphics chip
-    sims.forEach(drop); drop(slope); const w = Math.round(view.W / CELL), h = Math.round(view.H / CELL);
+    sims.forEach(drop); drop(slope);
     sims = [target(w, h, true, true), target(w, h, true, true)]; slope = target(w, h, false); me.drops.length = 0;
   };
+  /** Repaint the land when the season has moved on enough to notice. */
+  function dressLand(season, now) {
+    if (Math.max(...season.map((v, i) => Math.abs(v - worn[i]))) < 0.012 || worn[0] < 2 && Math.abs(now - wornAt) < 0.5) return;
+    worn = season; wornAt = now;
+    for (const name of ['back', 'front']) { use(prog.dress, dressed[name], { src: me.tex[name], mask: me.tex.mask, cloud: me.tex.cloud }, { size: [view.W, view.H], season, tree: name === 'front' ? 1 : 0 }); fullScreen(prog.dress); }
+  }
+  /** Count out the waves' own beat, 60 to the second whatever the screen does. on = push the water now. */
+  me.beat = dt => { me.late += dt; const n = Math.min(3, Math.floor(me.late * 60 + 0.25)); me.late = clamp(me.late - n / 60, -0.01, 0.05); me.due = Math.min(3, me.due + n); me.on = n > 0; if (n) me.beatNo++; };
+  /** A steady push, given once per beat. */
+  me.push = (x, y, r, power) => { if (me.on) me.drop(x, y, r, power); };
   /** Disturb the water. r = size in world units, power = height, negative pushes down. */
   me.drop = (x, y, r, power) => { if (me.ok && me.drops.length < MAX_DROPS * 3) me.drops.push(x, y, Math.max(CELL * 1.1, r), power); };
-  me.forget = canvasSprite => { const t = me.ok && canvasSprite && me.sprites.get(canvasSprite); if (t) { gl.deleteTexture(t); me.sprites.delete(canvasSprite); } };
-  function spriteTexture(c) { let t = me.sprites.get(c); if (!t) { t = texture(c); me.sprites.set(c, t); } return t; }
 
-  /** items: { sprite, shade, x, y, angle, w, h, bend(x), alpha, z } */
-  function drawSprites(items) {
-    let n = 0; const batches = [];
-    const add = (it, tex, shadow, x, y, k, alpha, z) => {
-      const parts = it.bend ? it.parts || 10 : 1, start = n / 6, co = Math.cos(it.angle), si = Math.sin(it.angle), W = it.w * k, H = it.h * k / 2;
-      if (n + parts * 36 > data.length) return;
-      for (let i = 0; i < parts; i++) {
-        const u0 = i / parts, u1 = (i + 1) / parts, x0 = (u0 - 0.5) * W, x1 = (u1 - 0.5) * W, y0 = it.bend ? it.bend(x0 / k) * k : 0, y1 = it.bend ? it.bend(x1 / k) * k : 0;
-        for (const [lx, ly, u, v] of [[x0, y0 - H, u0, 0], [x1, y1 - H, u1, 0], [x0, y0 + H, u0, 1], [x0, y0 + H, u0, 1], [x1, y1 - H, u1, 0], [x1, y1 + H, u1, 1]]) {
-          data[n++] = x + lx * co - ly * si; data[n++] = y + lx * si + ly * co; data[n++] = u; data[n++] = v; data[n++] = alpha; data[n++] = z;
-        }
-      }
-      const last = batches[batches.length - 1]; if (last && last.tex === tex && last.shadow === shadow) last.count += parts * 6; else batches.push({ tex, shadow, start, count: parts * 6 });
-    };
-    const day = me.shadowLight;
-    for (const it of items) {
-      if (it.flat) continue;
-      if (it.only) { add(it, spriteTexture(it.sprite), 1, it.x, it.y, 1, it.alpha * day, 0); continue; }
-      const s = bedShadow(it.x, it.y, it.z), a = it.alpha * s.alpha * day;
-      if (!it.soft) { add(it, spriteTexture(it.shade || it.sprite), 1, s.x, s.y, s.size, a * (1 - s.soft * 0.45), 0); continue; }
-      if (s.soft < 0.97) add(it, spriteTexture(it.shade), 1, s.x, s.y, s.size, a * (1 - s.soft), 0);
-      if (s.soft > 0.03) add(it, spriteTexture(it.soft), 1, s.x, s.y, s.size * 1.06, a * s.soft, 0);
+  /* All swimmers and shadows share one big texture, so the whole shoal is drawn in a single call.
+     Large places hold fish, small ones hold their shadows. */
+  const SHEET = 2048, TALL = CONFIG.ambientFish > 35 ? 4096 : 2048, BIG = [408, 204, 5, TALL > SHEET ? 18 : 8], SMALL = [72, 36, 28, 11], places = { big: [], small: [], of: new Map() }, bench = { big: makeCanvas(BIG[0], BIG[1]), small: makeCanvas(SMALL[0], SMALL[1]) };
+  me.clearAtlas = () => {
+    places.of.clear(); places.big = Array.from({ length: BIG[2] * BIG[3] }, (_, i) => i); places.small = Array.from({ length: SMALL[2] * SMALL[3] }, (_, i) => i);
+    if (gl && !me.tex.sheet) me.tex.sheet = texture({ w: SHEET, h: TALL });
+  };
+  function place(c) {
+    let p = places.of.get(c); if (p) return p;
+    const tiny = c === cloudDot || c === art.minnow || c.width <= SMALL[0] - 4 && c.height <= SMALL[1] - 4, kind = tiny ? 'small' : 'big', [w, h, cols] = tiny ? SMALL : BIG, i = places[kind].pop(); if (i === undefined) return null;
+    const x = i % cols * w, y = Math.floor(i / cols) * h + (tiny ? BIG[1] * BIG[3] : 0), k = Math.min(1, (w - 4) / c.width, (h - 4) / c.height), dw = tiny && k < 1 ? w - 4 : Math.floor(c.width * k), dh = tiny && k < 1 ? h - 4 : Math.floor(c.height * k), b = bench[kind], g = b.getContext('2d');
+    g.clearRect(0, 0, w, h); g.drawImage(c, 2, 2, dw, dh);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, me.tex.sheet); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    places.of.set(c, p = { kind, i, u: (x + 2) / SHEET, v: (y + 2) / TALL, du: dw / SHEET, dv: dh / TALL }); return p;
+  }
+  me.room = () => [places.big.length, places.small.length];                            // places still free
+  me.forget = c => { const p = me.ok && c && places.of.get(c); if (p) { places[p.kind].push(p.i); places.of.delete(c); } };
+
+  let nv = 0, ni = 0;
+  /** Add one picture as a ribbon that follows it.off, the sideways bend along its length. */
+  function ribbon(it, picture, shadow, x, y, k, alpha, z) {
+    if (alpha < 0.004) return; const p = place(picture), parts = it.off ? it.parts : 1; if (!p || nv + parts * 2 + 2 > 9000 || ni + parts * 6 > index.length) return;
+    const co = Math.cos(it.angle), si = Math.sin(it.angle), W = it.w * k, H = it.h * k / 2; let o = nv * STRIDE;
+    for (let i = 0; i <= parts; i++) {
+      const u = i / parts, lx = (u - 0.5) * W, ly = it.off ? it.off[i] * k : 0, tu = p.u + p.du * u;
+      for (let e = 0; e < 2; e++) { const yy = e ? ly + H : ly - H; verts[o++] = x + lx * co - yy * si; verts[o++] = y + lx * si + yy * co; verts[o++] = tu; verts[o++] = e ? p.v + p.dv : p.v; verts[o++] = alpha; verts[o++] = z; verts[o++] = shadow; }
+      if (i < parts) { const v = nv + i * 2; index[ni++] = v; index[ni++] = v + 2; index[ni++] = v + 1; index[ni++] = v + 1; index[ni++] = v + 2; index[ni++] = v + 3; }
     }
-    items.sort((a, b) => b.z - a.z);
-    for (const it of items) if (!it.only) add(it, spriteTexture(it.sprite), it.flat ? 1 : 0, it.x, it.y, 1 - it.z * 0.36, it.alpha * (1 - it.z * 0.4), clamp(it.z * 0.92 + plunge(it.x, it.y) * 0.1, 0, 0.92));
-    if (!n) return;
-    const pr = prog.sprite; use(pr, scene, {}, { size: [view.W, view.H] }); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(pr.u.tex, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n), gl.DYNAMIC_DRAW);
-    for (const [loc, off] of [[pr.a, 0], [pr.t, 8], [pr.k, 16]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 24, off); }
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (const b of batches) { gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.uniform1f(pr.u.shadow, b.shadow); gl.drawArrays(gl.TRIANGLES, b.start, b.count); }
+    nv += parts * 2 + 2;
+  }
+  /** shadows: things floating above the bed. bodies: { sprite, shade, soft, x, y, angle, w, h, bend(x), parts, alpha, z } */
+  function drawSprites({ shadows, bodies }) {
+    const day = me.shadowLight; nv = ni = 0;
+    for (const it of shadows) ribbon(it, cloudDot, 1, it.x, it.y, 1, it.alpha * day, 0);
+    for (const it of bodies) {
+      if (it.bend) { if (!it.off || it.off.length !== it.parts + 1) it.off = new Float32Array(it.parts + 1); for (let i = 0; i <= it.parts; i++) it.off[i] = it.bend((i / it.parts - 0.5) * it.w); }
+      if (it.flat) continue;
+      const s = it.fall || bedShadow(it.x, it.y, it.z), a = it.alpha * s.alpha * day, sx = it.fall ? it.x + s.dx : s.x, sy = it.fall ? it.y + s.dy : s.y;
+      if (!it.soft) { ribbon(it, it.shade || it.sprite, 1, sx, sy, s.size, a * (1 - s.soft * 0.45), 0); continue; }
+      if (s.soft < 0.97) ribbon(it, it.shade, 1, sx, sy, s.size, a * (1 - s.soft), 0);
+      if (s.soft > 0.03) ribbon(it, it.soft, 1, sx, sy, s.size * 1.06, a * s.soft, 0);
+    }
+    bodies.sort((a, b) => b.z - a.z);
+    for (const it of bodies) ribbon(it, it.sprite, it.flat ? 1 : 0, it.x, it.y, 1 - it.z * 0.36, it.alpha * (1 - it.z * 0.4), clamp(it.z * 0.92 + 0.045, 0, 0.92));
+    const pr = prog.sprite; use(pr, under, { tex: me.tex.sheet }, { size: [view.W, view.H] }); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (!ni) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh); gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, nv * STRIDE), gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index.subarray(0, ni), gl.DYNAMIC_DRAW);
+    for (const [loc, size, off] of [[pr.a, 2, 0], [pr.t, 2, 8], [pr.k, 3, 16]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE * 4, off); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_SHORT, 0);
     gl.disable(gl.BLEND); for (const loc of [pr.a, pr.t, pr.k]) gl.disableVertexAttribArray(loc);
   }
-  /** Move the waves on by dt seconds. */
-  me.step = dt => {
+  /** Move the waves on by the beats that are due. */
+  me.step = () => {
     const size = [view.W, view.H], cell = [1 / slope.w, 1 / slope.h];
-    for (let i = 0, steps = clamp(Math.round(dt * 60), 1, 3); i < steps; i++) {
-      const d = me.drops.splice(0, MAX_DROPS * 4), from = sims[flip], to = sims[flip = 1 - flip];
-      use(prog.sim, to, { state: from.tex, mask: me.tex.mask }, { px: cell, size }); gl.uniform1i(prog.sim.u.count, d.length / 4); if (d.length) gl.uniform4fv(prog.sim.u.drops, d);
+    for (; me.due > 0; me.due--) {
+      const n = Math.min(MAX_DROPS, me.drops.length >> 2), from = sims[flip], to = sims[flip = 1 - flip]; for (let i = 0; i < n * 4; i++) pushes[i] = me.drops[i]; me.drops.splice(0, n * 4);
+      use(prog.sim, to, { state: from.tex, mask: me.tex.mask }, { px: cell, size }); gl.uniform1i(prog.sim.u.count, n); if (n) gl.uniform4fv(prog.sim.u.drops, pushes);
       fullScreen(prog.sim);
     }
   };
   me.render = (now, dt, sky, items) => {
     const size = [view.W, view.H], cell = [1 / slope.w, 1 / slope.h];
-    me.step(dt);
-    use(prog.slope, slope, { state: sims[flip].tex }, { px: cell }); fullScreen(prog.slope);
-    use(prog.copy, scene, { tex: me.tex.back }, {}); fullScreen(prog.copy);
+    if (me.due > 0) { me.step(); use(prog.slope, slope, { state: sims[flip].tex }, { px: cell }); fullScreen(prog.slope); }
     me.shadowLight = clamp((0.3 + 0.75 * sky.sun) * (1 - 0.6 * weather.storm) * (1 - 0.55 * weather.fog) * (1 - 0.3 * weather.rain), 0, 1);      // shadows fade under cloud and at dusk
     drawSprites(items);
     const l = lanternPos(), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1), mix = seasonMix();
-    use(prog.surface, null, { scene: scene.tex, front: me.tex.front, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web },
+    dressLand([mix.spring, mix.autumn, mix.winter], now);
+    use(prog.surface, null, { back: dressed.back.tex, under: under.tex, front: dressed.front.tex, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web },
       { size, time: now * CONFIG.waterSpeed % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
     const u = prog.surface.u, pts = stream.pts; if (me.riverOf !== pts) {
       me.riverOf = pts; me.riverData = new Float32Array(RIVER * 4); for (let i = 0; i < RIVER; i++) { const p = pts[Math.min(i, pts.length - 1)], more = i >= pts.length ? i - pts.length + 1 : 0; me.riverData.set([p.x - more, p.y + more, p.hw, p.s + more], i * 4); }
-      const wide = Math.max(...pts.map(p => p.hw)); me.riverBox = new Float32Array([Math.min(...pts.map(p => p.x)) - wide, Math.min(...pts.map(p => p.y)) - wide, Math.max(...pts.map(p => p.x)) + wide, Math.max(...pts.map(p => p.y)) + wide]);
+
       me.rockData = new Float32Array(stream.boulders.flatMap(o => [o.s, o.t, o.r]));
     }
-    gl.uniform4fv(u.river, me.riverData); gl.uniform4fv(u.riverBox, me.riverBox); gl.uniform3fv(u.boulders, me.rockData); gl.uniform2fv(u.falls, stream.falls); gl.uniform1f(u.mouth, stream.mouth);
+    gl.uniform4fv(u.river, me.riverData); gl.uniform3fv(u.boulders, me.rockData); gl.uniform2fv(u.falls, stream.falls); gl.uniform1f(u.mouth, stream.mouth);
     fullScreen(prog.surface);
   };
   el.addEventListener('webglcontextlost', e => { e.preventDefault(); me.ok = false; el.hidden = true; sizeCanvas(); buildLayers(); });
@@ -2236,9 +2276,11 @@ const water = (() => {
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const seasonNow = () => SEASONS[Math.floor(save.year) % 4];
 /** How strongly each season shows, blending over the last part of the one before. */
+let mixYear = -1, mixNow = null;
 function seasonMix() {
-  const i = Math.floor(save.year) % 4, k = smooth(0.82, 1, save.year % 1), out = { spring: 0, summer: 0, autumn: 0, winter: 0 };
-  out[SEASONS[i]] += 1 - k; out[SEASONS[(i + 1) % 4]] += k; return out;
+  if (save.year === mixYear) return mixNow; mixYear = save.year;
+  const i = Math.floor(save.year) % 4, k = smooth(0.82, 1, save.year % 1); mixNow = { spring: 0, summer: 0, autumn: 0, winter: 0 };
+  mixNow[SEASONS[i]] += 1 - k; mixNow[SEASONS[(i + 1) % 4]] += k; return mixNow;
 }
 /** What the sky is up to. Each kind sets where the dials below should drift to. */
 const SKIES = {
@@ -2279,7 +2321,7 @@ function updateWeather(dt) {
 }
 
 /* Hot spots: patches where fish are feeding */
-const spots = [];
+const spots = []; let spotIn = 18;
 const spotAt = (x, y) => spots.find(s => s.power > 0.4 && Math.hypot(s.x - x, s.y - y) < s.r);
 function updateSpots(dt) {
   for (let i = spots.length - 1; i >= 0; i--) {
@@ -2287,14 +2329,14 @@ function updateSpots(dt) {
     if (s.t > s.life) { spots.splice(i, 1); continue; }
     s.x += Math.cos(s.a) * 2.2 * dt; s.y += Math.sin(s.a) * 2.2 * dt; if (!inWater(s.x, s.y, 0.8)) s.a += Math.PI;
     const inside = () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * s.r * 0.8; return { x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d }; };
-    if (Math.random() < dt * (s.frenzy ? 5 : 8) * s.power) { const p = inside(); bubbles(p.x, p.y, 2); }
-    if (s.frenzy && Math.random() < dt * 5.5 * s.power) { const p = inside(); splash(p.x, p.y, rand(0.05, 0.4), 0.5); }
+    if (Math.random() < dt * (s.frenzy ? 2 : 3.2) * s.power) { const p = inside(); bubbles(p.x, p.y, 2); }
+    if (s.frenzy && Math.random() < dt * 1.5 * s.power) { const p = inside(); splash(p.x, p.y, rand(0.05, 0.3), 0.45); }
   }
-  if (spots.length < 2 && Math.random() < dt / 9) {
-    // One is always within reach of your rod; the other can be anywhere
-    let p = null; const near = !spots.some(s => s.near), reach = rod().cast * dock.m;
+  if (!spots.length && (spotIn -= dt) <= 0) {        // always within reach of your rod
+    let p = null; const near = true, reach = rod().cast * dock.m;
     for (let i = 0; i < 30 && !p; i++) { const q = randomWater(0.76), d = Math.hypot(q.x - dock.x, q.y - dock.y); if (q.y < dock.y - 30 && (!near || d < reach * 0.92 && d > 60) && !spots.some(s => Math.hypot(s.x - q.x, s.y - q.y) < 150)) p = q; }
-    if (p) { const s = { x: p.x, y: p.y, near, r: 52, a: rand(0, TAU), t: 0, power: 0, life: rand(40, 75), frenzy: Math.random() < 0.4 }; spots.push(s);
+    spotIn = rand(...CONFIG.hotSpots.gap);
+    if (p) { const s = { x: p.x, y: p.y, near, r: 52, a: rand(0, TAU), t: 0, power: 0, life: rand(...CONFIG.hotSpots.life), frenzy: Math.random() < 0.4 }; spots.push(s);
       if (near && !save.sawSpot && game.state === 'idle' && !game.panel) { save.sawSpot = true; toast('Bubbles on the water! Cast there for bigger, rarer fish.'); } }
   }
 }
@@ -2329,7 +2371,7 @@ function updateVisit(dt) {
     steer(v, v.goal.x, v.goal.y, v.z > 0.5 ? 66 : 42, 1.9, dt);
     const under = v.t > T - 3 || v.t < 0.4 || v.dive < 0; if ((v.dive -= dt) < -3.2) v.dive = rand(4, 8);
     const was = v.z; v.z = clamp(v.z + (under ? 1.6 : -1.6) * dt, 0, 1); if ((was < 0.5) !== (v.z < 0.5)) splash(v.x, v.y, 0.3);
-    if (v.z < 0.5) { water.drop(v.x + Math.cos(v.angle) * 15, v.y + Math.sin(v.angle) * 15, 7, -0.03); if (Math.random() < dt * 2) scare(v.x, v.y, 80); } else if (Math.random() < dt * 9) bubbles(v.x, v.y, 1);
+    if (v.z < 0.5) { water.push(v.x + Math.cos(v.angle) * 15, v.y + Math.sin(v.angle) * 15, 7, -0.03); if (Math.random() < dt * 2) scare(v.x, v.y, 80); } else if (Math.random() < dt * 9) bubbles(v.x, v.y, 1);
   } else if (v.kind === 'shadow') {
     if (!v.goal || Math.hypot(v.goal.x - v.x, v.goal.y - v.y) < 60) v.goal = { x: lake.cx + rand(-0.6, 0.6) * lake.rx, y: lake.cy + rand(-0.55, 0.2) * lake.ry };
     steer(v, v.goal.x, v.goal.y, 34, 0.35, dt); if (Math.random() < dt * 2) bubbles(v.x + rand(-40, 40), v.y + rand(-20, 20), 1);
@@ -2338,9 +2380,9 @@ function updateVisit(dt) {
 }
 const heronBeak = () => { const v = visit, k = 27 + 12 * Math.sin(clamp(v.strike * 2.4, 0, 1) * Math.PI); return { x: v.x - Math.cos(v.a) * k, y: v.y - Math.sin(v.a) * k }; };
 function drawVisitor(c, now) {
-  const v = visit, T = VISITORS[v.kind];
+  const v = visit, T = VISITORS[v.kind]; if (!v.kind) return;
   if (v.kind === 'heron') {
-    const fly = v.t < 2.6 ? 1 - smooth(0, 2.6, v.t) : v.t > T - 3 ? smooth(T - 3, T, v.t) : 0, out = v.t > T / 2 ? 1 : -1, x = v.x + out * fly * 420, y = v.y - fly * 260, face = fly > 0 ? Math.atan2(-260 * out, 420) + (out < 0 ? 0 : 0) : v.a + Math.PI;
+    const fly = v.t < 2.6 ? 1 - smooth(0, 2.6, v.t) : v.t > T - 3 ? smooth(T - 3, T, v.t) : 0, out = v.t > T / 2 ? 1 : -1, x = v.x + out * fly * 420, y = v.y - fly * 260, face = touch(x, y, 66) || fly > 0 ? Math.atan2(-260 * out, 420) + (out < 0 ? 0 : 0) : v.a + Math.PI;
     c.globalAlpha = 0.5 * (1 - fly * 0.5); c.drawImage(cloudDot, x - 17 + fly * 50, y - 11 + fly * 80, 52, 42); c.globalAlpha = 1;
     c.save(); c.translate(x, y); c.rotate(face); c.scale(1 + fly * 0.4, 1 + fly * 0.4);
     if (fly > 0.02) { const flap = Math.sin(now * 8) * 0.3; c.fillStyle = '#7f929c'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(8, s * 3); c.quadraticCurveTo(8 + flap * 9, s * 22, -4 - flap * 8, s * (42 - Math.abs(flap) * 16)); c.quadraticCurveTo(-13, s * 20, -10, s * 3); c.fill(); c.fillStyle = '#39464e'; c.beginPath(); c.moveTo(-6, s * 24); c.quadraticCurveTo(-9 - flap * 8, s * 34, -4 - flap * 8, s * (42 - Math.abs(flap) * 16)); c.quadraticCurveTo(2, s * 30, 0, s * 22); c.fill(); c.fillStyle = '#7f929c'; } }
@@ -2349,7 +2391,7 @@ function drawVisitor(c, now) {
     c.fillStyle = '#eef0ea'; c.beginPath(); c.ellipse(20 + n, 0, 4, 2.6, 0, 0, TAU); c.fill(); c.strokeStyle = '#232c33'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(21 + n, -1.6); c.lineTo(9 + n, -3); c.moveTo(21 + n, 1.6); c.lineTo(9 + n, 3); c.stroke(); c.strokeStyle = '#dba23c'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(23 + n, 0); c.lineTo(32 + n, 0); c.stroke();
     c.restore();
   } else if (v.kind === 'deer') {
-    const inn = smooth(0, 7, v.t), away = smooth(T - 7, T, v.t), k = inn * (1 - away), d = 26 + (1 - k) * 105, x = v.x + Math.cos(v.a) * d, y = v.y + Math.sin(v.a) * d, walking = v.t < 7 || v.t > T - 7, drink = v.t > 8.5 && v.t < 22 ? smooth(8.5, 10, v.t) : 0;
+    const inn = smooth(0, 7, v.t), away = smooth(T - 7, T, v.t), k = inn * (1 - away), d = 26 + (1 - k) * 105, x = v.x + Math.cos(v.a) * d, y = v.y + Math.sin(v.a) * d, walking = v.t < 7 || v.t > T - 7, drink = v.t > 8.5 && v.t < 22 ? smooth(8.5, 10, v.t) : 0; touch(x, y, 58);
     c.save(); c.globalAlpha = smooth(0, 0.45, k); c.translate(x, y); c.rotate(v.a + Math.PI + (v.t > T - 7 ? Math.PI : 0) + (walking ? 0 : Math.sin(now * 0.5) * 0.06));
     c.save(); c.globalAlpha *= 0.55; c.drawImage(cloudDot, -32, -14, 74, 46); c.restore();
     c.lineCap = 'round'; c.strokeStyle = '#6d4727'; c.lineWidth = 3; for (const [lx, s, p] of [[13, -1, 0], [13, 1, 3.1], [-14, -1, 3.1], [-14, 1, 0]]) { const st = walking ? Math.sin(now * 6 + p) * 4 : 0; c.beginPath(); c.moveTo(lx, s * 5); c.lineTo(lx + st + 2, s * 7.5); c.stroke(); }
@@ -2357,7 +2399,7 @@ function drawVisitor(c, now) {
     const hx = 27 + drink * 7, turn = drink ? Math.sin(now * 5) * 0.4 : Math.sin(now * 0.8) * 3; c.strokeStyle = '#a06b3c'; c.lineWidth = 7; c.beginPath(); c.moveTo(16, 0); c.quadraticCurveTo(22, turn * 0.4, hx, turn); c.stroke(); c.drawImage(art.deerHead, hx - 9, turn - 13, 30, 26);
     c.restore();
   } else if (v.kind === 'otter' && v.z < 0.96) {
-    c.save(); c.globalAlpha = 1 - v.z * 0.92; c.drawImage(cloudDot, v.x - 18, v.y - 10, 50, 36); c.translate(v.x, v.y); c.rotate(v.angle); c.lineCap = 'round';
+    touch(v.x, v.y, 46); c.save(); c.globalAlpha = 1 - v.z * 0.92; c.drawImage(cloudDot, v.x - 18, v.y - 10, 50, 36); c.translate(v.x, v.y); c.rotate(v.angle); c.lineCap = 'round';
     for (const [w, col] of [[6, '#3a2618'], [3, '#5b3d27']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-14, 0); c.quadraticCurveTo(-23, Math.sin(v.phase * 1.7) * 5, -34, Math.sin(v.phase * 1.7 - 1) * 9); c.stroke(); }
     c.drawImage(art.otter, -22, -11, 46, 22); c.restore();
   }
@@ -2379,11 +2421,11 @@ function buildVisitorArt(sheet, r) {
 function drawSky(c, now) {
   const w = weather, mix = seasonMix(), W = view.W, H = view.H;
   if (w.rain > 0.03 && mix.winter > 0.05) {
-    c.fillStyle = '#ffffff'; const n = 150 * w.rain * mix.winter;
+    c.fillStyle = ink(255, 255, 255); const n = 150 * w.rain * mix.winter;
     for (const [part, size, a] of [[0, 1.3, 0.6], [1, 2.1, 0.85]]) { c.globalAlpha = a; c.beginPath(); for (let i = part; i < n; i += 2) { const v = 16 + hash2(i, 4) * 26, x = ((hash2(i, 1) * W + now * w.wind * 34 + Math.sin(now * 0.9 + i) * 15) % (W + 20)) - 10, y = ((hash2(i, 2) * H + now * v) % (H + 20)) - 10, q = size * (0.6 + hash2(i, 9) * 0.8); c.moveTo(x + q, y); c.arc(x, y, q, 0, TAU); } c.fill(); }
   }
-  if (w.wind > 1) { c.strokeStyle = '#f2faf6'; c.lineCap = 'round'; c.lineWidth = 1.1; for (let i = 0; i < 9; i++) { const k = (now * 0.42 + i * 0.137) % 1, cyc = Math.floor(now * 0.42 + i * 0.137), y = hash2(i, cyc % 61) * H, x = -160 + k * (W + 320); c.globalAlpha = 0.24 * (w.wind - 1) * 1.6 * Math.sin(k * Math.PI); c.beginPath(); c.moveTo(x - 85, y); c.bezierCurveTo(x - 40, y - 10, x, y + 11, x + 48, y - 2); c.stroke(); } }
-  if (w.rainbow > 0.02 && w.rain < 0.5) { const a = 0.17 * Math.min(1, w.rainbow * 3) * (1 - w.rain); c.globalCompositeOperation = water.ok ? 'source-over' : 'screen'; c.lineWidth = 9; ['#e2584a', '#eb9a45', '#f0dc62', '#76c069', '#5aa7d6', '#7a69c4'].forEach((col, i) => { c.globalAlpha = a; c.strokeStyle = col; c.beginPath(); c.arc(lake.cx, lake.cy + lake.ry * 1.15, Math.max(lake.rx, lake.ry) * 1.22 - i * 8.4, Math.PI * 1.13, Math.PI * 1.87); c.stroke(); }); c.globalCompositeOperation = 'source-over'; }
+  if (w.wind > 1) { c.strokeStyle = ink(242, 250, 246); c.lineCap = 'round'; c.lineWidth = 1.1; for (let i = 0; i < 9; i++) { const k = (now * 0.42 + i * 0.137) % 1, cyc = Math.floor(now * 0.42 + i * 0.137), y = hash2(i, cyc % 61) * H, x = -160 + k * (W + 320); c.globalAlpha = 0.24 * (w.wind - 1) * 1.6 * Math.sin(k * Math.PI); c.beginPath(); c.moveTo(x - 85, y); c.bezierCurveTo(x - 40, y - 10, x, y + 11, x + 48, y - 2); c.stroke(); } }
+  if (w.rainbow > 0.02 && w.rain < 0.5) { const a = 0.17 * Math.min(1, w.rainbow * 3) * (1 - w.rain); c.globalCompositeOperation = water.ok ? 'source-over' : 'screen'; c.lineWidth = 9; [[226, 88, 74], [235, 154, 69], [240, 220, 98], [118, 192, 105], [90, 167, 214], [122, 105, 196]].forEach((col, i) => { c.globalAlpha = a; c.strokeStyle = ink(...col); c.beginPath(); c.arc(lake.cx, lake.cy + lake.ry * 1.15, Math.max(lake.rx, lake.ry) * 1.22 - i * 8.4, Math.PI * 1.13, Math.PI * 1.87); c.stroke(); }); c.globalCompositeOperation = 'source-over'; }
   c.globalAlpha = 1;
 }
 
@@ -2416,6 +2458,14 @@ function riverAt(s, t = 0) {
   const p = stream.pts; let i = 0; while (i < p.length - 2 && s > p[i + 1].s) i++;
   const a = p[i], b = p[i + 1], k = (s - a.s) / (b.s - a.s), len = Math.hypot(b.x - a.x, b.y - a.y), dx = (b.x - a.x) / len, dy = (b.y - a.y) / len;
   return { x: lerp(a.x, b.x, k) - dy * t, y: lerp(a.y, b.y, k) + dx * t, hw: lerp(a.hw, b.hw, k), dx, dy };
+}
+/** 1 where the river or its current runs, 0 elsewhere. */
+function riverReach(x, y) {
+  const p = stream.pts; for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i], b = p[i + 1], ex = b.x - a.x, ey = b.y - a.y, k = clamp(((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey), 0, 1);
+    if (lerp(a.s, b.s, k) < stream.mouth + 156 && Math.hypot(x - a.x - ex * k, y - a.y - ey * k) < lerp(a.hw, b.hw, k) * 1.42 + 5) return 1;
+  }
+  return 0;
 }
 const onRiver = (x, y, pad = 0) => { for (let s = 0; s < stream.mouth + 40; s += 9) { const p = riverAt(s); if (Math.hypot(p.x - x, p.y - y) < Math.min(p.hw, 30) + pad) return true; } return false; };
 /** The river's outline, with slightly uneven banks. */
@@ -2486,6 +2536,11 @@ function buildLifeArt() {
     d.fillStyle = bill; d.beginPath(); d.ellipse(16.4, 0, 3, 1.5, 0, 0, TAU); d.fill(); q = d.createRadialGradient(10, -1.6, 0.4, 11, 0, 5); q.addColorStop(0, tint(head, 0, 0, 24)); q.addColorStop(1, tint(head, 0, 0, -8)); d.fillStyle = q; d.beginPath(); d.ellipse(11.2, 0, 4.6, 3.7, 0, 0, TAU); d.fill();
     d.fillStyle = '#0d0f0d'; for (const s of [-1, 1]) { d.beginPath(); d.arc(13, s * 2.6, 0.6, 0, TAU); d.fill(); } return cv; };
   art.drake = duck(1, '#a8977c', '#1f5b43', '#d9ac3a'); art.hen = duck(0.93, '#94714a', '#7a5a38', '#c07d38'); art.duckling = duck(0.55, '#c9a94e', '#b58f3a', '#8a6a3c');
+  // Insects and birds, ready-made in a few wing positions
+  art.dragonflies = {}; for (const hue of [196, 210, 150, 12, 190]) art.dragonflies[hue] = [-0.2, 0.2].map(flap => { const [cv, d] = sheet(26, 22, 7); d.fillStyle = 'rgba(232,246,250,.5)'; for (const s of [-1, 1]) for (const [x, a] of [[2.2, 1.25], [-0.6, 1.8]]) { d.save(); d.translate(x, 0); d.rotate(s * (a + flap)); d.beginPath(); d.ellipse(6, 0, 6.4, 1.5, 0, 0, TAU); d.fill(); d.restore(); } d.strokeStyle = `hsl(${hue},62%,34%)`; d.lineWidth = 1.7; d.beginPath(); d.moveTo(3, 0); d.lineTo(-9, 0); d.stroke(); d.fillStyle = `hsl(${hue},50%,24%)`; d.beginPath(); d.arc(4.4, 0, 1.7, 0, TAU); d.fill(); return cv; });
+  art.butterflies = {}; for (const color of ['#e9b44c', '#e8e2c8', '#d9713f', '#8fb0d9']) { const [cv, d] = sheet(14, 15, 8); d.fillStyle = color; for (const s of [-1, 1]) { d.beginPath(); d.ellipse(1.3, s * 3, 2.9, 3.4, s * 0.3, 0, TAU); d.fill(); d.beginPath(); d.ellipse(-2, s * 2.3, 2.1, 2.5, 0, 0, TAU); d.fill(); } d.strokeStyle = '#2c2418'; d.lineWidth = 0.9; d.beginPath(); d.moveTo(3, 0); d.lineTo(-3, 0); d.stroke(); art.butterflies[color] = cv; }
+  const bird = (wing, shade) => { const [cv, c] = sheet(28, 42, 6); c.fillStyle = shade ? '#07191d' : '#ece8dc'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(4, 0); c.quadraticCurveTo(3 + wing * 2, s * 8, -2 - wing * 3, s * (17 - Math.abs(wing) * 7)); c.quadraticCurveTo(-3, s * 7, -4, 0); c.fill(); if (!shade) { c.fillStyle = '#4a4c4c'; c.beginPath(); c.ellipse(-1.4 - wing * 2.6, s * (15 - Math.abs(wing) * 6), 1.5, 3, s * 0.4, 0, TAU); c.fill(); c.fillStyle = '#ece8dc'; } } c.beginPath(); c.ellipse(0.5, 0, 8.4, 2.3, 0, 0, TAU); c.fill(); if (!shade) { c.fillStyle = '#d99b3a'; c.beginPath(); c.ellipse(9.6, 0, 1.8, 0.8, 0, 0, TAU); c.fill(); } return cv; };
+  art.birds = Array.from({ length: 8 }, (_, n) => bird((n / 3.5 - 1) * 0.55, false)); art.birdShades = Array.from({ length: 8 }, (_, n) => bird((n / 3.5 - 1) * 0.55, true));
   // Frog
   [art.frog, c] = sheet(16, 14, 8); c.strokeStyle = '#567a34'; c.lineWidth = 2; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-3, s * 2.4); c.quadraticCurveTo(1, s * 6.4, -5.4, s * 5); c.stroke(); c.lineWidth = 1.4; c.beginPath(); c.moveTo(3, s * 2); c.lineTo(4.6, s * 4.4); c.stroke(); c.lineWidth = 2; }
   g = c.createRadialGradient(-1, -1.4, 0.4, 0, 0, 6); g.addColorStop(0, '#a5c862'); g.addColorStop(1, '#4b7030'); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 5.6, 3.7, 0, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.fillStyle = '#d6b94a'; c.beginPath(); c.arc(3.4, s * 2.2, 1.15, 0, TAU); c.fill(); c.fillStyle = '#15180d'; c.beginPath(); c.arc(3.6, s * 2.3, 0.6, 0, TAU); c.fill(); }
@@ -2517,7 +2572,7 @@ function populate() {
 /** Droplets thrown up, each making its own ring where it falls. */
 function splash(x, y, size, push = 1) {
   water.drop(x, y, 5 + size * 7, -0.3 * push); addRipple(x, y, 30 + size * 34, 0.6);
-  for (let i = 0; i < 7 + size * 9; i++) { const a = rand(0, TAU), v = rand(10, 46) * (0.6 + size * 0.5); life.drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, h: 2, vh: rand(38, 105) * (0.6 + size * 0.4), r: rand(0.7, 2) }); }
+  for (let i = 0; i < 5 + size * 7; i++) { const a = rand(0, TAU), v = rand(10, 46) * (0.6 + size * 0.5); life.drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, h: 2, vh: rand(38, 105) * (0.6 + size * 0.4), r: rand(0.7, 2) }); }
 }
 function bubbles(x, y, n) { for (let i = 0; i < n; i++) life.bubbles.push({ x: x + rand(-9, 9), y: y + rand(-9, 9), t: -rand(0, 1.4), r: rand(1, 2.7), life: rand(0.8, 1.6) }); }
 function scare(x, y, reach) {
@@ -2554,7 +2609,7 @@ function updateLife(dt) {
     } else { tx = lead.x - Math.cos(lead.angle) * (i < 2 ? 34 : 21); ty = lead.y - Math.sin(lead.angle) * (i < 2 ? 34 : 21); const q = Math.hypot(tx - d.x, ty - d.y); v = q < 5 ? 0 : clamp(q * 1.5, 5, 44); }
     d.speed += (v - d.speed) * Math.min(1, dt * 2); if (d.speed > 2) d.angle += clamp(angleDiff(d.angle, Math.atan2(ty - d.y, tx - d.x)), -1.5 * dt, 1.5 * dt);
     d.x += Math.cos(d.angle) * d.speed * dt; d.y += Math.sin(d.angle) * d.speed * dt; d.p += dt * (2 + d.speed * 0.3);
-    if (d.speed > 3) water.drop(d.x + Math.cos(d.angle) * 6, d.y + Math.sin(d.angle) * 6, i < 2 ? 7 : 4.5, -0.0009 * d.speed * (i < 2 ? 1 : 0.7));
+    if (d.speed > 3) water.push(d.x + Math.cos(d.angle) * 6, d.y + Math.sin(d.angle) * 6, i < 2 ? 7 : 4.5, -0.0009 * d.speed * (i < 2 ? 1 : 0.7));
   });
   const t = l.turtle; if (t) { if (!t.goal || Math.hypot(t.goal.x - t.x, t.goal.y - t.y) < 30) t.goal = randomWater(0.8); steer(t, t.goal.x, t.goal.y, 13, 0.5, dt); t.z = 0.38 + 0.3 * Math.sin(l.clock * 0.12); }
   for (const f of l.flies) { if ((f.t -= dt) <= 0) { f.t = rand(1.3, 4.4); const p = randomWater(1.02); const k = Math.min(1, 135 / Math.hypot(p.x - f.x, p.y - f.y)); f.tx = f.x + (p.x - f.x) * k; f.ty = f.y + (p.y - f.y) * k; } const k = 1 - Math.exp(-2 * dt), dx = f.tx - f.x, dy = f.ty - f.y; if (Math.hypot(dx, dy) > 4) f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 7); f.x += dx * k; f.y += dy * k; }
@@ -2579,7 +2634,7 @@ function updateLife(dt) {
   for (let i = l.bubbles.length - 1; i >= 0; i--) { const q = l.bubbles[i]; q.t += real * 0.8; if (q.t > q.life) { water.drop(q.x, q.y, 3.5, 0.045 * q.r); l.bubbles.splice(i, 1); } }
   // The river stirs the lake where it comes in, and carries leaves down with it
   if (stream.p2) {
-    const m = riverAt(stream.mouth + rand(-6, 46), rand(-16, 16)); water.drop(m.x, m.y, rand(4, 7), rand(-0.026, 0.022));
+    const m = riverAt(stream.mouth + rand(-6, 46), rand(-16, 16)); water.push(m.x, m.y, rand(4, 7), rand(-0.026, 0.022));
     for (const f of l.foam) { f.t += f.v * dt; if (f.t > 1.12) f.t = 0; }
     for (const f of l.raft) { const p = riverAt(Math.max(0, f.s)); f.s += dt * (f.s > stream.mouth ? lerp(31, 7, smooth(0, 150, f.s - stream.mouth)) : 31 * (17 / p.hw)); f.angle += f.spin * dt; if (f.s > stream.mouth + 150) Object.assign(f, { s: -rand(10, 260), o: [-0.62, -0.08, 0.1, 0.66][Math.floor(rand(0, 4))], petal: Math.random() < show.spring * 0.8, kind: Math.floor(rand(0, 4)) }); }
   }
@@ -2597,26 +2652,66 @@ function floatingShadows() {
   if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
   return out;
 }
+const shoal = { shadows: [], bodies: [] }, castPool = [];
 function swimmers() {
-  const out = [];
-  for (const s of life.schools) for (const m of s.fish) out.push({ sprite: art.minnow, x: m.x, y: m.y, angle: m.angle, w: 11, h: 4.2, alpha: 0.9, z: 0.12, parts: 3, bend: x => Math.sin(life.clock * 14 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) });
-  const t = life.turtle; if (t) out.push({ sprite: art.turtle, x: t.x, y: t.y, angle: t.angle + Math.sin(life.clock * 1.8) * 0.05, w: 46, h: 38.6, alpha: 1, z: t.z });
-  out.push(...floatingShadows());
-  deepShadow(out);
+  const { shadows, bodies } = shoal; shadows.length = bodies.length = 0; let used = 0;
+  const cast = (x, y, w, h, angle, k) => { if (!inWater(x, y, 1)) return; const s = bedShadow(x, y), o = castPool[used] || (castPool[used] = {}); used++; o.x = s.x; o.y = s.y; o.angle = angle; o.w = w * (s.size + 0.2); o.h = h * (s.size + 0.2); o.alpha = Math.min(0.95, s.alpha * k); shadows.push(o); };
+  const leafy = 1 - seasonMix().winter;
+  if (leafy > 0.03) for (const p of pads) {            // pads never move, so neither do their shadows
+    if (!p.fall) { const s = bedShadow(p.x, p.y); p.fall = { x: s.x, y: s.y, angle: 0, w: p.r * 2.7 * (s.size + 0.2), h: p.r * 2.6 * (s.size + 0.2), full: s.alpha * 1.15, alpha: 0 }; }
+    p.fall.alpha = Math.min(0.95, p.fall.full * leafy); shadows.push(p.fall);
+  }
+  for (const d of life.ducks) { const small = d.art === 'duckling'; cast(d.x, d.y, small ? 23 : 42, small ? 13 : 24, d.angle, 1.2); }
+  for (const f of life.leaves) if (!f.h && !f.off) cast(f.x, f.y, 15 * f.size, 11 * f.size, f.angle, 0.8);
+  const b = boatPos(); for (let o = -26; o <= 26; o += 26) cast(b.x - o * 0.07, b.y + o, 62, 66, 0, 0.85);
+  if (visit.kind === 'otter' && visit.z < 0.9) cast(visit.x, visit.y, 58, 25, visit.angle, 1.2);
+  if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
+
+  for (const s of life.schools) {
+    const f = bedShadow(s.x, s.y, 0.12), fall = s.fall || (s.fall = {}); fall.dx = f.x - s.x; fall.dy = f.y - s.y; fall.soft = f.soft; fall.size = f.size; fall.alpha = f.alpha;      // one depth for the whole school
+    for (const m of s.fish) { const o = m.item || (m.item = { sprite: art.minnow, fall, w: 11, h: 4.2, alpha: 0.9, z: 0.12, parts: 3, bend: x => Math.sin(life.clock * 14 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) }); o.x = m.x; o.y = m.y; o.angle = m.angle; bodies.push(o); }
+  }
+  const t = life.turtle; if (t) { const o = t.item || (t.item = { sprite: art.turtle, w: 46, h: 38.6, alpha: 1 }); o.x = t.x; o.y = t.y; o.z = t.z; o.angle = t.angle + Math.sin(life.clock * 1.8) * 0.05; bodies.push(o); }
+  deepShadow(bodies);
   for (const f of fishes) {
     if (f.jump || f.alpha <= 0.01) continue;
     if (!f.sprite) paintFishTop(f);
-    const L = f.len; out.push({ sprite: f.sprite, shade: f.shade, soft: f.soft, x: f.x, y: f.y, angle: f.angle, w: L * SPRITE_W, h: L * SPRITE_H, alpha: clamp(f.alpha, 0, 1), z: f.z, parts: f.sp.id === 'eel' ? 20 : L < 40 ? 8 : 14, bend: swimBend(f) });
+    const o = f.item || (f.item = { bend: swimBend(f), parts: f.sp.id === 'eel' ? 18 : f.len < 40 ? 7 : 12, w: f.len * SPRITE_W, h: f.len * SPRITE_H });
+    o.sprite = f.sprite; o.shade = f.shade; o.soft = f.soft; o.x = f.x; o.y = f.y; o.angle = f.angle; o.alpha = clamp(f.alpha, 0, 1); o.z = f.z; bodies.push(o);
   }
-  return out;
+  return shoal;
 }
-const put = (c, img, x, y, angle, w, h) => { c.save(); c.translate(x, y); c.rotate(angle); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore(); };
+/* Evening light and storm gloom have to colour the things drawn on this layer. Remember which parts
+   of the screen were drawn on, and colour only those. */
+const TILE = 96, touched = { cols: 0, rows: 0, on: new Uint8Array(0) };
+function touch(x, y, r) { const t = touched, k = view.scale * view.pr / TILE, x0 = Math.max(0, Math.floor((x - r) * k)), x1 = Math.min(t.cols - 1, Math.floor((x + r) * k)), y0 = Math.max(0, Math.floor((y - r) * k)), y1 = Math.min(t.rows - 1, Math.floor((y + r) * k)); for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) t.on[j * t.cols + i] = 1; }
+/** Tonight's colours, laid over the drawn layer one after another: [red, green, blue, strength]. */
+const veil = [];
+function setVeil(sky) {
+  veil.length = 0; const [r, g, b] = sky.mul, low = Math.min(r, g, b), a = 1 - low / 255, gloom = 0.34 * weather.storm, haze = 0.34 * weather.fog;
+  if (a > 0.035) veil.push([...sky.mul.map(v => Math.round((v - low) / a * 0.28)), a]);
+  if (gloom > 0.01) veil.push([12, 26, 32, gloom]);
+  if (haze > 0.01) veil.push([...sky.mul.map(v => Math.round(v * 0.8)), haze]);
+}
+/** A colour as it looks under the veil. Rain, snow and mist use it, so the whole screen need not be coloured for them. */
+function ink(r, g, b) { for (const v of veil) { r += (v[0] - r) * v[3]; g += (v[1] - g) * v[3]; b += (v[2] - b) * v[3]; } return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`; }
+let mistDot = null, mistInk = '';
+function inkedDot() {
+  const col = ink(255, 255, 255); if (col === mistInk) return mistDot; mistInk = col;
+  mistDot = mistDot || makeCanvas(softDot.width, softDot.height); const c = mistDot.getContext('2d'); c.globalCompositeOperation = 'copy'; c.drawImage(softDot, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = col; c.fillRect(0, 0, mistDot.width, mistDot.height); return mistDot;
+}
+function clearTouched() { const t = touched, cols = Math.ceil(canvas.width / TILE), rows = Math.ceil(canvas.height / TILE); if (cols * rows !== t.on.length || cols !== t.cols) { t.cols = cols; t.rows = rows; t.on = new Uint8Array(cols * rows); } else t.on.fill(0); }
+function touchedPath(c) { const t = touched; c.beginPath(); for (let j = 0; j < t.rows; j++) for (let i = 0; i < t.cols; i++) if (t.on[j * t.cols + i]) { let n = i; while (n + 1 < t.cols && t.on[j * t.cols + n + 1]) n++; c.rect(i * TILE, j * TILE, (n - i + 1) * TILE, TILE); i = n; } }
+const put = (c, img, x, y, angle, w, h) => { touch(x, y, (w + h) * 0.4); c.save(); c.translate(x, y); c.rotate(angle); c.drawImage(img, -w / 2, -h / 2, w, h); c.restore(); };
 /** Things resting on the water. */
 function drawAfloat(c, now) {
   const l = life;
   if (stream.p2 && !water.ok) { c.lineCap = 'round'; c.strokeStyle = '#f3faf4'; for (const f of l.foam) { const p = riverAt(clamp(f.t, 0, 1) * stream.mouth), q = riverAt(clamp(f.t + f.s * 0.006, 0, 1.1) * stream.mouth), dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, o = f.o * 9; c.globalAlpha = 0.42 * Math.sin(clamp(f.t / 1.12, 0, 1) * Math.PI); c.lineWidth = 1.3; c.beginPath(); c.moveTo(p.x - dy / d * o, p.y + dx / d * o); c.lineTo(q.x - dy / d * o, q.y + dx / d * o); c.stroke(); } c.globalAlpha = 1; }
-  for (const s of spots) { c.globalAlpha = 0.17 * s.power * (0.8 + 0.2 * Math.sin(now * 2)); c.drawImage(softDot, s.x - s.r * 1.25, s.y - s.r * 1.1, s.r * 2.5, s.r * 2.2); c.lineWidth = 1.2; c.strokeStyle = '#fff3c4'; for (let i = 0; i < 2; i++) { const k = (now * 0.28 + i / 2) % 1; c.globalAlpha = 0.42 * s.power * (1 - k); c.beginPath(); c.ellipse(s.x, s.y, s.r * k, s.r * k * 0.92, 0, 0, TAU); c.stroke(); } } c.globalAlpha = 1;
-  for (const q of l.bubbles) if (q.t > 0) { const k = q.t / q.life; c.globalAlpha = 0.75 * k; c.strokeStyle = '#eefaf6'; c.lineWidth = 0.6; c.beginPath(); c.arc(q.x + Math.sin(q.t * 7) * 1.4, q.y - k * 5, q.r * (0.4 + k * 0.6), 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(q.x - q.r * 0.3 + Math.sin(q.t * 7) * 1.4, q.y - k * 5 - q.r * 0.3, q.r * 0.22, 0, TAU); c.fill(); } c.globalAlpha = 1;
+  for (const s of spots) { touch(s.x, s.y, s.r * 1.3); c.globalAlpha = 0.17 * s.power * (0.8 + 0.2 * Math.sin(now * 2)); c.drawImage(softDot, s.x - s.r * 1.25, s.y - s.r * 1.1, s.r * 2.5, s.r * 2.2); c.lineWidth = 1.2; c.strokeStyle = '#fff3c4'; for (let i = 0; i < 2; i++) { const k = (now * 0.28 + i / 2) % 1; c.globalAlpha = 0.42 * s.power * (1 - k); c.beginPath(); c.ellipse(s.x, s.y, s.r * k, s.r * k * 0.92, 0, 0, TAU); c.stroke(); } } c.globalAlpha = 1;
+  if (l.bubbles.length) {
+    c.globalAlpha = 0.6; c.strokeStyle = '#eefaf6'; c.lineWidth = 0.7; c.beginPath(); for (const q of l.bubbles) if (q.t > 0) { const k = q.t / q.life, x = q.x + Math.sin(q.t * 7) * 1.4, y = q.y - k * 5, w = q.r * (0.3 + k * 0.7); c.moveTo(x + w, y); c.arc(x, y, w, 0, TAU); touch(x, y, 3); } c.stroke();
+    c.fillStyle = '#ffffff'; c.beginPath(); for (const q of l.bubbles) if (q.t > 0) { const k = q.t / q.life, x = q.x + Math.sin(q.t * 7) * 1.4 - q.r * 0.3; c.rect(x, q.y - k * 5 - q.r * 0.35, 0.8, 0.8); } c.fill(); c.globalAlpha = 1;
+  }
   for (const f of l.leaves) if (!f.h && !f.off) { c.globalAlpha = 0.16; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
   const warm = seasonMix().winter < 0.4;
   for (const f of l.raft) if (f.s > 0) { const p0 = riverAt(f.s), p = riverAt(f.s, f.o * p0.hw), k = 1 - smooth(stream.mouth + 95, stream.mouth + 150, f.s); c.globalAlpha = 0.16 * k; c.drawImage(cloudDot, p.x - 5, p.y - 3, 15, 13); c.globalAlpha = k; put(c, f.petal ? art.petal : art.leaves[f.kind], p.x, p.y, f.angle, 12 * f.size, 7.8 * f.size); } c.globalAlpha = 1;
@@ -2628,20 +2723,22 @@ function drawAfloat(c, now) {
   for (const d of l.ducks) { const small = d.art === 'duckling', wob = Math.sin(d.p) * 0.05; c.globalAlpha = 0.3; c.drawImage(cloudDot, d.x - (small ? 8 : 15), d.y - (small ? 7 : 12), small ? 20 : 36, small ? 18 : 31); c.globalAlpha = 1; put(c, art[d.art], d.x, d.y, d.angle + wob, 40, 26); }
 }
 /** Things in the air. */
+function drawFalling(c, now) {
+  if (weather.rain * (1 - seasonMix().winter) > 0.03) { c.strokeStyle = ink(220, 235, 234); c.lineWidth = 0.9; c.lineCap = 'round'; c.globalAlpha = 0.34 * weather.rain * (1 - seasonMix().winter); c.beginPath(); for (let i = 0; i < 70 + 70 * weather.storm; i++) { const k = (hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)) % 1, cyc = Math.floor(hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)), x = hash2(i, cyc % 97) * view.W, y = hash2(i + 50, cyc % 89) * view.H; c.moveTo(x + (1 - k) * 26, y - (1 - k) * 110); c.lineTo(x + (1 - k) * 26 - 4, y - (1 - k) * 110 + 17); } c.stroke(); c.globalAlpha = 1; }
+  drawSky(c, now);
+  const dawn = clamp(1 - Math.abs(angleDiff(save.time * TAU, 0.03 * TAU)) / 0.55, 0, 1); if (dawn > 0) { const mist = inkedDot(); c.globalAlpha = 0.17 * dawn; for (let i = 0; i < 6; i++) { const s = 170 + i * 26, x = (i * 317 + now * (5 + i)) % (view.W + s * 2) - s, y = lake.cy + Math.sin(i * 2.4) * lake.ry * 0.7; c.drawImage(mist, x - s, y - s * 0.4, s * 2, s * 0.8); } c.globalAlpha = 1; }
+}
 function drawAloft(c, now, sky) {
   const l = life, day = clamp(sky.sun * 1.4, 0, 1);
   for (const f of fishes) if (f.jump && f.sprite) { const h = Math.sin(clamp(f.jump, 0, 1) * Math.PI), k = 1 + h * 0.32, L = f.len; c.globalAlpha = 0.4; put(c, f.shade, f.x + h * 24, f.y + h * 34, f.angle, L * SPRITE_W, L * SPRITE_H); c.globalAlpha = 1; put(c, f.sprite, f.x, f.y - h * 30, f.angle + Math.sin(f.phase) * 0.16, L * SPRITE_W * k * (1 - 0.14 * h), L * SPRITE_H * k); }
   drawVisitor(c, now);
-  for (const d of l.drops) { c.globalAlpha = 0.85; c.fillStyle = '#eefaf8'; c.beginPath(); c.arc(d.x, d.y - d.h * 0.6, d.r * (1 + d.h * 0.006), 0, TAU); c.fill(); } c.globalAlpha = 1;
+  if (l.drops.length) { c.globalAlpha = 0.85; c.fillStyle = '#eefaf8'; c.beginPath(); for (const d of l.drops) { const y = d.y - d.h * 0.6, q = d.r * (1 + d.h * 0.006); c.moveTo(d.x + q, y); c.arc(d.x, y, q, 0, TAU); touch(d.x, y, 4); } c.fill(); c.globalAlpha = 1; }
   for (const f of l.leaves) if (f.h && !f.off) { c.globalAlpha = 0.3; c.drawImage(cloudDot, f.x + f.h * 0.4 - 6, f.y + f.h * 0.5 - 5, 14, 12); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y - f.h * 0.4, f.angle, 13 * f.size * (1 + f.h * 0.004), 8.4 * f.size * Math.abs(Math.cos(now * 3 + f.kind)) + 2); }
   if (day > 0.4 && weather.rain < 0.4 && seasonMix().winter < 0.4) {
-    for (const f of l.flies) { c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 7, f.y + 11, 18, 14); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y + Math.sin(now * 5 + f.hue) * 1.5); c.rotate(f.angle); c.fillStyle = 'rgba(232,246,250,.5)'; const flap = 0.22 * Math.sin(now * 46 + f.hue); for (const s of [-1, 1]) for (const [x, a] of [[2.2, 1.25], [-0.6, 1.8]]) { c.beginPath(); c.save(); c.translate(x, 0); c.rotate(s * (a + flap)); c.ellipse(6, 0, 6.4, 1.5, 0, 0, TAU); c.fill(); c.restore(); } c.lineCap = 'round'; c.strokeStyle = `hsl(${f.hue},62%,34%)`; c.lineWidth = 1.7; c.beginPath(); c.moveTo(3, 0); c.lineTo(-9, 0); c.stroke(); c.fillStyle = `hsl(${f.hue},50%,24%)`; c.beginPath(); c.arc(4.4, 0, 1.7, 0, TAU); c.fill(); c.restore(); }
-    for (const f of l.butterflies) { const flap = 0.25 + 0.75 * Math.abs(Math.sin(now * 7.5 + f.p)); c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 4, f.y + 8, 13, 11); c.globalAlpha = 1; c.save(); c.translate(f.x, f.y); c.rotate(Math.sin(f.p * 0.7) * 1.4); c.fillStyle = f.color; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(1.3, s * 3 * flap, 2.9, 3.4 * flap, s * 0.3, 0, TAU); c.fill(); c.beginPath(); c.ellipse(-2, s * 2.3 * flap, 2.1, 2.5 * flap, 0, 0, TAU); c.fill(); } c.strokeStyle = '#2c2418'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3, 0); c.lineTo(-3, 0); c.stroke(); c.restore(); }
+    for (const f of l.flies) { c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 7, f.y + 11, 18, 14); c.globalAlpha = 1; put(c, art.dragonflies[f.hue][Math.sin(now * 46 + f.hue) > 0 ? 1 : 0], f.x, f.y + Math.sin(now * 5 + f.hue) * 1.5, f.angle, 26, 22); }
+    for (const f of l.butterflies) { const flap = 0.25 + 0.75 * Math.abs(Math.sin(now * 7.5 + f.p)); c.globalAlpha = 0.25; c.drawImage(cloudDot, f.x + 4, f.y + 8, 13, 11); c.globalAlpha = 1; put(c, art.butterflies[f.color], f.x, f.y, Math.sin(f.p * 0.7) * 1.4, 14, 15 * flap); }
   }
-  for (const f of l.birds) { const wing = Math.sin(f.p) * 0.55; for (const pass of [0, 1]) { c.save(); c.translate(f.x + (pass ? 0 : 46), f.y + (pass ? 0 : 72)); c.rotate(f.a); c.globalAlpha = pass ? 1 : 0.17; c.fillStyle = pass ? '#ece8dc' : '#07191d'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(4, 0); c.quadraticCurveTo(3 + wing * 2, s * 8, -2 - wing * 3, s * (17 - Math.abs(wing) * 7)); c.quadraticCurveTo(-3, s * 7, -4, 0); c.fill(); if (pass) { c.fillStyle = '#4a4c4c'; c.beginPath(); c.ellipse(-1.4 - wing * 2.6, s * (15 - Math.abs(wing) * 6), 1.5, 3, s * 0.4, 0, TAU); c.fill(); c.fillStyle = '#ece8dc'; } } c.beginPath(); c.ellipse(0.5, 0, 8.4, 2.3, 0, 0, TAU); c.fill(); if (pass) { c.fillStyle = '#d99b3a'; c.beginPath(); c.ellipse(9.6, 0, 1.8, 0.8, 0, 0, TAU); c.fill(); } c.restore(); } } c.globalAlpha = 1;
-  if (weather.rain * (1 - seasonMix().winter) > 0.03) { c.strokeStyle = '#dcebea'; c.lineWidth = 0.9; c.lineCap = 'round'; c.globalAlpha = 0.34 * weather.rain * (1 - seasonMix().winter); c.beginPath(); for (let i = 0; i < 70 + 70 * weather.storm; i++) { const k = (hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)) % 1, cyc = Math.floor(hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)), x = hash2(i, cyc % 97) * view.W, y = hash2(i + 50, cyc % 89) * view.H; c.moveTo(x + (1 - k) * 26, y - (1 - k) * 110); c.lineTo(x + (1 - k) * 26 - 4, y - (1 - k) * 110 + 17); } c.stroke(); c.globalAlpha = 1; }
-  drawSky(c, now);
-  const dawn = clamp(1 - Math.abs(angleDiff(save.time * TAU, 0.03 * TAU)) / 0.55, 0, 1); if (dawn > 0) { c.globalAlpha = 0.17 * dawn; for (let i = 0; i < 6; i++) { const s = 170 + i * 26, x = (i * 317 + now * (5 + i)) % (view.W + s * 2) - s, y = lake.cy + Math.sin(i * 2.4) * lake.ry * 0.7; c.drawImage(softDot, x - s, y - s * 0.4, s * 2, s * 0.8); } c.globalAlpha = 1; }
+  for (const f of l.birds) { const n = Math.round((Math.sin(f.p) + 1) * 3.5); c.globalAlpha = 0.17; put(c, art.birdShades[n], f.x + 46, f.y + 72, f.a, 28, 42); c.globalAlpha = 1; put(c, art.birds[n], f.x, f.y, f.a, 28, 42); }
 }
 
 /* =====================================================================
@@ -2761,19 +2858,19 @@ function drawLure(c, now, size) {
   c.save(); c.translate(b.x, b.y - b.height); c.rotate(way); if (Math.cos(way) < 0) c.scale(1, -1); c.drawImage(img, -span * k / 2, -span * k / 2, span * k, span * k); c.restore(); c.globalAlpha = 1;
   if (bait.id === 'spinner' && moving > 0.2) { const f = Math.pow(Math.max(0, Math.sin(now * 19)), 5); c.globalAlpha = f * moving; c.drawImage(softDot, b.x - 11, b.y - 11, 22, 22); c.globalAlpha = 1; }
 }
-function drawInterest(c, now) {
+function drawInterest(c, now, dt) {
   const b = game.bobber;
   if (game.state === 'waiting' && game.fish && !game.strike) {
     const k = clamp(game.interest, 0, 1), good = game.work.q > 0.45, r = 25; c.lineCap = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(8,38,44,.35)'; c.beginPath(); c.arc(b.x, b.y, r, 0, TAU); c.stroke();
     c.strokeStyle = good ? (k > 0.75 ? '#ffe08a' : '#f6ecc6') : '#e8906a'; c.globalAlpha = good ? 0.92 : 0.6 + 0.3 * Math.sin(now * 9); c.beginPath(); c.arc(b.x, b.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); c.globalAlpha = 1;
   }
-  const n = game.note; if (n && (n.t += 1 / 60) < 2) label(c, n.text, clamp(n.x, 90, view.W - 90), n.y - 30 - n.t * 9, Math.max(16, 15 / view.scale), smooth(2, 1.2, n.t)); else game.note = null;
+  const n = game.note; if (n && (n.t += dt) < 2) label(c, n.text, clamp(n.x, 90, view.W - 90), n.y - 30 - n.t * 9, Math.max(16, 15 / view.scale), smooth(2, 1.2, n.t)); else game.note = null;
 }
 /** A strip of cloth on the dock post, streaming with the wind. */
 function drawPennant(c, now) {
   const w = clamp(weather.wind, 0, 1.7), x = dock.x - 41, y = dock.y + 5, len = 13 + 23 * w, n = 9; c.lineCap = c.lineJoin = 'round';
   const at = i => { const u = i / n; return [x - 2 + Math.cos(-0.24) * len * u * 1.05, y - 3 + Math.sin(-0.24) * len * u + Math.sin(now * (3 + w * 5) - u * 5) * (1.2 + 2.6 * u) * (1.3 - w * 0.4) + (1 - Math.min(1, w)) * u * 9]; };
-  for (const [dx, dy, col, wide] of [[5, 7, 'rgba(6,20,20,.25)', 5], [0, 0, '#7e2417', 5.6], [0, -0.4, '#c8412b', 4.2], [0, -1.3, 'rgba(255,214,188,.5)', 1]]) for (let i = 0; i < n; i++) { const p = at(i), q = at(i + 1); c.strokeStyle = col; c.lineWidth = wide * (1 - i / n * 0.62); c.beginPath(); c.moveTo(p[0] + dx, p[1] + dy); c.lineTo(q[0] + dx, q[1] + dy); c.stroke(); }
+  for (const [dx, dy, col, wide] of [[5, 7, 'rgba(6,20,20,.25)', 5], [0, 0, '#7e2417', 5.6], [0, -0.4, '#c8412b', 4.2], [0, -1.3, 'rgba(255,214,188,.5)', 1]]) for (const [from, to, k] of [[0, 5, 0.95], [5, n, 0.6]]) { c.strokeStyle = col; c.lineWidth = wide * k; c.beginPath(); for (let i = from; i <= to; i++) { const p = at(i); c.lineTo(p[0] + dx, p[1] + dy); } c.stroke(); }
 }
 /* ---------- The angler, rod and bobber ---------- */
 const AK = 5;                                        // sprite pixels per world unit
@@ -2881,6 +2978,7 @@ function buildAnglerArt() {
   art.hat = hat;
 }
 function buildBobberArt() {
+  { const cv = makeCanvas(84, 84), c = cv.getContext('2d'); c.scale(7, 7); c.translate(6, 6); const g = c.createRadialGradient(-1.6, -1.8, 0.3, 0, 0, 5); g.addColorStop(0, '#fbeaba'); g.addColorStop(0.5, '#b98d45'); g.addColorStop(1, '#4c3517'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 4.7, 0, TAU); c.fill(); c.strokeStyle = 'rgba(52,34,12,.7)'; c.lineWidth = 0.6; c.beginPath(); c.arc(0, 0, 2.7, 0, TAU); c.stroke(); art.reel = cv; }
   // A turned wooden float: worn red enamel over cream, painted stem, brass collar
   const N = 160, cv = makeCanvas(N, N), c = cv.getContext('2d'), r = seeded(8), R = 38; c.translate(N / 2, N / 2 + 16); c.lineCap = 'round';
   const stem = c.createLinearGradient(-4, 0, 6, 0); stem.addColorStop(0, '#f3e3bd'); stem.addColorStop(0.5, '#c9a468'); stem.addColorStop(1, '#6d4a26');
@@ -2907,15 +3005,14 @@ function drawAngler(tip, now) {
   const at = t => { const u = 1 - t; return [u * u * hx + 2 * u * t * cx + t * t * tip.x, u * u * hy + 2 * u * t * cy + t * t * tip.y]; };
   c.lineCap = 'round';
   c.strokeStyle = 'rgba(6,22,24,.2)'; for (const w of [4.5, 2.4]) { c.lineWidth = w; c.beginPath(); c.moveTo(hx + 7, hy + 11); c.quadraticCurveTo(cx + 10, cy + 15, tip.x + 11, tip.y + 17); c.stroke(); }
-  const N = 14; for (const [off, dark, light, k] of [[0.5, '#2c1a0e', '#2c1a0e', 1.35], [0, '#6b4021', '#a9793f', 1], [-0.45, '#c99b5f', '#ecd2a0', 0.34]]) for (let i = 0; i < N; i++) {
+  const N = 7; for (const [off, dark, light, k] of [[0.5, '#2c1a0e', '#2c1a0e', 1.35], [0, '#6b4021', '#a9793f', 1], [-0.45, '#c99b5f', '#ecd2a0', 0.34]]) for (let i = 0; i < N; i++) {
     const p = at(i / N), q = at((i + 1) / N); c.strokeStyle = i < N * 0.6 ? dark : light; c.lineWidth = lerp(3.5, 0.85, i / N) * k; c.beginPath(); c.moveTo(p[0] + off, p[1] + off); c.lineTo(q[0] + off, q[1] + off); c.stroke();
   }
   for (const t of [0.3, 0.5, 0.68, 0.83, 1]) { const p = at(t); c.strokeStyle = '#5a5548'; c.lineWidth = 1; c.beginPath(); c.arc(p[0] + 0.7, p[1] + 0.9, lerp(2, 1.1, t), 0, TAU); c.stroke(); c.strokeStyle = '#e9e2cb'; c.lineWidth = 0.4; c.beginPath(); c.arc(p[0] + 0.4, p[1] + 0.6, lerp(2, 1.1, t), 2.6, 5); c.stroke(); }
   const ca = Math.cos(a), sa = Math.sin(a), gx = x + ca * 9, gy = y + sa * 9, ex = hx + ca * 10, ey = hy + sa * 10;
   for (const [w, col, o] of [[5.6, '#6e4a28', 0.5], [4.6, '#c89a63', 0], [1.5, '#ecca97', -1]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(gx + o, gy + o); c.lineTo(ex + o, ey + o); c.stroke(); }
   const rx = hx + ca * 4 - sa * 5.2, ry = hy + sa * 4 + ca * 5.2, spin = game.spin;
-  const rg = c.createRadialGradient(rx - 1.6, ry - 1.8, 0.3, rx, ry, 5); rg.addColorStop(0, '#fbeaba'); rg.addColorStop(0.5, '#b98d45'); rg.addColorStop(1, '#4c3517');
-  c.fillStyle = rg; c.beginPath(); c.arc(rx, ry, 4.7, 0, TAU); c.fill(); c.strokeStyle = 'rgba(52,34,12,.7)'; c.lineWidth = 0.6; c.beginPath(); c.arc(rx, ry, 2.7, 0, TAU); c.stroke();
+  c.drawImage(art.reel, rx - 6, ry - 6, 12, 12);
   c.strokeStyle = '#ded5bf'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx + Math.cos(spin) * 5.6, ry + Math.sin(spin) * 5.6); c.stroke(); c.fillStyle = '#3a2413'; c.beginPath(); c.arc(rx + Math.cos(spin) * 5.6, ry + Math.sin(spin) * 5.6, 1.5, 0, TAU); c.fill();
   // Body turns with the cast; the hat keeps the light
   c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2 - tip.back * 0.35); c.scale(breathe, breathe); c.drawImage(art.body, -32, -32, 64, 64); c.restore();
@@ -2928,6 +3025,7 @@ function drawLineAndBobber(tip, now) {
   const c = ctx, b = game.bobber, tight = game.state === 'hooked' ? clamp(lineLoad(game.fight) * 2.4, 0, 1) : 0, afloat = game.state === 'waiting' || game.state === 'hooked';
   const by = b.y - b.height + (afloat ? Math.sin(now * 1.7) * 0.9 : 0), sag = game.state === 'casting' ? 6 : (1 - tight) * Math.min(38, Math.hypot(b.x - tip.x, b.y - tip.y) * 0.13);
   const size = 31 * (1 + b.height / 130), low = afloat ? clamp(0.3 + b.dip * 0.34, 0, 0.75) : 0, lean = afloat ? Math.sin(now * 1.15) * 0.09 + (game.state === 'hooked' ? (tip.x - b.x) * 0.0007 : 0) : now * 5 % TAU * (b.height > 4 ? 0.12 : 0);
+  touch(b.x, by, 40); for (let i = 0; i < 9; i++) touch(lerp(tip.x, b.x, i / 8) + sag * 0.5, lerp(tip.y, by, i / 8) + sag * 0.3, 12);
   // Fine line with a faint shadow on the water
   const lx = b.x + size * 0.06, ly = by - size * 0.12;
   c.lineCap = 'round'; c.strokeStyle = 'rgba(4,30,36,.2)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(tip.x + 9, tip.y + 15); c.quadraticCurveTo((tip.x + b.x) / 2 + sag + 8, (tip.y + by) / 2 + sag * 0.6 + 12, lx + 3, ly + 5 + b.height * 0.3); c.stroke();
@@ -2951,7 +3049,7 @@ function draw(now, dt = 1 / 60) {
   const c = ctx, k = view.scale * view.pr, { W, H } = view, sky = skyAt(save.time), dark = clamp((0.55 - sky.sun) / 0.33, 0, 1);
   c.setTransform(k, 0, 0, k, 0, 0);
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-  if (water.ok) { water.render(now, dt, sky, swimmers()); c.clearRect(0, 0, W, H); }
+  if (water.ok) { water.render(now, dt, sky, swimmers()); c.clearRect(0, 0, W, H); clearTouched(); }
   else {
     c.drawImage(layers.back, 0, 0, W, H);
     for (const it of floatingShadows()) { c.globalAlpha = it.alpha; put(c, it.sprite, it.x, it.y, it.angle, it.w, it.h); } c.globalAlpha = 1;
@@ -2964,18 +3062,17 @@ function draw(now, dt = 1 / 60) {
   drawAfloat(c, life.clock);
   const box = layers.dock.box; c.drawImage(layers.dock, box.x, box.y, box.w, box.h);
   const snow = seasonMix().winter; if (snow > 0.02) { c.globalAlpha = snow; c.drawImage(layers.dockSnow, box.x, box.y, box.w, box.h); c.globalAlpha = 1; }
-  const tip = rodTip();
+  touch(dock.x, dock.y + 22, 62); for (let y = dock.y; y < H; y += 40) touch(dock.x, y, 44);
+  const tip = rodTip(); touch(tip.x, tip.y, 22); touch((tip.x + dock.x) / 2, (tip.y + dock.y) / 2, 26);
   drawPennant(c, now);
   drawLineAndBobber(tip, now);
   drawAngler(tip, now);
-  drawAloft(c, life.clock, sky);
+  drawAloft(c, life.clock, sky); if (!water.ok) { veil.length = 0; drawFalling(c, life.clock); }
   // Time-of-day colour. Over the live water only the things drawn here need it.
   if (water.ok) {
-    const [r, g, b] = sky.mul, low = Math.min(r, g, b), a = 1 - low / 255;
-    if (a > 0.01) { c.globalCompositeOperation = 'source-atop'; c.globalAlpha = a; c.fillStyle = `rgb(${[r, g, b].map(v => Math.round((v - low) / Math.max(0.01, a) * 0.28))})`; c.fillRect(0, 0, W, H); }
-    const gloom = 0.34 * weather.storm, haze = 0.34 * weather.fog; c.globalCompositeOperation = 'source-atop';
-    if (gloom > 0.01) { c.globalAlpha = gloom; c.fillStyle = '#0c1a20'; c.fillRect(0, 0, W, H); }
-    if (haze > 0.01) { c.globalAlpha = haze; c.fillStyle = `rgb(${sky.mul.map(v => Math.round(v * 0.8))})`; c.fillRect(0, 0, W, H); }
+    setVeil(sky);
+    if (veil.length) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; touchedPath(c); for (const v of veil) { c.globalAlpha = v[3]; c.fillStyle = `rgb(${v[0]},${v[1]},${v[2]})`; c.fill(); } c.restore(); }
+    drawFalling(c, life.clock);
   } else {
     c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${sky.mul})`; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over'; c.globalAlpha = 0.1 * sky.sun;
@@ -2983,7 +3080,7 @@ function draw(now, dt = 1 / 60) {
   }
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
   if (game.state === 'idle') drawAim(now);          // after the tint, so it stays readable at night
-  drawInterest(c, now);
+  drawInterest(c, now, dt);
   if (dark > 0) {                                   // lantern and fireflies after sunset
     const l = lanternPos(), r = (water.ok ? 70 : 170) + Math.sin(now * 3.1) * 4;
     c.globalCompositeOperation = 'lighter';
@@ -3385,28 +3482,32 @@ window.addEventListener('pageshow', () => updater.check());
 let sizeCheck = 0, lastTime = 0, clock = 0, step = 1 / 60;
 /** Watches the frame rate and lowers the drawing resolution, never the frame rate, on slower phones. */
 const pace = {
-  time: 0, frames: 0, before: null, settled: false,
-  reset() { this.time = this.frames = 0; this.before = null; this.settled = false; },
+  time: 0, frames: 0, seen: new Float32Array(90), before: null, settled: false, fast: true,
+  reset() { this.time = this.frames = 0; this.before = null; this.settled = false; this.fast = true; },
+  /** Shortest time between frames, in seconds. On a fast screen this lets every refresh through, or every second one. */
+  get gap() { return this.fast && CONFIG.maxFps > 60 ? 0.62 / CONFIG.maxFps : 0.0105; },
   tick(raw) {
-    if (raw > 0.25 || this.settled) return;
-    this.time += raw;
-    if (++this.frames < 75) return;
-    const avg = this.time / this.frames;
+    if (raw > 0.25 || this.settled && !this.fast) return;
+    this.time += raw; this.seen[this.frames] = raw;
+    if (++this.frames < 90) return;
+    const avg = this.time / this.frames, beat = this.seen.sort()[30]; let late = 0; for (const v of this.seen) if (v > Math.max(beat * 1.5, 0.0125)) late++;
     this.time = this.frames = 0;
-    const now = water.ok ? water.pr : view.pr, floor = Math.min(now, 1.5);   // never softer than this
-    if (avg > 0.0185 && now > floor + 0.05) {
+    if (this.fast && beat < 0.0135 && late > 13) { this.fast = false; return; }        // a fast screen, but we miss too many beats: an even 60 looks better
+    if (this.settled) return;
+    const now = water.ok ? water.pr : view.pr, floor = Math.min(now, 1.4);   // never softer than this
+    if (avg > 0.0182 && now > floor + 0.05) {
       if (!this.before) this.before = avg;
-      view.quality = Math.max(floor, now - 0.35); water.ok ? water.size() : sizeCanvas();
+      view.quality = Math.max(floor, now - 0.3); water.ok ? water.size() : sizeCanvas();
     } else if (this.before) {                                       // as low as needed, or as low as it goes
       this.settled = true;
-      if (avg > this.before * 0.93) { view.quality = 2.2; water.ok ? water.size() : sizeCanvas(); }   // no help (Low Power Mode, say): sharpen again
+      if (avg > this.before * 0.93) { view.quality = 2; water.ok ? water.size() : sizeCanvas(); }   // no help (Low Power Mode, say): sharpen again
     }
   },
 };
 function frame(ms) {
   requestAnimationFrame(frame);
   const raw = (ms - lastTime) / 1000;
-  if (raw < CONFIG.minFrameTime) return;
+  if (raw < pace.gap) return;
   lastTime = ms;
   // Folding phones can settle on a size without telling the page, so keep an eye on it
   if (++sizeCheck % 8 === 0 && (canvas.clientWidth !== view.seenW || canvas.clientHeight !== view.seenH)) resizeSoon();
