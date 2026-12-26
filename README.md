@@ -2,10 +2,10 @@
 
 A calm top-down fishing game in one HTML file, with no libraries.
 
-All game balance (fish, prices, rods, reels, the reeling minigame) is in the
+All game balance (fish, prices, tackle, tanks, missions, the reeling minigame) is in the
 "TWEAK ME" section of `index.html`. Reeling difficulty is in `REEL_GAME` and `FIGHT_STYLES`.
 
-How each species looks (outline, fins, markings) is in `LOOKS` and `BODIES`.
+How each species looks (outline, fins, markings, shine) is in `LOOKS` and `BODIES`.
 Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
@@ -15,3 +15,10 @@ section 9c. Phones without WebGL get a simpler 2D lake automatically.
 
 Bait and lures (what each attracts and how it wants to be worked) are in `BAITS`. How the flick
 cast feels is in `CASTING`. The overall pace of the world is `worldSpeed` and `waterSpeed` in `CONFIG`.
+
+Rods, reels, lines, hooks, floats and charms are in `RODS`, `REELS`, `LINES`, `HOOKS`, `FLOATS` and `CHARMS`.
+
+The aquarium lives in sections 9d (graphics: fish as lit 3D bodies, water, light), 9e (how the fish
+behave, camera, visitors, nest) and 9f (sand and decorations, painted in code). Tanks are in `TANKS`,
+decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
+Missions are in `MISSIONS`; each one says when it appears, what counts and what it unlocks.
