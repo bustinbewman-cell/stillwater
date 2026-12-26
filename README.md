@@ -22,3 +22,7 @@ The aquarium lives in sections 9d (graphics: fish as lit 3D bodies, water, light
 behave, camera, visitors, nest) and 9f (sand and decorations, painted in code). Tanks are in `TANKS`,
 decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
 Missions are in `MISSIONS`; each one says when it appears, what counts and what it unlocks.
+
+Light and shadow: on the lake, `SUN` and `moveSun` steer the sun, and every tree, rock, reed and the dock
+throws its shadow from a painted height map. In the aquarium the fish and decorations are drawn once more
+as the light sees them, which gives the shadows on the sand and on each other.
