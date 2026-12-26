@@ -354,7 +354,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.9.5';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.9.6';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -3731,7 +3731,7 @@ const stage = (() => {
     // The live pictures of section 9h: the height and slope of the surface, and of the gravel
     vec2 plan(vec2 xz){ return vec2(xz.x/box.x+.5, 1.+xz.y/box.z); }
     float level(vec2 xz){ return (texture2D(surf, plan(xz)).r*255.-128.)/9.; }
-    vec4 mound(vec2 xz){ vec4 m = texture2D(mounds, plan(xz)); return vec4(m.r*21.25-3., (m.gb*255.-128.)/90., m.a); }
+    vec4 mound(vec2 xz){ vec4 m = texture2D(mounds, plan(xz)); return vec4(m.r*23.182-5., (m.gb*255.-128.)/90., m.a); }
     // How high the gravel stands before a place, seen from your eye: a heap in front hides what lies behind it
     float bed(vec3 p){ vec3 w = vec3(eye, cam.w)-p; w /= w.z; float h = -p.z*slope+mound(p.xz).x; for(int i=1;i<3;i++){ float t = min(float(i)*5.5, -p.z); vec3 q = p+w*t; h = max(h, -q.z*slope+mound(q.xz).x-w.y*t); } return h; }
     vec2 inside(vec2 x){ float w = box.x*.5, a = abs(x.x); return a > w ? vec2(sign(x.x)*(2.*w-a), 1.) : vec2(x.x, 0.); }      // past a side glass you see the tank mirrored
@@ -3779,27 +3779,31 @@ const stage = (() => {
     varying vec2 uv; uniform sampler2D floorTex, grain, shade2; uniform float span, shine; uniform vec3 near; uniform vec4 lampBox;
     // Two heaps laid over each other, shifted and one turned; wherever they meet the taller stone lies on top. That way nothing repeats.
     vec4 heap(vec2 t, vec2 at, out vec3 tone){ vec2 u = vec2(-t.y, t.x)*1.07+vec2(.37,.61); vec4 a = texture2D(grain, t), b = texture2D(grain, u); vec3 ca = texture2D(floorTex, t).rgb, cb = texture2D(floorTex, u).rgb; float w = (texture2D(cloud, at/173.).r-.5)*2.6; vec4 bn = vec4(b.g, 1.-b.r, b.b, b.a); float two = smoothstep(-.05, .05, b.a+w-a.a); tone = mix(ca, cb, two); return mix(a, bn, two); }
+    // The same drifting patches and rings of light as in the shadow picture, for the stones that lie outside it
+    vec2 sunlit(vec2 f){ vec2 e = f+sunDir.xz/sunDir.y*box.w; e = 1.-abs(1.-abs(vec2(e.x/box.x+.5, 1.+e.y/box.z))); return vec2(texture2D(cloud, f/330.+time*vec2(.0052,.0034)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0066,.005)).r*.36, texture2D(surf, clamp(e,0.,1.)).a); }
+    // Light on one stone. The bright net from the ripples reaches every one of them, in the shade as well, only softer there
+    vec3 lay(vec3 tone, vec3 n, vec3 fp, vec3 V, vec3 su, float ao, float lsh, float fine){
+      float sh = su.x, glow = mix(1.05, glowOf(su.yz), .60), sunny = (1.-sh*.84)*glow, d = max(dot(n, sunDir.xyz),0.), c = ripple(fp); vec3 h = normalize(sunDir.xyz+V);
+      vec3 col = tone*(ambient*(.36+.34*n.y)*(1.-ao*.62)*(1.-sh*.26) + topLight*sunny*(d*1.20 + .05 + c*1.6*web_k*(.25+.75*d)) + topLight*mix(1.,glow,.35)*c*(.34+.62*web_k)*(.45+.55*d)*(1.-ao*.45) + lamps(fp, n)*(1.9+c*1.1)*(1.-lsh*.86));
+      col += topLight*sunny*pow(max(dot(n,h),0.), 34.)*shine*(.35+c*web_k)*fine;                                                         // wet stones catch the light, one here, one there
+      return mix(col, .62+.38*(1.-exp(-(col-.62)/.5)), step(.62,col));
+    }
     void main(){
       ` + GAZE + `
-      float D = box.z, a = 1., dim = 1., tall = 3.6*span/100.; vec4 m0 = mound(vec2(g.x,-1.)); vec3 col, tone; vec4 b; vec2 fq = g; float rise = g.y-m0.x;
-      bool cut = rise < 0.; if(rise < tall){ b = heap(vec2(fq.x,-fq.y)/span+vec2(.13,.29), fq*1.3, tone); if(rise > -tall*.7) cut = b.a > .36 + rise/tall*.62; }                  // stones along the glass stick out above the edge
-      if(cut){
-        vec3 n = normalize((b.rgb*2.-1.)*vec3(1.,-1.,1.)), fp = vec3(fq, 0.); float d = max(-rise, 0.); vec3 su = shadowAt(vec3(fq.x, 0., -1.)); float sh = su.x*exp(-d/14.);
-        col = tone*(ambient*(.7+.45*n.y) + topLight*(1.-sh*.8)*mix(1.,glowOf(su.yz),.6)*(max(dot(n, normalize(vec3(sunDir.x,.8,.75))),0.)*1.1+.08) + lamps(vec3(fq,8.), n)*.8); col *= mix(1., .34, smoothstep(0., 40., d)); col = mix(col, .55+.33*(1.-exp(-(col-.55)/.5)), step(.55,col));
-      } else {
-        // Walk down the line of sight until it meets the gravel, heaps and all
-        float s = max(g.y-m0.x,0.)/(slope-r.y); vec4 m = m0; vec2 x; for(int i=0;i<3;i++){ x = inside(vec2(g.x+r.x*s, 0.)); m = mound(vec2(x.x,-s)); s = mix(s, max(g.y-m.x,0.)/(slope-r.y), .8); } if(s > D+4.) discard;
-        x = inside(vec2(g.x+r.x*s, 0.)); float turn = x.y > .5 ? -1. : 1.; dim = mix(1., .66, x.y); vec3 fp = vec3(x.x, s*slope+m.x, -s), V = normalize(vec3(eye, cam.w)-vec3(g.x+r.x*s, fp.yz)); V.x *= turn; float deep = s/D, fine = 1.-smoothstep(.5,1.4,deep);
-        b = heap(vec2(fp.x, fp.z*.80-fp.y)/span, fp.xz, tone); if(s > D-3.*b.a) discard; vec3 q = b.rgb*2.-1., n = normalize(vec3(q.x-m.y*.9, q.z*.92, q.y-m.z*.9)); float hill = texture2D(cloud, fp.xz/420.).r-.5; tone *= .94+hill*.6;
-        vec3 su = shadowAt(fp); float sh = su.x, ao = max(nearby(fp), m.w*.62), lsh = 0.; if(lampBox.z > 0.){ vec2 lq = (fp.xz-lampBox.xy)*lampBox.zw; if(lq.x > 0. && lq.x < 1. && lq.y > 0. && lq.y < 1.) lsh = texture2D(shade2, lq).g; }
+      float D = box.z, dim = 1., fine = 1., deep = 0., d = 0., cs = 1., sn = 0., ao, lsh = 0.; vec4 m = mound(vec2(g.x,-1.)); float rise = g.y-m.x; vec3 fp, V, su; vec2 t, x = vec2(g.x, 0.);
+      if(rise < 0.){                                                          // the bank of gravel right behind the front glass: the same bed simply goes on, leaning towards you
+        d = -rise; float lean = smoothstep(0.,16.,d)*.85; cs = cos(lean); sn = sin(lean); m.yz *= cs; fp = vec3(g.x, 0., d*1.25); t = vec2(g.x,-g.y)/span; V = vec3(eye, cam.w)-vec3(g, 0.);
+        su = shadowAt(vec3(g.x, 0., min(fp.z, 8.))); su.x *= exp(-d/22.); su.yz = mix(su.yz, sunlit(fp.xz), smoothstep(2.,8.,fp.z)); ao = max(nearby(vec3(g.x, 0., -2.)), m.w*.66)*exp(-d/9.); dim = mix(1., .82, smoothstep(0.,70.,d));
+      } else {                                                                // walk down the line of sight until it meets the gravel, heaps and all
+        float s = rise/(slope-r.y); for(int i=0;i<3;i++){ x = inside(vec2(g.x+r.x*s, 0.)); m = mound(vec2(x.x,-s)); s = mix(s, max(g.y-m.x,0.)/(slope-r.y), .8); } if(s > D+4.) discard;
+        x = inside(vec2(g.x+r.x*s, 0.)); dim = mix(1., .66, x.y); fp = vec3(x.x, s*slope+m.x, -s); V = vec3(eye, cam.w)-vec3(g.x+r.x*s, fp.yz); if(x.y > .5) V.x = -V.x; deep = s/D; fine = 1.-smoothstep(.5,1.4,deep); t = vec2(fp.x, fp.z*.80-fp.y)/span;
+        su = shadowAt(fp); ao = max(nearby(fp), m.w*.66); if(lampBox.z > 0.){ vec2 lq = (fp.xz-lampBox.xy)*lampBox.zw; if(lq.x > 0. && lq.x < 1. && lq.y > 0. && lq.y < 1.) lsh = texture2D(shade2, lq).g; }
         ao = max(ao, .55*exp(-(D-s)/9.)); ao = max(ao, .45*exp(-(box.x*.5-abs(x.x))/8.));
-        float sunny = (1.-sh*.84)*glowOf(su.yz), d = max(dot(n, sunDir.xyz),0.), c = ripple(fp); vec3 h = normalize(sunDir.xyz+V);
-        col = tone*(ambient*(.36+.34*n.y)*(1.-ao*.62)*(1.-sh*.26) + topLight*sunny*(d*1.26 + .05 + c*2.1*web_k*(.25+.75*d)) + lamps(fp, n)*1.9*(1.-lsh*.86));
-        col += topLight*sunny*pow(max(dot(n,h),0.), 34.)*shine*(.35+c*web_k)*fine;                                                                       // wet stones catch the light, one here, one there
-        col *= (.86+.14*smoothstep(-.02,.22,deep))*dim; col = mix(col, .62+.38*(1.-exp(-(col-.62)/.5)), step(.62,col));
-        col = mix(col, haze(.10), (1.-exp(-deep*fog*.62)));
       }
-      vec2 v = uv-.5; col *= 1.-dot(v,v)*.50; gl_FragColor = vec4(col*a,a);
+      vec3 tone; vec4 b = heap(t, fp.xz, tone); if(-fp.z > D-3.*b.a) discard; vec3 q = b.rgb*2.-1., n = normalize(vec3(q.x-m.y*1.15, q.z*.92*cs-q.y*sn, q.y*cs+q.z*sn-m.z*1.15)); tone *= .94+(texture2D(cloud, fp.xz/420.).r-.5)*.6;
+      tone *= (1.+1.05*clamp(m.y*.50+m.z*.90, -.60, .50))*mix(1., .62, clamp(-m.x*.26,0.,1.));                       // heaps and furrows: the side that leans to the light is brighter
+      vec3 col = lay(tone, n, fp, normalize(V), su, ao, lsh, fine)*dim; col = mix(col, haze(.10), (1.-exp(-deep*fog*.62)));
+      vec2 v = uv-.5; col *= 1.-dot(v,v)*.50; gl_FragColor = vec4(col,1.);
     }`;
   /* swim = place in the beat, width of the tail's sweep, waves along the body, how much like an eel   flex = -, softness of the fins, breast fins open, their flare
      spine = how far the head and the tail are bent to the side, rowing of the breast fins, rhythm of the gills */
@@ -3892,7 +3896,7 @@ const stage = (() => {
       vec2 d = (bend.xz*(4.*h-4.*h*h)+bend.yw*(2.*h*h-h))*smoothstep(0.,.35,h); d += vec2(sin(T*1.25+k.z+h*3.)*.026+sin(T*2.2+k.z*1.7+h*6.)*.011, cos(T*1.05+k.z*1.3+h*2.6)*.018)*h; d += vec2(sin(T*3.1+k.z*2.3+t.y*2.), cos(T*2.7+k.z*3.1))*k.y*.0075;
       q.xz += d; q.y -= sign(k.x+1e-4)*dot(d,d)*.42; N.xz += d*.8; vec3 w = place+q*size.x;
       for(int i=0;i<4;i++){ float R = near_[i].w; if(R > 0.){ vec3 e = w-near_[i].xyz; e.y *= .8; float l = length(e), f = (1.-smoothstep(R*.25,R*1.35,l))*smoothstep(.03,.28,h); vec2 way = (e.xz*vec2(.9,1.)+vec2(sin(k.z), cos(k.z*1.7))*R*.55)/(l+R*.45); w.xz += way*R*.85*f; w.y -= R*.18*f; } }
-      if(size.w < .5){ vec3 v = vec3(eye, cam.w)-w; v /= v.z; float h = -100.; for(int i=0;i<3;i++){ float t = min(float(i)*5.5, -w.z); vec3 g = w+v*t; h = max(h, -g.z*slope+texture2DLod(mounds, vec2(g.x/box.x+.5, 1.+g.z/box.z), 0.).r*21.25-3.3-v.y*t); } w.y = max(w.y, h); }                          // the roots end in the gravel
+      if(size.w < .5){ vec3 v = vec3(eye, cam.w)-w; v /= v.z; float h = -100.; for(int i=0;i<3;i++){ float t = min(float(i)*5.5, -w.z); vec3 g = w+v*t; h = max(h, -g.z*slope+texture2DLod(mounds, vec2(g.x/box.x+.5, 1.+g.z/box.z), 0.).r*23.182-5.3-v.y*t); } w.y = max(w.y, h); }                          // the roots end in the gravel
       gl_Position = see(w);
     }`;
   const PLANT_F = LIGHT + `
@@ -3935,7 +3939,7 @@ const stage = (() => {
   const asLampCast = v => v.replace(SEE, 'vec4 see(vec3 p){ P = p; sy = 0.; float w = source.y-p.y; vec2 f = source.xz*w + (p.xz-source.xz)*source.y; return vec4((f-lampBox.xy*w)*lampBox.zw*2.-w, 0., w); }').replace('uniform vec4 cam, box;', 'uniform vec4 cam, box, lampBox; uniform vec3 source;');
   const CAST_F = `precision highp float; varying vec2 uv; varying vec3 P; uniform sampler2D skin; uniform float high, thin; void main(){ float a = thin > 1.5 || thin > .5 && uv.x < 0. ? 1. : texture2D(skin, uv).a; if(a < .22) discard; a = min(1., a*1.05); float h = clamp(P.y/high, 0., 1.); gl_FragColor = vec4(h*a, a, 0., 1.); }`;
   const BLUR_F = `precision highp float; varying vec2 uv; uniform sampler2D wash; uniform vec2 by; void main(){ vec4 c = texture2D(wash,uv)*.20; for(int i=1;i<5;i++){ float w = i==1 ? .16 : i==2 ? .12 : i==3 ? .08 : .04; vec2 o = by*float(i); c += (texture2D(wash,uv+o)+texture2D(wash,uv-o))*w; } gl_FragColor = c; }`;
-  const PATCH_F = BLUR_F.replace('uniform vec2 by;', 'uniform vec2 by; uniform sampler2D cloud, surf; uniform vec4 shadeBox, sunDir, box; uniform float time;').replace('gl_FragColor = c;', 'vec2 f = shadeBox.xy+uv/shadeBox.zw; c.b = texture2D(cloud, f/330.+time*vec2(.0052,.0034)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0066,.005)).r*.36; vec2 e = f+sunDir.xz/sunDir.y*box.w; e = vec2(e.x/box.x+.5, 1.+e.y/box.z); c.a = e.x > 0. && e.x < 1. && e.y > 0. && e.y < 1. ? texture2D(surf, e).a : .502; gl_FragColor = c;');
+  const PATCH_F = BLUR_F.replace('uniform vec2 by;', 'uniform vec2 by; uniform sampler2D cloud, surf; uniform vec4 shadeBox, sunDir, box; uniform float time;').replace('gl_FragColor = c;', 'vec2 f = shadeBox.xy+uv/shadeBox.zw; c.b = texture2D(cloud, f/330.+time*vec2(.0052,.0034)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0066,.005)).r*.36; vec2 e = f+sunDir.xz/sunDir.y*box.w; e = 1.-abs(1.-abs(vec2(e.x/box.x+.5, 1.+e.y/box.z))); c.a = texture2D(surf, clamp(e,0.,1.)).a; gl_FragColor = c;');
   // Beams: walk through the water, adding light wherever nothing stands in the way. Soft, so a third of the size is plenty.
   const RAYS_F = LIGHT + ` varying vec2 uv;
     void main(){ ` + GAZE + ` float D = box.z, beam = 0., grit = fract(52.9829*fract(dot(floor(gl_FragCoord.xy), vec2(.06711056,.00583715))));
@@ -3944,10 +3948,27 @@ const stage = (() => {
     }`;
   const BEAM_F = `precision highp float; varying vec2 uv; uniform sampler2D wash, flow; uniform vec3 topLight, near; uniform vec4 cam, box; uniform vec2 eye; uniform float shafts;
     void main(){ ` + GAZE + ` vec2 q = g+r*box.z*.3; vec3 f = texture2D(flow, vec2(q.x/box.x+.5, q.y/box.w)).rgb; float b = texture2D(wash, uv-(f.rg-.502)*.13).r; if(g.y > box.w+14.) discard; gl_FragColor = vec4(topLight*((near*.6+.4)*b*(.30+.7*b)*shafts*.62 + near*f.b*f.b*(.055+.14*b)), 0.); }`;      // a fish stirs the light as it stirs the water
+  /* Small things: soft specks (kind 0), bubbles under water (1), loose pebbles (2) and bubbles that float on the surface (3). The rest of the number is a seed. */
   const DOT_V = `attribute vec3 p; attribute vec2 t; attribute vec4 k; attribute float m; varying vec2 uv; varying vec4 C; varying float M; ` + PLACE + ` void main(){ uv = t; C = k; M = m; gl_Position = see(p); }`;
-  const DOT_F = `precision highp float; float fall(float a, float b, float x){ return 1.-smoothstep(b, a, x); } varying vec2 uv; varying vec4 C; varying float M;
-    void main(){ float r = length(uv); if(r > 1.) discard; if(M < .5){ float s = 1.-r; gl_FragColor = C*s*s*(3.-2.*s); return; }
-      float rim = smoothstep(.55,.95,r)*fall(1.,.93,r), spark = fall(.26,.08,length(uv-vec2(-.36,.42))), low = fall(.34,.1,length(uv-vec2(.34,-.44)))*.4; gl_FragColor = C*(rim*.75+spark+low+.07); }`;
+  const DOT_F = `precision highp float; varying vec2 uv; varying vec4 C; varying float M; uniform sampler2D wash; uniform vec2 res; uniform vec3 near, topLight, farLow, farTop; uniform float time;
+    float fall(float a, float b, float x){ return 1.-smoothstep(b, a, x); }
+    void main(){
+      float r = length(uv); if(M < 1.){ if(r > 1.) discard; float s = 1.-r; gl_FragColor = C*s*s*(3.-2.*s); return; }
+      float kind = floor(M), seed = fract(M)*6.28; vec2 p = uv;
+      if(kind < 1.5){                                                         // air under water: you see the tank through it, bent, and the light from above in its skin
+        float cap = C.a, a = atan(p.y,p.x); p.y = p.y < 0. ? p.y*(1.+cap*.75) : p.y; r = length(p)*(1.+.055*cap*sin(a*3.+time*8.+seed)+.03*cap*sin(a*5.-time*11.+seed)); if(r > 1.) discard; float z = sqrt(1.-r*r); vec2 at = gl_FragCoord.xy/res;
+        vec3 deep = texture2D(wash, clamp(at+p*r*vec2(.16,.22), .01, .99)).rgb, sky = mix(farLow*.55, near*topLight*.95+.16, smoothstep(-.55,.85,p.y+.25*p.x*0.)); float rim = smoothstep(.58,.97,r), ring = fall(1.,.93,r);
+        vec3 col = mix(deep*1.12, sky*1.12, rim*.90); col *= 1.-.62*smoothstep(.62,.86,r)*smoothstep(.35,-.60,p.y); col *= 1.-.45*smoothstep(.84,.95,r); col += .05*rim*cos(vec3(0.,2.1,4.2)+r*14.+seed);
+        vec2 w = (p-vec2(-.34,.40))*mat2(.86,-.5,.5,.86); float glint = fall(.24,.12,abs(w.x)*1.05)*fall(.17,.08,abs(w.y)), low = smoothstep(.52,.70,r)*fall(.90,.76,r)*smoothstep(.55,.95,dot(p/max(r,.01),vec2(.55,-.83)));
+        col += C.rgb*(glint*1.15+low*.55+fall(.10,.0,length(p-vec2(-.05,.62)))*.6); float al = (.24+.76*rim+glint*.8+low*.5)*ring; gl_FragColor = vec4(col*min(al,1.), min(al,1.)*.92); return;
+      }
+      if(kind < 2.5){                                                         // a loose pebble
+        float a = atan(p.y,p.x); r *= 1.+.10*sin(a*3.+seed)+.07*sin(a*5.+seed*2.3); if(r > 1.) discard; vec3 n = normalize(vec3(p, sqrt(max(.05,1.-r*r))*1.1)); float l = .42+.72*max(dot(n,normalize(vec3(-.35,.80,.48))),0.); l *= .55+.45*smoothstep(-1.,.1,p.y); float al = fall(1.,.86,r)*C.a; gl_FragColor = vec4(C.rgb*l*al, al); return;
+      }
+      float up = p.y+.40; r = length(vec2(p.x, up > 0. ? up/1.32 : up/.42)); if(r > 1.) discard;                                             // a dome of air resting on the water
+      float skin = smoothstep(.70,.98,r)*fall(1.,.95,r), foot_ = fall(.16,.05,abs(length(vec2(p.x,up/.42))-.90))*step(up,.40), glint = fall(.20,.08,length((p-vec2(-.34,.32))*vec2(1.,1.5)));
+      vec3 col = near*topLight*.7+.30; float al = (skin*.62+foot_*.42+glint*.95+.09)*C.a; col += C.rgb*glint*.6; gl_FragColor = vec4(col*al, al*.8);
+    }`;
 
   const me = { ok: false, tried: false, w: 0, h: 0 }; let gl = null, prog = {}, wash = null, quad = null, strip = null, dots = null, dotIx = null, tex = {}, cv = null, aniso = null; const seen = new Map(), items = new Map(); let ticks = 0;
   const FULL = 'attribute vec2 p; varying vec2 uv; void main(){ uv = p*.5+.5; gl_Position = vec4(p,.9999,1.); }';
@@ -4093,9 +4114,10 @@ const stage = (() => {
     s.things.sort((a, b) => a.z - b.z); const inOrder = [...s.things.filter(o => o.plant).reverse(), ...s.things.filter(o => !o.plant)].filter(o => !o.over);      // leaves first, the nearest before the ones they hide; the rest from the back to the front
     if (!me.lean) for (const side of [-1, 1]) { extra = { wall: [side * W, -1], dusk: 0.62, over: 0 }; for (const o of inOrder) { const wide = (o.f ? o.size * 0.5 : o.h * (o.solid ? SCULPT[o.solid].size[0] : 0.5)) + 4, x = side * W - o.x, q = Math.abs(ex + (x - ex) * dist / (dist - o.z)); if (q - wide < W / 2) put(o); } done(); }        // first what the side glass mirrors
     extra = plain; gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); inOrder.forEach(put);                                        // then the real things
-    done(); gl.depthMask(false); spray(s.sparks, use); gl.disable(gl.DEPTH_TEST); if (all.shafts > 0.05) { pr = prog.beam; gl.useProgram(pr.p); set(pr, { topLight: all.topLight, near: all.near, shafts: all.shafts, cam: all.cam, box: all.box, eye: all.eye }); bind(pr, 'wash', rays[0].tex, 2); bind(pr, 'flow', tex.flow, 3); screenful(pr); }
+    const wet = pr => { use(pr); bind(pr, 'wash', soft.tex, 2); set(pr, { res: [me.w, me.h] }); }; done(); gl.depthMask(false); spray(s.sparks, wet); gl.disable(gl.DEPTH_TEST); if (all.shafts > 0.05) { pr = prog.beam; gl.useProgram(pr.p); set(pr, { topLight: all.topLight, near: all.near, shafts: all.shafts, cam: all.cam, box: all.box, eye: all.eye }); bind(pr, 'wash', rays[0].tex, 2); bind(pr, 'flow', tex.flow, 3); screenful(pr); }
     const line = onScreen(top - 15, 0); if (line < 1) { pr = prog.surface; use(pr); set(pr, { px: W / (me.w * zoom) }); bind(pr, 'wash', soft.tex, 2); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(me.h * line), me.w, me.h); screenful(pr); gl.disable(gl.SCISSOR_TEST); }
     const afloat = s.things.filter(o => o.hang && (o.solid || o.plant)); if (afloat.length) { extra = { wall: [0, 1], dusk: 1, over: 1 }; gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); afloat.forEach(put); done(); gl.disable(gl.DEPTH_TEST); }
+    gl.depthMask(false); spray(s.foam || [], wet);                                           // bubbles and drops on top of the water
     extra = plain; s.people.forEach(put); done(); gl.depthMask(true);
   };
   /** A flat version for devices without WebGL. */
@@ -4110,7 +4132,7 @@ const stage = (() => {
       c.restore();
     }
     { const a = at(0, top, 0)[1], b = at(0, top, -D)[1]; c.fillStyle = css(s.light.roomA); c.fillRect(0, 0, cv.width, Math.max(0, b)); c.globalAlpha = 0.6; c.fillStyle = css(s.light.near); c.fillRect(0, b, cv.width, a - b); c.globalAlpha = 1; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(0, a - 1, cv.width, 2); }
-    c.strokeStyle = 'rgba(235,250,250,.6)'; c.lineWidth = Math.max(1, k * 0.3); c.beginPath(); for (const d of s.sparks) if (d[9]) { const p = at(d[0], d[1], d[2]); c.moveTo(p[0] + d[3] * p[2], p[1]); c.arc(p[0], p[1], d[3] * p[2], 0, TAU); } c.stroke();
+    c.strokeStyle = 'rgba(235,250,250,.6)'; c.lineWidth = Math.max(1, k * 0.3); c.beginPath(); for (const d of s.sparks) if (d[9] >= 1 && d[9] < 2) { const p = at(d[0], d[1], d[2]); c.moveTo(p[0] + d[3] * p[2], p[1]); c.arc(p[0], p[1], d[3] * p[2], 0, TAU); } c.stroke();
   };
   let pool = new Float32Array(0);
   /** Soft round things: shadows, bubbles, drifting specks, halos. Each is [x, y, z, half width, half height, r, g, b, a, bubble?, flat on the floor?] */
@@ -4422,12 +4444,12 @@ const PLANTS = (() => {
    surf   the surface, seen from above. Waves run across it and bounce off the glass.
    heap   the gravel, seen from above. Decorations push it up around themselves and fish scuff it.
    ===================================================================== */
-const TIDE = { drag: 0.5, swirl: 9, waveSpeed: 0.23, waveFade: 0.9955 };      // how soon the current calms, how lively it curls, how fast waves run and how long they last
+const TIDE = { drag: 0.5, swirl: 9, waveSpeed: 0.23, waveFade: 0.9955, repose: 0.60, level: 26 };      // how soon the current calms, how lively it curls, how fast waves run and how long they last; how steep gravel can lie before it slides, and in how many seconds a trace levels out
 const tide = (() => {
-  const NX = 48, NY = 36, SX = 96, SZ = 32, MX = 128, MZ = 80, N = NX * NY, S = SX * SZ, M = MX * MZ, f32 = n => new Float32Array(n);
-  let u = f32(N), v = f32(N), u0 = f32(N), v0 = f32(N), dye = f32(N), dye0 = f32(N); const p = f32(N), div = f32(N), curl = f32(N), h = f32(S), hv = f32(S), base = f32(M), foot = f32(M), scuff = f32(M);
-  const me = { NX, NY, SX, SZ, MX, MZ, flowBytes: new Uint8Array(N * 4), surfBytes: new Uint8Array(S * 4), heapBytes: new Uint8Array(M * 4), heapNew: true, tilt: 0, W: 1, top: 1, D: 1, u: 0, v: 0 }; let late = 0, busy = 0, count = 0;
-  me.size = (W, top, D) => { Object.assign(me, { W, top, D }); for (const a of [u, v, dye, p, h, hv, scuff]) a.fill(0); me.key = ''; };
+  const NX = 48, NY = 36, SX = 96, SZ = 32, MX = 160, MZ = 96, N = NX * NY, S = SX * SZ, M = MX * MZ, f32 = n => new Float32Array(n);
+  let u = f32(N), v = f32(N), u0 = f32(N), v0 = f32(N), dye = f32(N), dye0 = f32(N); const p = f32(N), div = f32(N), curl = f32(N), h = f32(S), hv = f32(S), base = f32(M), foot = f32(M), pile = f32(M), rough = f32(M);
+  const me = { NX, NY, SX, SZ, MX, MZ, flowBytes: new Uint8Array(N * 4), surfBytes: new Uint8Array(S * 4), heapBytes: new Uint8Array(M * 4), heapNew: true, tilt: 0, W: 1, top: 1, D: 1, u: 0, v: 0 }; let late = 0, busy = 0, count = 0, tick = false;
+  me.size = (W, top, D) => { Object.assign(me, { W, top, D }); for (const a of [u, v, dye, p, h, hv, pile]) a.fill(0); me.key = ''; };
   const X = x => clamp((x / me.W + 0.5) * NX - 0.5, 0, NX - 1.001), Y = y => clamp(y / me.top * NY - 0.5, 0, NY - 1.001);
   const read = (a, x, y) => { const i = x | 0, j = y | 0, s = x - i, t = y - j, k = j * NX + i; return (a[k] * (1 - s) + a[k + 1] * s) * (1 - t) + (a[k + NX] * (1 - s) + a[k + NX + 1] * s) * t; };
   /** The current at a place: sets me.u and me.v, in tank units a second. */
@@ -4443,12 +4465,20 @@ const tide = (() => {
   /** Height of the surface above its resting level. */
   me.level = (x, z) => h[Math.floor(clamp(1 + z / me.D, 0, 0.999) * SZ) * SX + Math.floor(clamp(x / me.W + 0.5, 0, 0.999) * SX)];
   const heapAt = (x, z) => Math.floor(clamp(1 + z / me.D, 0, 0.999) * MZ) * MX + Math.floor(clamp(x / me.W + 0.5, 0, 0.999) * MX);
-  me.ground = (x, z) => { const i = heapAt(x, z); return base[i] + scuff[i]; };
-  /** A fish brushes the gravel: a shallow furrow that slowly fills in again. */
-  me.scuff = (x, z, r, deep) => { const cx = me.W / MX, cz = me.D / MZ, gx = x / cx + MX / 2, gz = (z + me.D) / cz, rx = r / cx, rz = r * 0.7 / cz; for (let j = Math.max(0, Math.floor(gz - rz * 2)); j <= Math.min(MZ - 1, gz + rz * 2); j++) for (let i = Math.max(0, Math.floor(gx - rx * 2)); i <= Math.min(MX - 1, gx + rx * 2); i++) { const e = Math.hypot((i + 0.5 - gx) / rx, (j + 0.5 - gz) / rz), n = j * MX + i; scuff[n] = clamp(scuff[n] - deep * Math.exp(-e * e * 1.6) + deep * 0.75 * Math.exp(-Math.pow((e - 1.35) / 0.35, 2)), -2.4, 2.4); } me.heapNew = true; };
+  me.ground = (x, z) => pile[heapAt(x, z)];
+  /** Which way the gravel falls at a place: [to the right, towards the glass]. */
+  me.fall = (x, z) => { const i = heapAt(x, z), a = i % MX, b = (i / MX) | 0; return [(pile[a < MX - 1 ? i + 1 : i] - pile[a ? i - 1 : i]) / (2 * me.W / MX), (pile[b < MZ - 1 ? i + MX : i] - pile[b ? i - MX : i]) / (2 * me.D / MZ)]; };
+  /** Push the gravel aside along a line: what is dug out in the middle comes to lie on both sides. Nothing is lost. r = half the width, deep = how deep */
+  me.dig = (x0, z0, x1, z1, r, deep) => {
+    const cx = me.W / MX, cz = me.D / MZ, R = r * 2.1, i0 = Math.max(0, Math.floor((Math.min(x0, x1) - R) / cx + MX / 2)), i1 = Math.min(MX - 1, Math.ceil((Math.max(x0, x1) + R) / cx + MX / 2)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - R + me.D) / cz)), j1 = Math.min(MZ - 1, Math.ceil((Math.max(z0, z1) + R + me.D) / cz)), ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez || 1; let out = 0, rim = 0;
+    for (let pass = 0; pass < 2; pass++) { if (pass && (out < 0.01 || !rim)) break; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + 0.5 - MX / 2) * cx - x0, z = (j + 0.5) * cz - me.D - z0, t = clamp((x * ex + z * ez) / l2, 0, 1), n = j * MX + i, e = Math.hypot(x - ex * t, z - ez * t) / (r * (0.86 + rough[n] * 0.28));
+      if (e < 1) { if (!pass) { const to = Math.max(-4.6, Math.min(pile[n], base[n] - deep * (1 - e * e))); out += pile[n] - to; pile[n] = to; } } else if (e < 2) { const w = (e < 1.3 ? (e - 1) / 0.3 : (2 - e) / 0.7) * (0.4 + rough[n] * 1.2); if (!pass) rim += w; else pile[n] = Math.min(base[n] + 5, pile[n] + out * w / rim); }
+    } } moving = 1; me.heapNew = true; return out;
+  };
   /** Heap the gravel up around everything that stands in it. list: { x, z, half: half its width, deep: half its depth, tall: height of the rim, kind, sink: 0..1 } */
   me.settle = (list, key) => {
-    if (key === me.key) return; me.key = key; base.fill(0); foot.fill(0); const cx = me.W / MX, cz = me.D / MZ;
+    if (key === me.key) return; const first = !me.key; me.key = key; base.fill(0); foot.fill(0); const cx = me.W / MX, cz = me.D / MZ;
     for (const o of list) {
       const R = 2.4, i0 = Math.max(0, Math.floor((o.x - o.half * R - 6) / cx + MX / 2)), i1 = Math.min(MX - 1, Math.ceil((o.x + o.half * R + 6) / cx + MX / 2)), j0 = Math.max(0, Math.floor((o.z - o.deep * R - 6 + me.D) / cz)), j1 = Math.min(MZ - 1, Math.ceil((o.z + o.deep * R + 9 + me.D) / cz));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -4457,8 +4487,20 @@ const tide = (() => {
         base[n] = Math.abs(rise * o.sink) > Math.abs(base[n]) ? rise * o.sink : base[n] + rise * o.sink * 0.25; foot[n] = Math.max(foot[n], Math.exp(-e * e * 0.8) * o.sink);
       }
     }
-    me.heapNew = true;
+    for (let k = 0; k < 14; k++) slide(base, 0.24);                       // a heap can only be so steep
+    if (first) { pile.set(base); for (let n = 0; n < M; n++) rough[n] = noise((n % MX) / 2.2 + 9, ((n / MX) | 0) / 2.2 + 9); } else fresh = 1.1; moving = 1; me.heapNew = true;
   };
+  /** Where gravel lies too steep, some of it slides down to its neighbour. */
+  function slide(a, share) {
+    let most = 0; const hx = TIDE.repose * me.W / MX, hz = TIDE.repose * me.D / MZ;
+    for (let j = 0, n = 0; j < MZ; j++) for (let i = 0; i < MX; i++, n++) { if (i < MX - 1) { const d = a[n] - a[n + 1], over = Math.abs(d) - hx; if (over > 0) { const q = (d > 0 ? over : -over) * share; a[n] -= q; a[n + 1] += q; if (over > most) most = over; } } if (j < MZ - 1) { const d = a[n] - a[n + MX], over = Math.abs(d) - hz; if (over > 0) { const q = (d > 0 ? over : -over) * share; a[n] -= q; a[n + MX] += q; if (over > most) most = over; } } } return most;
+  }
+  let moving = 0, fresh = 0;
+  /** Thirty times a second: gravel closes round what was just put down, slides where it is too steep, and slowly levels out again. */
+  function heapStep(dt) {
+    fresh = Math.max(0, fresh - dt); const near = 1 - Math.exp(-dt * (fresh ? 6.5 : 0.10)), far = 1 - Math.exp(-dt / TIDE.level); let most = 0;
+    for (let n = 0; n < M; n++) { const d = base[n] - pile[n]; if (d > 0.002 || d < -0.002) { pile[n] += d * (foot[n] > 0.10 ? near : far); if (d > most) most = d; else if (-d > most) most = -d; } } if (slide(pile, 0.20) > 0.02) most = 1; moving = most > 0.03 ? 1 : 0; me.heapNew = true;
+  }
   function flowStep(dt) {
     const cx = me.W / NX, cy = me.top / NY, keep = Math.exp(-TIDE.drag * dt), fade = Math.exp(-0.9 * dt);
     for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) { const n = j * NX + i; curl[n] = (v[n + 1] - v[n - 1]) / (2 * cx) - (u[n + NX] - u[n - NX]) / (2 * cy); }
@@ -4474,15 +4516,15 @@ const tide = (() => {
   function surfStep() {
     const a = TIDE.waveSpeed, ratio = Math.pow(me.W / SX / (me.D / SZ), 2), b = Math.min(0.24, a * ratio), lean = me.tilt * me.W / SX; let sum = 0;
     for (let j = 0, n = 0; j < SZ; j++) for (let i = 0; i < SX; i++, n++) { const c = h[n], l = i ? h[n - 1] : c - lean, r = i < SX - 1 ? h[n + 1] : c + lean, f = j ? h[n - SX] : c, g = j < SZ - 1 ? h[n + SX] : c; hv[n] = (hv[n] + (l + r - 2 * c) * a + (f + g - 2 * c) * b) * TIDE.waveFade; }      // at the glass the water stands level with the world, not with the tank
-    for (let n = 0; n < S; n++) { h[n] = clamp(h[n] + hv[n], -13.5, 13.5); sum += h[n]; } sum /= S; for (let n = 0; n < S; n++) h[n] -= sum * 0.5;
+    for (let n = 0; n < S; n++) { if (hv[n] < 1e-7 && hv[n] > -1e-7) hv[n] = 0; h[n] = clamp(h[n] + hv[n], -13.5, 13.5); sum += h[n]; } sum /= S; for (let n = 0; n < S; n++) h[n] -= sum * 0.5;
     for (let i = 0; i < SX; i++) { const lift = v[(NY - 2) * NX + Math.min(NX - 1, i >> 1)] * 0.0011; if (Math.abs(lift) > 0.002) for (let j = 0; j < SZ; j++) hv[j * SX + i] += lift * (0.6 + 0.4 * Math.sin(j * 0.7 + i * 0.3)); }      // a current rising from below makes the surface swell
   }
   me.step = dt => {
     late = Math.min(late + dt, 0.05); let n = 0; while (late >= 1 / 60 - 1e-4 && n++ < 3) { late -= 1 / 60; count++; if (busy) flowStep(1 / 60); surfStep(); } if (!n) return;
-    if (count % 20 === 0) { let any = 0; for (let i = 0; i < M; i++) if (scuff[i]) { scuff[i] *= 0.985; if (Math.abs(scuff[i]) < 0.04) scuff[i] = 0; any = 1; } if (any) me.heapNew = true; }
+    if (moving && (tick = !tick)) heapStep(1 / 30 * Math.max(1, n));
     const F = me.flowBytes, W = me.surfBytes, B = v => v < 0 ? 0 : v > 255 ? 255 : v; for (let i = 0, k = 0; i < N; i++, k += 4) { F[k] = B(128 + u[i] * 1.6); F[k + 1] = B(128 + v[i] * 1.6); F[k + 2] = B(dye[i] * 255); F[k + 3] = 255; }
     const ex = SX / me.W * 0.5, ez = SZ / me.D * 0.5; for (let j = 0, i = 0, k = 0; j < SZ; j++) for (let x = 0; x < SX; x++, i++, k += 4) { const l = x ? h[i - 1] : h[i], r = x < SX - 1 ? h[i + 1] : h[i], f = j ? h[i - SX] : h[i], g = j < SZ - 1 ? h[i + SX] : h[i]; W[k] = B(128 + h[i] * 9); W[k + 1] = B(128 + (r - l) * ex * 420); W[k + 2] = B(128 + (g - f) * ez * 420); W[k + 3] = B(128 - (l + r + f + g - 4 * h[i]) * 210); }
-    if (me.heapNew) { me.heapNew = false; me.heapSend = true; const G = me.heapBytes, at = (x, z) => { const i = clamp(z, 0, MZ - 1) * MX + clamp(x, 0, MX - 1); return base[i] + scuff[i]; }, gx = MX / me.W * 0.5, gz = MZ / me.D * 0.5; for (let z = 0, i = 0, k = 0; z < MZ; z++) for (let x = 0; x < MX; x++, i++, k += 4) { G[k] = B((base[i] + scuff[i] + 3) * 12); G[k + 1] = B(128 + (at(x + 1, z) - at(x - 1, z)) * gx * 90); G[k + 2] = B(128 + (at(x, z + 1) - at(x, z - 1)) * gz * 90); G[k + 3] = B(foot[i] * 255); } }
+    if (me.heapNew) { me.heapNew = false; me.heapSend = true; const G = me.heapBytes, at = (x, z) => pile[(z < 0 ? 0 : z > MZ - 1 ? MZ - 1 : z) * MX + (x < 0 ? 0 : x > MX - 1 ? MX - 1 : x)], gx = MX / me.W * 0.5, gz = MZ / me.D * 0.5; for (let z = 0, i = 0, k = 0; z < MZ; z++) for (let x = 0; x < MX; x++, i++, k += 4) { const hollow = (at(x - 3, z) + at(x + 3, z) + at(x, z - 3) + at(x, z + 3)) / 4 - pile[i]; G[k] = B((pile[i] + 5) * 11); G[k + 1] = B(128 + (at(x + 1, z) - at(x - 1, z)) * gx * 90); G[k + 2] = B(128 + (at(x, z + 1) - at(x, z - 1)) * gz * 90); G[k + 3] = B(Math.max(foot[i], hollow * 0.46) * 255); } }
   };
   me.energy = () => { let e = 0; for (let i = 0; i < S; i++) e += Math.abs(hv[i]); return e / S; };
   return me;
@@ -4608,7 +4650,7 @@ function hatch() {
 }
 
 const tank = {
-  open: false, watch: false, idle: 0, edit: false, picked: null, card: null, focus: null, swim: [], rocks: [], bubbles: [], motes: [], dust: [], guests: [], guestIn: 5, finger: null, jobs: [], time: 0, day: 0.3, q: 2, slow: 0, frames: 0, span: 0, sleepAt: 0, asleep: false, jarT: 0, sayT: 0,
+  open: false, watch: false, idle: 0, edit: false, picked: null, card: null, focus: null, swim: [], rocks: [], bubbles: [], foam: [], drops: [], grit: [], motes: [], dust: [], guests: [], guestIn: 5, finger: null, jobs: [], time: 0, day: 0.3, q: 2, slow: 0, frames: 0, span: 0, sleepAt: 0, asleep: false, jarT: 0, sayT: 0,
   eye: { x: 0, y: 0 }, top: 1, low: 0, cam: { x: 0, y: 0, zoom: 1 }, shot: { t: 0, kind: 'wide', x: 0, y: 0, zoom: 1.08 }, W: 1, H: 1, D: 1, dist: 1, px: 1,
   get T() { return TANKS[save.tank.at]; },
   floorY(z) { return -z * this.T.slope; },
@@ -4627,7 +4669,7 @@ const tank = {
   },
   /** Step up to a tank. */
   show(id) {
-    save.tank.at = id; this.layout(); tide.size(this.W, this.top, this.D); this.dust.length = 0; this.closeCard(); this.focus = null; this.guests.length = 0; this.bubbles.length = 0; this.swim = room().fish.map(f => this.newcomer(f)); this.finest(); this.motes = Array.from({ length: 130 }, () => ({ x: rand(-0.5, 0.5) * this.W, y: Math.random() * this.top, z: -Math.random() * this.D, s: Math.pow(Math.random(), 1.6) * 0.8 + 0.25, p: rand(0, 9) })); Object.assign(this.cam, { x: 0, y: this.H / 2 - (this.watch ? 0 : this.low), zoom: 1 }); this.shot = { t: 8, kind: 'wide', x: 0, zoom: 1 }; this.ui();
+    save.tank.at = id; this.layout(); tide.size(this.W, this.top, this.D); this.dust.length = this.foam.length = this.drops.length = this.grit.length = 0; this.closeCard(); this.focus = null; this.guests.length = 0; this.bubbles.length = 0; this.swim = room().fish.map(f => this.newcomer(f)); this.finest(); this.motes = Array.from({ length: 130 }, () => ({ x: rand(-0.5, 0.5) * this.W, y: Math.random() * this.top, z: -Math.random() * this.D, s: Math.pow(Math.random(), 1.6) * 0.8 + 0.25, p: rand(0, 9) })); Object.assign(this.cam, { x: 0, y: this.H / 2 - (this.watch ? 0 : this.low), zoom: 1 }); this.shot = { t: 8, kind: 'wide', x: 0, zoom: 1 }; this.ui();
   },
   go(step) { const own = Object.keys(TANKS).filter(k => save.tank.own.includes(k)); if (own.length < 2) { const next = Object.keys(TANKS)[1]; toast(`More tanks come from missions. Look for the ${TANKS[next].name}.`); return; } if (this.edit) this.stopEdit(); const id = own[(own.indexOf(save.tank.at) + step + own.length) % own.length], c = $('tank'); c.style.opacity = 0; clearTimeout(this.goT); this.goT = setTimeout(() => { if (!this.open) return; this.show(id); c.style.opacity = 1; persist(false); }, 170); },
   finest() { const n = this.swim.length; stage.finest = n > 70 ? 256 : n > 26 ? 512 : 1024; },
@@ -4714,14 +4756,51 @@ const tank = {
     if (v > 2) { tide.push(s.x, s.y, vx * 1.15, vy, 4 + s.tall * 0.62, k * 0.75); tide.push(s.x - side * s.len * 0.45, s.y, vx * 0.7, vy + tail, 4 + s.tall * 0.42, k * 0.8); }
     if (v > 14 && this.dust.length < 150 && Math.random() < dt * v * 0.22) this.dust.push({ x: s.x - side * s.len * rand(0.2, 0.5), y: s.y + rand(-0.4, 0.4) * s.tall, z: s.z + rand(-5, 5), vx: 0, vy: 0, r: rand(0.35, 0.8), t: 0, life: rand(1.4, 3), lit: 1 });                          // stirred-up specks glitter in the wake
     const above = this.top - s.y - s.tall * 0.42; if (above < 16 && s.v > 3) tide.poke(s.x + side * s.len * 0.3, s.z, 5 + s.tall * 0.3, -dt * s.v * (1 - above / 16) * 0.34 * clamp(s.len / 40, 0.4, 1.6));       // a wake above a fish near the surface
-    const below = s.y - s.tall * 0.5 - bed; if (s.dig > 0) { s.dig -= dt; if (Math.random() < dt * 5) { const x = s.x + side * s.len * 0.42, z = s.z - Math.sin(s.yaw) * s.len * 0.42; tide.scuff(x, z, 3 + s.tall * 0.22, 0.7); this.puff(x, z, 2, 0.7); } }
-    else if (below < 5 && s.v > 9 && Math.random() < dt * s.v * 0.12) { tide.scuff(s.x - side * s.len * 0.2, s.z, 4 + s.tall * 0.3, 0.35); this.puff(s.x - side * s.len * 0.3, s.z, 2 + Math.floor(s.len / 30), clamp(s.v / 40, 0.5, 1.5)); }
+    const below = s.y - s.tall * 0.5 - bed; if (s.dig > 0) { s.dig -= dt; if (Math.random() < dt * 5) { const x = s.x + side * s.len * 0.42, z = s.z - Math.sin(s.yaw) * s.len * 0.42; const r = clamp(2.4 + s.tall * 0.16, 2.6, 7); tide.dig(x - side * r * 0.6, z, x + side * r * 0.4, z, r, 1 + r * 0.38); this.puff(x, z, 2, 0.7); this.kick(x, z, 1 + (s.len > 40), 0.7, side); } }
+    else if (below < 5 && s.v > 9 && Math.random() < dt * s.v * 0.12) { const r = 3 + s.tall * 0.14; tide.dig(s.x - side * s.len * 0.3, s.z, s.x - side * s.len * 0.1, s.z, r, 0.7); if (s.v > 26) this.kick(s.x - side * s.len * 0.3, s.z, 1, 0.6, -side); this.puff(s.x - side * s.len * 0.3, s.z, 2 + Math.floor(s.len / 30), clamp(s.v / 40, 0.5, 1.5)); }
   },
+  /** Little stones that jump up, tumble down and come to rest. way = the side they fly to, -1..1 */
+  kick(x, z, n, power = 1, way = 0) {
+    const G = GROUNDS[this.T.floor], k = this.light.span / 100, y = this.ground(x, z); for (let i = 0; i < n && this.grit.length < 70; i++) this.grit.push({ x: x + rand(-3, 3), y: y + 1, z: clamp(z + rand(-3, 3), -this.D + 3, -2), vx: (way * 14 + rand(-16, 16)) * power, vy: rand(16, 40) * power, vz: rand(-12, 12) * power, r: rand(G.heap[0][1], G.heap[0][2]) * k * 0.86, c: rgbOf(G.cols[Math.floor(Math.random() * G.cols.length)]).map(v => v / 255), s: Math.random(), rest: 0 });
+  },
+  /** One moment for everything small: pebbles, bubbles, foam and drops. */
+  small(dt) {
+    for (let i = this.grit.length - 1; i >= 0; i--) {
+      const q = this.grit[i]; if (q.rest > 0) { if ((q.rest -= dt) <= 0) { this.grit.splice(i, 1); continue; } q.y += (this.ground(q.x, q.z) + q.r * 0.35 - q.y) * Math.min(1, dt * 8); continue; }
+      tide.at(q.x, q.y); const drag = Math.exp(-1.5 * dt); q.vx = (q.vx - tide.u * 0.3) * drag + tide.u * 0.3; q.vz *= drag; q.vy = q.vy * drag - 74 * dt; q.x = clamp(q.x + q.vx * dt, -this.W * 0.49, this.W * 0.49); q.z = clamp(q.z + q.vz * dt, -this.D + 2, -1.5); q.y += q.vy * dt; const bed = this.ground(q.x, q.z) + q.r * 0.5;
+      if (q.y < bed) { q.y = bed; const [fx, fz] = tide.fall(q.x, q.z), roll = q.r > 0.7 ? 0.62 : 0.4; q.vx = q.vx * roll - fx * 26; q.vz = q.vz * roll - fz * 26; q.s = (q.s + q.vx * dt * 0.1 + 1) % 1; if (q.vy < -14) q.vy = -q.vy * 0.24; else { q.vy = 0; if (Math.hypot(q.vx, q.vz) < 3.4) q.rest = rand(2.5, 6); } }      // it bounces, rolls downhill, and stays
+    }
+    const B = this.bubbles; this.odd = !this.odd;
+    for (let i = B.length - 1; i >= 0; i--) {
+      const b = B[i]; b.t += dt; tide.at(b.x, b.y); const fat = clamp((b.r - 0.75) / 1.5, 0, 1), rise = 22 + 15 * Math.sqrt(b.r), hold = 1 - Math.exp(-dt * (9 - fat * 3)), turn = b.t * (5.2 - fat * 1.6) + b.p, wide = fat * (1.6 + b.r * 0.9);      // small ones go straight up, big ones wind their way like a corkscrew
+      b.vx += (tide.u * 0.95 + Math.cos(turn) * wide * 5 - b.vx) * hold; b.vy += (rise + tide.v * 0.75 - b.vy) * hold; b.vz += (Math.sin(turn) * wide * 4 - b.vz) * hold; b.x = clamp(b.x + b.vx * dt, -this.W * 0.49, this.W * 0.49); b.y += b.vy * dt; b.z = clamp(b.z + b.vz * dt, -this.D + 2, -2); b.r += dt * 0.055 * Math.sqrt(b.r); b.w *= Math.exp(-1.7 * dt);      // it swells a little on the way up
+      if ((i & 1) === (this.odd ? 1 : 0)) tide.push(b.x, b.y, b.vx * 0.4, b.vy * 0.9, 3.4 + b.r * 1.9, Math.min(0.5, dt * (1.6 + b.r * 2.2)));                                                    // and it drags the water up with it
+      for (const s of this.swim) { const c = Math.cos(s.yaw), k = -Math.sin(s.yaw), dx = b.x - s.x, dy = b.y - s.y, dz = b.z - s.z, along = (dx * c + dz * k) / (s.len * 0.46), across = (dz * c - dx * k) / (s.len * 0.12 + 1.5), up = dy / (s.tall * 0.5 + b.r), e = along * along + across * across + up * up; if (e > 1) continue; b.vy *= 1 - 0.6 * Math.min(1, dt * 20); b.vx += (c * s.v * 0.8 - k * Math.sign(across || 1) * 16) * dt * 9; b.vz += (c * Math.sign(across || 1) * 20) * dt * 9; if (up < 0) b.vx += Math.sign(along || 1) * c * 40 * dt * 3; b.w = Math.max(b.w, 0.6); if (b.r > 1.7 && s.v > 16 && Math.random() < dt * 9 && B.length < 290) { b.r *= 0.79; B.push({ ...b, x: b.x + b.r, vx: b.vx + 9, p: rand(0, 9), s: Math.random(), w: 1 }); } }      // round a fish they slide along its belly; a quick one breaks them up
+      if (b.y > this.top - b.r * 0.6 + tide.level(b.x, b.z)) { tide.poke(b.x, b.z, 3 + b.r, 0.07 + b.r * 0.06); B.splice(i, 1); if (this.foam.length < 44) this.foam.push({ x: b.x, z: b.z, r: b.r * 1.12, s: b.s, t: 0, life: rand(0.15, 0.5) + Math.random() * b.r * 0.7, vx: b.vx * 0.3, vz: b.vz * 0.3 }); else this.pop(b); }
+    }
+    for (let i = (this.frames & 3); i < B.length; i += 4) for (let j = 0; j < B.length; j++) { const a = B[i], b = B[j]; if (!a || !b || a === b) continue; const q = (a.r + b.r) * 0.72; if (Math.abs(a.x - b.x) > q || Math.abs(a.y - b.y) > q || Math.abs(a.z - b.z) > q * 1.6) continue; const r = Math.cbrt(a.r ** 3 + b.r ** 3); if (r > 3.3 || Math.random() < 0.9) { a.vx += (a.x > b.x ? 3 : -3); continue; } const big = a.r > b.r ? a : b; big.r = r; big.w = 1; B.splice(big === a ? j : i, 1); break; }      // two that touch become one, and it wobbles
+    for (let i = this.foam.length - 1; i >= 0; i--) {
+      const f = this.foam[i]; f.t += dt; const g = 5, sx = tide.level(f.x + g, f.z) - tide.level(f.x - g, f.z); f.vx += (-sx * 3 - f.vx * 1.6) * dt; f.vz -= f.vz * 1.6 * dt; for (const o of this.foam) if (o !== f) { const dx = o.x - f.x, dz = o.z - f.z, q = Math.hypot(dx, dz), near = (o.r + f.r) * 0.95; if (q < near * 3.2 && q > 0.01) { const pull = (q < near ? -14 : 5) * dt / q; f.vx += dx * pull; f.vz += dz * pull; } } f.x = clamp(f.x + f.vx * dt, -this.W * 0.485, this.W * 0.485); f.z = clamp(f.z + f.vz * dt, -this.D + 3, -2);      // they drift with the waves and huddle together
+      if (f.t > f.life) { this.foam.splice(i, 1); this.pop(f); }
+    }
+    for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.vy -= 150 * dt; d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt; if (d.y < this.top + tide.level(d.x, d.z)) { if (Math.abs(d.x) < this.W / 2 && d.z < 0 && d.z > -this.D) tide.poke(d.x, d.z, 2.6, -0.16); this.drops.splice(i, 1); } }
+  },
+  /** A bubble bursts: a ring runs outwards and a few drops jump up. */
+  pop(b) { tide.poke(b.x, b.z, 3 + b.r * 1.3, -(0.12 + b.r * 0.16)); if (b.r > 0.9) for (let i = 0; i < 1 + b.r && this.drops.length < 50; i++) this.drops.push({ x: b.x, y: this.top + 1, z: b.z, vx: rand(-11, 11), vy: rand(16, 30) + b.r * 5, vz: rand(-8, 8), r: rand(0.32, 0.6) }); },
   bump(d, way) { d.vx = way * rand(26, 46); d.vy = rand(26, 48); const at = this.spot(d); this.puff(at.x + (d.ox || 0), at.z, 6, 0.8); sound.nibble(); },
-  bubble(x, y, z, r) { if (this.bubbles.length < 240) this.bubbles.push({ x, y, z, r, p: rand(0, 9), v: rand(26, 40) + r * 7 }); },
+  bubble(x, y, z, r) { if (this.bubbles.length < 260) this.bubbles.push({ x, y, z: clamp(z, -this.D + 3, -3), r, p: rand(0, 9), s: Math.random(), t: 0, w: 0.7, vx: 0, vy: 12, vz: 0 }); },
   /** A sharp tap on the glass: shy fish dart away. */
   knock(x, y) { const p = this.at(x, y, -this.D * 0.25); sound.knock(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; tide.push(p.x + Math.cos(a) * 15, p.y + Math.sin(a) * 15, Math.cos(a) * 70, Math.sin(a) * 70, 9, 0.7); } for (const s of this.swim) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < this.W * 0.3 && (s.mood === 'shy' || s.mood === 'dreamy' || isSmall(s.f) || d < 34)) { const a = Math.atan2(s.y - p.y, s.x - p.x); s.scare = rand(0.8, 1.4); s.hold = 0; s.chaseT = 0; s.path.length = 0; s.then = null; s.goal = { x: clamp(s.x + Math.cos(a) * 120, -this.W * 0.5, this.W * 0.5), y: clamp(s.y + Math.sin(a) * 50, 12, this.top - 6), z: -this.D * rand(0.5, 0.95) }; } } },
 
+  /** Draw in the gravel with a finger: a furrow with a bank on both sides, and stones rolling out of the way. */
+  draw_(f, e) {
+    const p = this.sandAt(e.clientX, e.clientY), a = f.sand; if (!p) return; const far = Math.hypot(p.x - a.x, p.z - a.z); if (far < 0.8) return; const way = Math.sign(p.x - a.x); tide.dig(a.x, a.z, p.x, p.z, 5.4, 4); if (Math.random() < far * 0.09) this.kick(p.x, p.z, 1, 0.6, way); if (Math.random() < far * 0.12) this.puff(p.x, p.z, 1, 0.8); if (Math.random() < far * 0.03) this.bubble(p.x, this.ground(p.x, p.z), p.z, rand(0.3, 0.7)); f.sand = p;
+  },
+  /** A poke in the gravel. Stones jump, a little trapped air comes free, and curious fish hope for something tasty. */
+  prod(x, z) { tide.dig(x, z, x, z, 7.5, 4.4); this.kick(x, z, 9, 1); this.puff(x, z, 7, 0.9); for (let i = 0; i < 4; i++) this.bubble(x + rand(-3, 3), this.ground(x, z) + 1, z + rand(-2, 2), rand(0.35, 0.9)); sound.nibble(); for (const s of this.swim) if (['curious', 'playful', 'bold'].includes(s.mood) && !s.scare && Math.random() < 0.5) { s.path.length = 0; s.chaseT = 0; s.hold = 0; s.visit = null; s.goal = { x: clamp(x + rand(-12, 12), -this.W * 0.42, this.W * 0.42), y: this.floorY(z) + s.tall * 0.6 + 4, z: clamp(z + rand(-8, 8), -this.D * 0.9, -10), fast: 1.25 }; s.then = { dig: BOTTOM.includes(s.f.id) ? 1 : 0, hold: rand(1.2, 3) }; } },
+  /** Something heavy is dragged through the gravel, and set down again. */
+  plough(a, b) { const far = Math.hypot(b.x - a.x, b.z - a.z); if (far < 0.4) return; const r = clamp(Math.min(a.w * 0.3, a.deep), 3.5, 10); tide.dig(a.x, a.z, b.x, b.z, r, 2.4); if (Math.random() < far * 0.14) this.kick(b.x + Math.sign(b.x - a.x) * a.w * 0.4, b.z + a.deep * 0.4, 1, 0.7, Math.sign(b.x - a.x)); if (Math.random() < far * 0.10) this.puff(b.x + rand(-0.4, 0.4) * a.w, b.z + a.deep * 0.6, 1, 0.9); },
+  land(at) { const f = at.z + at.deep * 0.7; this.puff(at.x, f, 14, 1.2); for (const k of [-0.38, 0.38]) { this.puff(at.x + at.w * k, at.z + at.deep * 0.4, 6); this.kick(at.x + at.w * k, at.z + at.deep * 0.5, 5, 0.9, Math.sign(k)); } this.kick(at.x, f, 4, 0.8); for (let i = 0; i < 6; i++) this.bubble(at.x + rand(-0.45, 0.45) * at.w, this.floorY(at.z) + 2, at.z + rand(0, 0.8) * at.deep, rand(0.35, 1.1)); },
   /** A fingertip dips into the surface. Curious fish come up to look. */
   dip(x, z) { this.splash(x, z, 7, 1.7); sound.plop(); for (const s of this.swim) if (['curious', 'playful', 'bold'].includes(s.mood) && !s.scare && Math.random() < 0.6) { s.path.length = 0; s.chaseT = 0; s.hold = 0; s.goal = { x: clamp(x + rand(-14, 14), -this.W * 0.42, this.W * 0.42), y: this.top - 9 - s.tall * 0.5, z: clamp(z + rand(-10, 10), -this.D * 0.8, -12), fast: 1.3 }; s.then = { hold: rand(1, 3) }; } },
 
@@ -4729,6 +4808,8 @@ const tank = {
   sc(x, y) { return { x: (x / view.cssW - 0.5) * this.W / this.cam.zoom, y: (0.5 - y / view.cssH) * this.H / this.cam.zoom }; },
   at(x, y, z) { const s = this.sc(x, y), k = (this.dist - z) / this.dist, e = this.eye; return { x: e.x + (this.cam.x + s.x - e.x) * k, y: e.y + (this.cam.y + s.y - e.y) * k, z }; },
   floorAt(x, y) { const s = this.sc(x, y), h = this.cam.y + s.y, z = clamp(-h / Math.max(0.02, this.T.slope - (h - this.eye.y) / this.dist), -this.D * 0.97, -4); return this.at(x, y, z); },
+  /** The gravel under a finger, or null when it points at something else. */
+  sandAt(x, y) { const s = this.sc(x, y), h = this.cam.y + s.y; if (h < -14) return null; const z = -h / Math.max(0.02, this.T.slope - (h - this.eye.y) / this.dist); if (z < -this.D + 2) return null; const p = this.at(x, y, Math.min(z, -4)); return { x: clamp(p.x, -this.W * 0.48, this.W * 0.48), z: p.z }; },
   /** The place on the surface under a finger, or null when it points through the glass. */
   surfaceAt(x, y) { const s = this.sc(x, y), h = this.cam.y + s.y - this.top; if (h < -4) return null; const z = -h / Math.max(0.02, (this.eye.y - this.top - h) / this.dist); return z < -this.D ? null : { x: clamp(this.at(x, y, z).x, -this.W * 0.48, this.W * 0.48), z: Math.min(-2, z) }; },
   /** Back to the screen, in CSS pixels. */
@@ -4743,7 +4824,7 @@ const tank = {
     const T = this.T, mode = save.tank.light; this.day = (this.day + dt / 900) % 1; let t = { day: 0.3, dusk: 0.67, night: 0.86 }[mode];
     if (mode === 'real') { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; t = h < 5.5 ? 0.86 : h < 7.5 ? (h - 5.5) / 2 * 0.1 + 0.95 : h < 17 ? 0.05 + (h - 7.5) / 9.5 * 0.5 : h < 21 ? 0.55 + (h - 17) / 4 * 0.22 : 0.84; t %= 1; } if (t === undefined) t = this.day;
     const sky = skyAt(t), sun = sky.sun, night = Math.max(smooth(0.55, 0.24, sun), T.moon ? 0.62 : 0), c3 = (hex, k) => rgbOf(hex).map((v, i) => v / 255 * k * lerp(1, sky.mul[i] / 255, 0.8)), day = lerp(0.37, 1, smooth(0.16, 0.9, sun)), L = this.light; if (T.moon) L.dim = 0.62; else L.dim = 1;
-    L.night = night; L.topLight = c3(T.light, (0.36 + 0.86 * day) * L.dim); L.near = c3(T.near, lerp(0.3, 1, day)); L.ambient = c3(T.near, lerp(0.15, 0.43, day)); L.bounce = c3(T.floor === 'dark' ? '#4a5f98' : T.floor === 'soil' ? '#7a7450' : '#c8b48a', lerp(0.09, 0.3, day)); L.farTop = c3(T.far[0], lerp(0.3, 1.05, day)); L.farLow = c3(T.far[1], lerp(0.32, 1, day)); L.web_k = lerp(0.34, 0.95, day); L.time = this.time % 5000; L.fog = T.fog; { const m = T.moon ? -0.42 : t < 0.7 ? lerp(-0.72, 0.6, clamp(t / 0.7, 0, 1)) : t < 0.8 ? lerp(0.6, -0.42, (t - 0.7) / 0.1) : lerp(-0.42, -0.72, (t - 0.8) / 0.2), side = (mode === 'day' ? -0.38 : m * 0.9) * clamp(this.W / this.H, 0.55, 1), z = 0.24, n = Math.hypot(side, 1, z), up = this.top; L.sunDir = [side / n, 1 / n, z / n, T.moon ? 0.95 : lerp(0.7, 1, day)]; const x0 = -this.W * 0.53 + Math.min(0, -side * up), x1 = this.W * 0.53 + Math.max(0, -side * up), z0 = -this.D * 1.05 - z * up, z1 = 10; L.shadeBox = [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)]; }      // the light crosses the tank from left to right in a day
+    L.night = night; L.topLight = c3(T.light, (0.36 + 0.86 * day) * L.dim); L.near = c3(T.near, lerp(0.3, 1, day)); L.ambient = c3(T.near, lerp(0.15, 0.43, day)); L.bounce = c3(T.floor === 'dark' ? '#4a5f98' : T.floor === 'soil' ? '#7a7450' : '#c8b48a', lerp(0.09, 0.3, day)); L.farTop = c3(T.far[0], lerp(0.3, 1.05, day)); L.farLow = c3(T.far[1], lerp(0.32, 1, day)); L.web_k = lerp(0.46, 0.95, day); L.time = this.time % 5000; L.fog = T.fog; { const m = T.moon ? -0.42 : t < 0.7 ? lerp(-0.72, 0.6, clamp(t / 0.7, 0, 1)) : t < 0.8 ? lerp(0.6, -0.42, (t - 0.7) / 0.1) : lerp(-0.42, -0.72, (t - 0.8) / 0.2), side = (mode === 'day' ? -0.38 : m * 0.9) * clamp(this.W / this.H, 0.55, 1), z = 0.24, n = Math.hypot(side, 1, z), up = this.top; L.sunDir = [side / n, 1 / n, z / n, T.moon ? 0.95 : lerp(0.7, 1, day)]; const x0 = -this.W * 0.53 + Math.min(0, -side * up), x1 = this.W * 0.53 + Math.max(0, -side * up), z0 = -this.D * 1.05 - z * up, z1 = 10; L.shadeBox = [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)]; }      // the light crosses the tank from left to right in a day
     L.span = 100 * Math.pow(T.size / 262, 0.7); L.shine = { sand: 0.25, soil: 0.12, dark: 0.7, pebble: 0.4 }[T.floor] || 0.5; L.slope = T.slope; L.high = this.top * 1.12; L.pools = 0.95; L.shafts = clamp(T.shafts, 0.6, 0.78) * lerp(2.1, 1.25, day);
     const lamp = L.lamp || (L.lamp = new Float32Array(16)), col = L.lampCol || (L.lampCol = new Float32Array(12)); lamp.fill(0); col.fill(0); let i = 0; this.torch = null; const lit = room().decor.filter(d => DECOR[d.k].lamp).sort((a, b) => DECOR[b.k].lamp[1] - DECOR[a.k].lamp[1]); for (const d of lit) { const A = DECOR[d.k]; if (i > 3) continue; const { x, z, h } = this.spot(d), warm = this.feelOf(d).warm, y = A.hang ? this.top - h * 0.6 : this.floorY(z) + h * 0.62, c = rgbOf(A.lamp[0]); lamp.set([x, y, z + 12, A.lamp[1] * (0.1 + 1.25 * night) * (1 + warm * 0.35) * (0.95 + 0.05 * Math.sin(this.time * 5 + i * 2))], i * 4); col.set(c.map(v => v / 255), i * 3); if (!i && !A.hang) this.torch = d; i++; }
     if (!i && night > 0.05) { lamp.set([-this.W * 0.46, this.top * 0.5, this.D * 0.34, 2.5 * night * (0.97 + 0.03 * Math.sin(this.time * 3.1))], 0); col.set([1, 0.66, 0.36], 0); i = 1; }      // no lamp of your own yet: a table lamp in the room shines in through the glass
@@ -4770,13 +4851,12 @@ const tank = {
     this.rocks = room().decor.filter(d => SCULPT[d.k] && !DECOR[d.k].hang && !['through', 'play', 'ride'].includes(DECOR[d.k].use)).map(d => { const { x, z, h, w, deep } = this.spot(d); return { d, x, y: this.floorY(z) + h * 0.42, z, rx: w * 0.40, ry: h * 0.52, rz: deep * 0.75 }; });      // solid things to swim around
     swimming.crowd(this.swim, dt); const lead = {}; for (const id of schoolsIn(save.tank.at)) lead[id] = { who: null, n: 0 };
     for (const s of this.swim) { const L = lead[s.f.id]; if (L && !L.who) { L.who = s; this.moveFish(s, dt); } else if (L) this.moveFish(s, dt, L.who, L.n++); else this.moveFish(s, dt); }
-    this.settle(); for (const d of room().decor) { const A = DECOR[d.k], at = this.spot(d); this.feel(d, at, dt); if (A.bubbles) { const y = this.floorY(at.z) + at.h * (d.k === 'diver' ? 0.98 : 0.7); if (Math.random() < dt * 15 * A.bubbles) this.bubble(at.x + rand(-5, 5) * (A.bubbles < 1 ? 0.3 : 1), y, at.z + 1, rand(0.7, 2.3)); if (A.bubbles === 1) for (let i = 0; i < 4; i++) tide.push(at.x, lerp(y, this.top - 8, i / 4), 0, 34, 9, dt * 2.4); }
+    this.settle(); for (const d of room().decor) { const A = DECOR[d.k], at = this.spot(d); this.feel(d, at, dt); this.fizz(d, at, A, dt);
       if (d.vx || d.vy || d.oy) { d.vy = (d.vy || 0) - 46 * dt; d.ox = (d.ox || 0) + d.vx * dt; d.oy = (d.oy || 0) + d.vy * dt; d.vx *= Math.exp(-0.7 * dt); if (d.oy < 0) { d.oy = 0; d.vy = Math.abs(d.vy) > 9 ? -d.vy * 0.55 : 0; } const x = at.x + d.ox; if (Math.abs(x) > this.W * 0.46) { d.vx = -Math.sign(x) * Math.abs(d.vx); } if (Math.abs(d.vx) < 1 && !d.vy) d.vx = 0; } }
-    for (let i = this.bubbles.length - 1; i >= 0; i--) { const b = this.bubbles[i]; tide.at(b.x, b.y); b.y += (b.v + tide.v * 0.6) * dt; b.x = clamp(b.x + (Math.sin(this.time * 5 + b.p) * 5 + tide.u * 0.8) * dt, -this.W * 0.49, this.W * 0.49); b.r += dt * 0.12; if (Math.random() < dt * 4) tide.push(b.x, b.y, 0, 26, 5, 0.10); if (b.y > this.top - 1 + tide.level(b.x, b.z)) { tide.poke(b.x, b.z, 3.4, 0.10 + b.r * 0.10); this.bubbles.splice(i, 1); } }
     for (const m of this.motes) { tide.at(m.x, m.y); m.x += (tide.u * 0.95 + 0.8 * m.s) * dt; m.y += (tide.v * 0.95 + Math.sin(this.time * 0.23 + m.p) * 0.7) * dt; m.z += Math.sin(this.time * 0.19 + m.p * 2) * dt; if (m.x > this.W / 2) m.x -= this.W; if (m.x < -this.W / 2) m.x += this.W; if (m.y > this.top - 2 || m.y < 2) m.y = clamp(m.y, 2, this.top - 2); if (Math.random() < dt * 0.02) { m.x = rand(-0.5, 0.5) * this.W; m.y = Math.random() * this.top; m.born = this.time; } }
     for (let i = this.dust.length - 1; i >= 0; i--) { const q = this.dust[i]; tide.at(q.x, q.y); q.t += dt; q.vx *= Math.exp(-2.2 * dt); q.vy = q.lit ? 0 : q.vy * Math.exp(-2.4 * dt) - 1.2 * dt; q.x += (q.vx + tide.u * 0.8) * dt; q.y = Math.max(this.floorY(q.z), q.y + (q.vy + tide.v * 0.6) * dt); q.r += q.lit ? 0 : dt * 2.6; if (q.t > q.life) this.dust.splice(i, 1); }
     tide.tilt = clamp(tipping.roll, -0.34, 0.34) + Math.sin(this.time * 0.41) * 0.002; if (Math.random() < dt * 0.5) tide.poke(rand(-0.45, 0.45) * this.W, -Math.random() * this.D, 12, rand(-0.10, 0.10)); tide.step(dt);
-    this.people(dt); if ((this.jarT -= dt) < 0) { this.jarT = 3; const c = fillJar(); setText($('jarCoins'), fmtCoins(c)); $('jar').classList.toggle('full', c > 0 && c >= Math.floor(jarRate() * JAR.hours)); if (nestReady()) hatch(); if (this.card) this.fillCard(); }
+    this.small(dt); this.people(dt); if ((this.jarT -= dt) < 0) { this.jarT = 3; const c = fillJar(); setText($('jarCoins'), fmtCoins(c)); $('jar').classList.toggle('full', c > 0 && c >= Math.floor(jarRate() * JAR.hours)); if (nestReady()) hatch(); if (this.card) this.fillCard(); }
     if (!this.watch && !this.edit && !this.card && !game.panel && !this.finger && this.idle > 11) this.startWatch(); if (this.sleepAt) { const left = (this.sleepAt - Date.now()) / 1000; $('dim').style.opacity = clamp(1 - left / 60, 0, 1) * 0.97; if (left <= 0) this.fallAsleep(); }
     this.span += raw; if (++this.frames >= 90) { const avg = this.span / this.frames; this.span = this.frames = 0; if (avg > 0.0195 && avg < 0.2) { if (this.q > 1.25 && ++this.slow < 5) { this.q -= 0.25; this.layout(); } else stage.lean = true; } }
     for (let i = 0; i < 2 && this.jobs.length; i++) this.jobs.shift()(); this.draw();
@@ -4789,8 +4869,19 @@ const tank = {
     if (!this.watch && !this.edit) for (const g of this.guests) people.push({ art: 'guest' + g.i, paint: () => paintGuest(g.i), x: g.x, y: g.y + Math.abs(Math.sin(g.step)) * 2.4, z: 26 + g.i, h: g.h, dark: 1, alpha: g.a * clamp(2.2 - this.cam.zoom, 0, 1) });
     const T = this.T, silt = { sand: [0.80, 0.70, 0.52], soil: [0.40, 0.31, 0.22], dark: [0.22, 0.25, 0.38], pebble: [0.62, 0.58, 0.50] }[T.floor] || [0.62, 0.52, 0.40]; for (const q of this.dust) { if (q.lit) { const k = Math.min(1, q.t * 5) * (1 - q.t / q.life) * lerp(0.35, 0.75, day); sparks.push([q.x, q.y, q.z, q.r, q.r, L.near[0] * k, L.near[1] * k, L.near[2] * k, 0, 0, 0]); continue; } const k = Math.min(1, q.t * 4) * Math.pow(1 - q.t / q.life, 1.4) * 0.34, l = lerp(0.30, 1, day); sparks.push([q.x, q.y, q.z, q.r, q.r * 0.8, silt[0] * k * l, silt[1] * k * l, silt[2] * k * l, k, 0, 0]); }
     for (const m of this.motes) { const g = T.back === 'glow' ? 3 : 1, k = 0.17 * m.s * (0.55 + 0.45 * Math.sin(this.time * 0.5 + m.p)) * (0.3 + 0.7 * day) * clamp((this.time - (m.born || -9)) * 0.7, 0, 1), q = 0.72 * m.s * g ** 0.5; sparks.push([m.x, m.y, m.z, q, q, L.near[0] * k * g, L.near[1] * k * g, L.near[2] * k * g * 1.1, 0, 0, 0]); }
-    for (const b of this.bubbles) { const k = 0.55 + 0.35 * day; sparks.push([b.x, b.y, b.z, b.r, b.r, 0.82 * k, 0.95 * k, k, 0.35, 1, 0]); }
-    stage.draw({ light: L, floor: this.T.floor, back: this.T.back, things, shades, sparks, people, px: this.px });
+    const shine = (x, y, z) => { const c = [0.42 + 0.58 * day, 0.46 + 0.54 * day, 0.52 + 0.48 * day]; for (let i = 0; i < 4; i++) { const w = L.lamp[i * 4 + 3]; if (w <= 0) break; const q = w * 1.5 / (1.5 + 0.0003 * ((x - L.lamp[i * 4]) ** 2 + (y - L.lamp[i * 4 + 1]) ** 2 + (z - L.lamp[i * 4 + 2]) ** 2)); for (let k = 0; k < 3; k++) c[k] += L.lampCol[i * 3 + k] * q * 0.8; } return c; }, foam = [];
+    for (const q of this.grit) { const c = shine(q.x, q.y, q.z), l = q.rest > 0 ? Math.min(1, q.rest) : 1, bed = this.ground(q.x, q.z); sparks.push([q.x, q.y, q.z, q.r, q.r * 0.86, q.c[0] * c[0] * 0.95, q.c[1] * c[1] * 0.95, q.c[2] * c[2] * 0.95, l, 2 + q.s * 0.98, 0]); shades.push([q.x - 0.5, bed + 0.3, q.z, q.r * 1.7, q.r * 1.1, 0, 0, 0, 0.5 * l * clamp(1 - (q.y - bed) / 16, 0, 1), 0, S || 0.001]); }
+    for (const b of this.bubbles) { const c = shine(b.x, b.y, b.z), fat = clamp((b.r - 0.6) / 1.8, 0, 1), flat = 0.05 + fat * 0.20 + b.w * 0.20 * Math.sin(b.t * (17 - fat * 6) + b.p), grow = Math.min(1, b.t * 7); sparks.push([b.x, b.y, b.z, b.r * (1 + flat) * grow, b.r * (1 - flat * 0.8) * grow, c[0], c[1], c[2], fat, 1 + b.s * 0.98, 0]); }
+    for (const f of this.foam) { const c = shine(f.x, H, f.z), g = f.r * (0.7 + 0.3 * Math.min(1, f.t * 9)); foam.push([f.x, H + tide.level(f.x, f.z) + g * 0.55, f.z, g, g, c[0], c[1], c[2], Math.min(1, f.t * 9), 3 + f.s * 0.98, 0]); }
+    for (const d of this.drops) { const c = shine(d.x, d.y, d.z); foam.push([d.x, d.y, d.z, d.r * 1.5, d.r * 1.5, c[0] * 0.9, c[1], c[2], 0.3, 0, 0]); }
+    stage.draw({ light: L, floor: this.T.floor, back: this.T.back, things, shades, sparks, foam, people, px: this.px });
+  },
+  /** Where bubbles come from: an air stone fizzes from many little holes, a chest and a diver let go of a string now and then, and plants pearl in the light. */
+  fizz(d, at, A, dt) {
+    const f = this.feelOf(d), y = this.floorY(at.z) + at.h * (d.k === 'diver' ? 0.96 : d.k === 'chest' ? 0.62 : 0.62);
+    if (A.bubbles === 1) { const pulse = 0.75 + 0.25 * Math.sin(this.time * 2.1 + d.x * 9); for (let n = dt * 40 * pulse; n > 0; n--) if (Math.random() < n) { const hole = Math.floor(Math.random() * 9), a = hole * 2.4, q = at.w * 0.36 * Math.sqrt((hole + 0.5) / 9); this.bubble(at.x + Math.cos(a) * q, y, at.z + Math.sin(a) * q * 0.5, Math.random() < 0.2 ? rand(1.4, 2.5) : rand(0.5, 1.25)); } if (Math.random() < dt * 14) tide.poke(at.x + rand(-7, 7), at.z + rand(-5, 5), 7, rand(-0.10, 0.15)); }
+    else if (A.bubbles) { if ((f.wait = (f.wait === undefined ? rand(0, 3) : f.wait) - dt) < 0) { f.wait = rand(2.4, 6); f.string = 4 + Math.floor(rand(0, 7)); f.gap = 0; } if (f.string > 0 && (f.gap -= dt) < 0) { f.gap = rand(0.05, 0.16); f.string--; this.bubble(at.x + rand(-1.4, 1.4) + (d.k === 'diver' ? 0 : rand(-4, 4)), y, at.z + 1, f.string % 3 ? rand(0.5, 1.1) : rand(1.2, 2.1)); } }
+    else if (A.plant && !A.hang && this.light.night < 0.5 && Math.random() < dt * 0.30) this.bubble(at.x + rand(-0.32, 0.32) * at.w, this.floorY(at.z) + at.h * rand(0.35, 0.9), at.z + rand(-0.5, 0.5) * at.deep, rand(0.28, 0.5));
   },
   nestSpot() { return { x: this.W * 0.3, z: -this.D * 0.34 }; },
   /** Let the gravel close around everything that stands in it. Only worked out again when something moves. */
@@ -4842,13 +4933,13 @@ const tank = {
   sleep(min) { this.sleepAt = min ? Date.now() + min * 6e4 : 0; this.sleepMin = min; $('dim').style.opacity = 0; },
   fallAsleep() { this.asleep = true; this.sleepAt = 0; this.sleepMin = 0; document.body.classList.add('asleep'); $('dim').style.opacity = 0.97; sound.room(false, true); awake.off(); },
   wake() { this.asleep = false; $('dim').style.opacity = 0; document.body.classList.remove('asleep'); sound.start(); sound.room(true); awake.on(); this.stopWatch(); },
-  down(e) { sound.start(); if (this.asleep) { this.wake(); return; } if (this.watch) { this.stopWatch(); return; } this.idle = 0; const x = e.clientX, y = e.clientY; this.finger = { x, y, x0: x, y0: y, t: 0, at: e.timeStamp, id: e.pointerId, far: 0, swipe: false }; if (this.edit) { const d = this.decorAt(x, y); if (d) { this.picked = d; const { x: dx, z } = this.spot(d), foot = this.screen(dx, DECOR[d.k].hang ? this.top : this.floorY(z), z); this.grab = { x: foot.x - x, y: foot.y - y }; } this.editUi(); } },
+  down(e) { sound.start(); if (this.asleep) { this.wake(); return; } if (this.watch) { this.stopWatch(); return; } this.idle = 0; const x = e.clientX, y = e.clientY; this.finger = { x, y, x0: x, y0: y, t: 0, at: e.timeStamp, id: e.pointerId, far: 0, swipe: false, sand: this.edit ? null : this.sandAt(x, y) }; if (this.edit) { const d = this.decorAt(x, y); if (d) { this.picked = d; const { x: dx, z } = this.spot(d), foot = this.screen(dx, DECOR[d.k].hang ? this.top : this.floorY(z), z); this.grab = { x: foot.x - x, y: foot.y - y }; } this.editUi(); } },
   /** A moving finger stirs the water, or drags a decoration. */
   move(e) {
-    const f = this.finger; if (!f || e.pointerId !== f.id) return; if (!this.edit) { const a = this.at(f.x, f.y, -this.D * 0.35), b = this.at(e.clientX, e.clientY, -this.D * 0.35), t = Math.max(0.008, (e.timeStamp - (f.last || f.at)) / 1000), far = Math.hypot(b.x - a.x, b.y - a.y); if (far > 0.3) { const vx = clamp((b.x - a.x) / t, -170, 170), vy = clamp((b.y - a.y) / t, -170, 170), top = this.surfaceAt(e.clientX, e.clientY); for (let i = 0, n = Math.min(12, 1 + Math.floor(far / 6)); i < n; i++) tide.push(lerp(a.x, b.x, (i + 1) / n), lerp(a.y, b.y, (i + 1) / n), vx, vy, 11, 0.5); if (top) tide.poke(top.x, top.z, 6, -Math.min(0.5, far * 0.05)); } } f.last = e.timeStamp; f.x = e.clientX; f.y = e.clientY; f.far = Math.max(f.far, Math.hypot(f.x - f.x0, f.y - f.y0)); this.idle = 0; if (!this.edit && e.timeStamp - f.at < 320 && Math.abs(f.x - f.x0) > 34) f.swipe = true;
-    if (this.edit && this.picked && this.grab && f.far > 5) { const d = this.picked, hang = DECOR[d.k].hang, x = f.x + this.grab.x, p = hang ? { ...(this.surfaceAt(x, f.y + this.grab.y) || { z: -d.z * this.D }), x: this.at(x, f.y, -d.z * this.D).x } : this.floorAt(x, f.y + this.grab.y); d.x = clamp(p.x / (this.W / 2), -1, 1); d.z = clamp(-p.z / this.D, 0.03, 0.97); d.ox = d.oy = 0; }
+    const f = this.finger; if (!f || e.pointerId !== f.id) return; if (!this.edit) { const a = this.at(f.x, f.y, -this.D * 0.35), b = this.at(e.clientX, e.clientY, -this.D * 0.35), t = Math.max(0.008, (e.timeStamp - (f.last || f.at)) / 1000), far = Math.hypot(b.x - a.x, b.y - a.y); if (far > 0.3) { const vx = clamp((b.x - a.x) / t, -170, 170), vy = clamp((b.y - a.y) / t, -170, 170), top = this.surfaceAt(e.clientX, e.clientY); for (let i = 0, n = Math.min(12, 1 + Math.floor(far / 6)); i < n; i++) tide.push(lerp(a.x, b.x, (i + 1) / n), lerp(a.y, b.y, (i + 1) / n), vx, vy, 11, 0.5); if (top) tide.poke(top.x, top.z, 6, -Math.min(0.5, far * 0.05)); if (f.sand) this.draw_(f, e); } } f.last = e.timeStamp; f.x = e.clientX; f.y = e.clientY; f.far = Math.max(f.far, Math.hypot(f.x - f.x0, f.y - f.y0)); this.idle = 0; if (!this.edit && !f.sand && e.timeStamp - f.at < 320 && Math.abs(f.x - f.x0) > 34) f.swipe = true;
+    if (this.edit && this.picked && this.grab && f.far > 5) { const d = this.picked, hang = DECOR[d.k].hang, was = this.spot(d), x = f.x + this.grab.x, p = hang ? { ...(this.surfaceAt(x, f.y + this.grab.y) || { z: -d.z * this.D }), x: this.at(x, f.y, -d.z * this.D).x } : this.floorAt(x, f.y + this.grab.y); d.x = clamp(p.x / (this.W / 2), -1, 1); d.z = clamp(-p.z / this.D, 0.03, 0.97); d.ox = d.oy = 0; if (!hang) this.plough(was, this.spot(d)); }
   },
-  up(e) { const f = this.finger; if (!f || e.pointerId !== f.id) return; this.finger = null; if (this.edit) { if (this.grab && this.picked && f.far > 5) { const d = this.picked, at = this.spot(d); if (DECOR[d.k].hang) tide.poke(at.x, at.z, 12, -1.2); else { this.puff(at.x, at.z + at.deep * 0.7, 14, 1.2); this.puff(at.x - at.w * 0.3, at.z + at.deep * 0.4, 6); this.puff(at.x + at.w * 0.3, at.z + at.deep * 0.4, 6); } } this.grab = null; persist(false); return; } this.grab = null; const dx = f.x - f.x0, held = (e.timeStamp - f.at) / 1000; if (e.type === 'pointercancel') return; if (f.far < 12 && held < 0.45) { const s = this.fishAt(f.x, f.y); if (s) this.openCard(s); else if (this.card) this.closeCard(); else { const top = this.surfaceAt(f.x, f.y); if (top) this.dip(top.x, top.z); else this.knock(f.x, f.y); } } else if (f.swipe && Math.abs(dx) > 60 && held < 0.7 && Math.abs(dx) > Math.abs(f.y - f.y0) * 1.5) this.go(dx < 0 ? 1 : -1); },
+  up(e) { const f = this.finger; if (!f || e.pointerId !== f.id) return; this.finger = null; if (this.edit) { if (this.grab && this.picked && f.far > 5) { const d = this.picked, at = this.spot(d); if (DECOR[d.k].hang) tide.poke(at.x, at.z, 12, -1.2); else this.land(at); } this.grab = null; persist(false); return; } this.grab = null; const dx = f.x - f.x0, held = (e.timeStamp - f.at) / 1000; if (e.type === 'pointercancel') return; if (f.far < 12 && held < 0.45) { const s = this.fishAt(f.x, f.y); if (s) this.openCard(s); else if (this.card) this.closeCard(); else { const top = this.surfaceAt(f.x, f.y); if (top) this.dip(top.x, top.z); else if (f.sand) this.prod(f.sand.x, f.sand.z); else this.knock(f.x, f.y); } } else if (f.swipe && Math.abs(dx) > 60 && held < 0.7 && Math.abs(dx) > Math.abs(f.y - f.y0) * 1.5) this.go(dx < 0 ? 1 : -1); },
 };
 /** Ask the phone to keep the screen on. Some do not allow it; then nothing happens. */
 const awake = {
@@ -4892,7 +4983,7 @@ Object.assign(tank, {
   startEdit() { this.closeCard(); this.edit = true; this.picked = null; document.body.classList.add('editing'); $('decorBar').hidden = false; const mine = Object.keys(DECOR).filter(k => save.tank.decor.includes(k)), rest = Object.keys(DECOR).filter(k => !save.tank.decor.includes(k)); $('decorList').innerHTML = [...mine, ...rest].map(k => { const own = save.tank.decor.includes(k); return `<button data-add="${k}" class="${own ? '' : 'locked'}" ${own ? '' : 'aria-disabled="true"'}><canvas width="120" height="120" data-decor="${k}"></canvas>${own ? DECOR[k].name : 'From a mission'}</button>`; }).join(''); paintIcons($('decorList')); this.editUi(); this.ui(); },
   stopEdit() { if (!this.edit) return; this.edit = false; this.picked = null; this.grab = null; $('decorBar').hidden = true; document.body.classList.remove('editing'); persist(); missions.on('tank'); this.ui(); },
   editUi() { const d = this.picked; $('decorTools').classList.toggle('off', !d); setText($('decorHint'), d ? DECOR[d.k].name : room().decor.length ? 'Tap something to move it, or add something new' : 'Pick something to place in the tank'); },
-  add(k) { if (!save.tank.decor.includes(k)) { const m = MISSIONS.find(q => q.get.decor === k); toast(m && save.quests.count >= m.after ? `The ${DECOR[k].name} comes from the mission "${m.title}".` : 'Finish more missions to find this one.'); return; } const R = room(); if (R.decor.length >= 40) { toast('This tank is full of decorations. Remove one first.'); return; } const d = { k, x: rand(-0.35, 0.35), z: rand(0.18, 0.5), s: 1 }; if (Math.random() < 0.5) d.flip = 1; R.decor.push(d); this.picked = d; sound.plop(); this.editUi(); persist(false); },
+  add(k) { if (!save.tank.decor.includes(k)) { const m = MISSIONS.find(q => q.get.decor === k); toast(m && save.quests.count >= m.after ? `The ${DECOR[k].name} comes from the mission "${m.title}".` : 'Finish more missions to find this one.'); return; } const R = room(); if (R.decor.length >= 40) { toast('This tank is full of decorations. Remove one first.'); return; } const d = { k, x: rand(-0.35, 0.35), z: rand(0.18, 0.5), s: 1 }; if (Math.random() < 0.5) d.flip = 1; R.decor.push(d); this.picked = d; if (!DECOR[k].hang) this.land(this.spot(d)); else tide.poke(d.x * this.W / 2, -d.z * this.D, 12, -1.2); sound.plop(); this.editUi(); persist(false); },
   tool(act) { const d = this.picked, R = room(); if (!d) return; if (act === 'flip') d.flip = d.flip ? 0 : 1; if (act === 'small') d.s = Math.max(0.55, (d.s || 1) - 0.12); if (act === 'big') d.s = Math.min(2, (d.s || 1) + 0.12); if (act === 'back') d.z = Math.min(0.97, d.z + 0.1); if (act === 'front') d.z = Math.max(0.03, d.z - 0.1); if (act === 'remove') { R.decor.splice(R.decor.indexOf(d), 1); this.picked = null; } this.editUi(); persist(false); },
   /* ---------- Pages ---------- */
   page(tab) {
