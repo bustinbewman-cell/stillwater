@@ -32,5 +32,9 @@ water along, plants bend with it, bubbles and curious noses make rings, and grav
 down. `TIDE` (section 9h) sets how lively all that is. The solid decorations in `SCULPT` (section 9g) are small 3D
 formulas the graphics chip carves once; the plants in `PLANTS` are grown leaf by leaf.
 
+How fish swim: section 9e-1. The nose steers and the body follows, so turns run from head to tail, and beats of the
+tail take turns with gliding. `SWIM` (section 1) makes all of them livelier, bendier or calmer; `GAITS` gives every
+body shape its own rhythm.
+
 The ground in each tank is a heap of small solid stones, described in `GROUNDS` (how many, how large,
 how angular, which colours).

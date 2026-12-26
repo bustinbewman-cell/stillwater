@@ -354,7 +354,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.9.4';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.9.5';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -730,6 +730,34 @@ const DYES = {
 };
 const NEST = { catches: 8, minutes: 45, rare: 0.14 };       // an egg hatches after this many catches or minutes, whichever is first; rare = chance of a nest-only colour
 const JAR = { base: 16, perCharm: 0.42, top: 150, hours: 3 };  // coins an hour, and how many hours the jar holds. Kept small: fishing is the real income
+/* How fish swim. lively = how quick on their fins, turns = how fast they turn, bend = how far a body curves in a turn, sweep = how wide
+   the tail beats, glide = how long they coast between beats */
+const SWIM = { lively: 1, turns: 1, bend: 1, sweep: 1, glide: 1 };
+/* The rhythm of each body: beats of the tail, then seconds of gliding. bend and sweep as above, snake = winds like an eel, paddle = rows with its breast fins */
+const GAITS = {
+  slim:     { beats:[2,5],   glide:[0.5,1.4], bend:1.05, sweep:1 },
+  trout:    { beats:[3,8],   glide:[0.6,1.7], bend:1,    sweep:1 },
+  salmon:   { beats:[4,10],  glide:[0.7,1.8], bend:0.95, sweep:1 },
+  bass:     { beats:[3,6],   glide:[0.9,2.4], bend:0.95, sweep:1.05, paddle:0.6 },
+  pan:      { beats:[2,4],   glide:[0.8,2.2], bend:0.85, sweep:1.05, paddle:1 },
+  hump:     { beats:[3,6],   glide:[0.8,2],   bend:0.85, sweep:1,    paddle:0.6 },
+  carp:     { beats:[3,8],   glide:[1,2.8],   bend:1,    sweep:0.95, paddle:0.4 },
+  stout:    { beats:[3,8],   glide:[1,2.6],   bend:1,    sweep:0.95, paddle:0.4 },
+  elder:    { beats:[4,9],   glide:[1.2,3],   bend:0.9,  sweep:0.9,  paddle:0.4 },
+  orb:      { beats:[5,12],  glide:[0.4,1.2], bend:0.95, sweep:1.3,  paddle:0.8 },
+  pike:     { beats:[2,4],   glide:[1.8,4.2], bend:0.9,  sweep:0.85 },
+  gar:      { beats:[2,5],   glide:[1.8,4.5], bend:0.8,  sweep:0.8 },
+  broadgar: { beats:[3,6],   glide:[1.8,4.2], bend:0.8,  sweep:0.85 },
+  bowfin:   { beats:[5,12],  glide:[1,2.4],   bend:1.1,  sweep:0.95, snake:0.25 },
+  cat:      { beats:[6,16],  glide:[0.6,1.8], bend:1.15, sweep:1.05, snake:0.25 },
+  flat:     { beats:[6,14],  glide:[0.8,2],   bend:1.1,  sweep:1,    snake:0.2 },
+  burbot:   { beats:[8,18],  glide:[0.5,1.4], bend:1.25, sweep:1.05, snake:0.5 },
+  sturgeon: { beats:[12,30], glide:[0.4,1.2], bend:0.85, sweep:0.95, snake:0.2 },
+  paddle:   { beats:[12,30], glide:[0.4,1.2], bend:0.75, sweep:0.9,  snake:0.1 },
+  eel:      { beats:[20,50], glide:[0,0.4],   bend:1.5,  sweep:1,    snake:1 },
+  darter:   { beats:[1,3],   glide:[0.6,1.8], bend:1.05, sweep:1.1,  paddle:0.5 },
+  stickle:  { beats:[1,3],   glide:[0.6,1.6], bend:0.9,  sweep:1,    paddle:1 },
+};
 const MOODS = {
   shy:     { name:'Shy',     text:'hides among the plants' },
   curious: { name:'Curious', text:'follows your finger' },
@@ -1504,11 +1532,16 @@ function randomWater(margin = 0.86) {
   return { x: lake.cx, y: lake.cy };
 }
 function steer(f, tx, ty, speed, turn, dt) {
-  const want = Math.atan2(ty - f.y, tx - f.x), diff = angleDiff(f.angle, want);
-  f.angle += clamp(diff, -turn * dt, turn * dt);
-  f.speed = lerp(f.speed, speed * (Math.abs(diff) > 1.2 ? 0.45 : 1), Math.min(1, dt * 1.8));
+  const want = Math.atan2(ty - f.y, tx - f.x), diff = angleDiff(f.angle, want), ease = swimming.ease, about = Math.abs(diff) > 0.7;
+  if (f.mode !== 'wander' && f.mode !== 'leave') {                  // after your bait: straight and quick
+    f.angle += clamp(diff, -turn * dt, turn * dt); f.speed = lerp(f.speed, speed * (Math.abs(diff) > 1.2 ? 0.45 : 1), Math.min(1, dt * 1.8));
+    f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * (2.2 + f.speed * 0.09); return;
+  }
+  f.spin = ease(f.spin || 0, clamp(diff * 2.2, -turn, turn), 4.5, dt); f.angle += f.spin * dt;
+  if ((f.gaitT = (f.gaitT || 0) - dt) < 0) { f.gliding = !f.gliding; f.gaitT = f.gliding ? rand(0.6, 1.9) : rand(1.1, 2.8); } const glide = f.gliding && !about && f.speed > speed * 0.62;      // a few beats, then a glide
+  f.speed = ease(f.speed, glide ? speed * 0.45 : speed * (Math.abs(diff) > 1.2 ? 0.55 : 1.16), glide ? 0.6 : 1.9, dt); f.effort = glide ? 0.16 : 1;
   f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt;
-  f.phase += dt * (2.2 + f.speed * 0.09);
+  f.phase += dt * (glide ? 1.6 : 2.6 + f.speed * 0.10);
 }
 function updateFish(dt) {
   const opening = fishes.length === 0;
@@ -1520,6 +1553,7 @@ function updateFish(dt) {
   for (let i = fishes.length - 1; i >= 0; i--) {
     const f = fishes[i];
     f.shy = Math.max(0, f.shy - dt);
+    if (dt > 0) { f.curl = swimming.ease(f.curl || 0, clamp(angleDiff(f.was === undefined ? f.angle : f.was, f.angle) / dt, -2.2, 2.2), 3.2, dt); f.was = f.angle; f.sweep = swimming.ease(f.sweep === undefined ? 1 : f.sweep, f.mode === 'wander' && f.rest > 0 ? 0.2 : f.mode === 'wander' || f.mode === 'leave' ? f.effort || 1 : 1, 3.5, dt); }      // the body curls into a turn; the tail rests when the fish does
     if (!water.ok) updateWake(f, dt);
     else if (water.on && (i + water.beatNo) % 2 && f.z < 0.55 && !f.jump && f.speed > 4) {   // half the shoal each beat, twice as hard
        // push the water aside; the simulation turns it into a wake
@@ -1535,7 +1569,7 @@ function updateFish(dt) {
       f.life -= dt;
       f.alpha = smooth(1, 0.72, f.z);
       if (f.z > 0.98 && f.life <= 0) { forgetFish(f); fishes.splice(i, 1); continue; }
-      if (f.rest > 0) { f.rest -= dt; if (Math.random() < dt * 0.35) addRipple(f.x + Math.cos(f.angle) * f.len * 0.4, f.y + Math.sin(f.angle) * f.len * 0.4, 12 + f.len * 0.35, 0.28 * f.alpha); f.speed *= 1 - Math.min(1, dt); f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * 1.6; if (!inWater(f.x, f.y, 0.9)) f.rest = 0; continue; }
+      if (f.rest > 0) { f.rest -= dt; if (Math.random() < dt * 0.35) addRipple(f.x + Math.cos(f.angle) * f.len * 0.4, f.y + Math.sin(f.angle) * f.len * 0.4, 12 + f.len * 0.35, 0.28 * f.alpha); f.speed *= 1 - Math.min(1, dt); f.spin = swimming.ease(f.spin || 0, 0, 3, dt); f.angle += f.spin * dt; f.x += Math.cos(f.angle) * f.speed * dt; f.y += Math.sin(f.angle) * f.speed * dt; f.phase += dt * 1.6; if (!inWater(f.x, f.y, 0.9)) f.rest = 0; continue; }
       if (!f.goal) f.goal = pickGoal(f);
       steer(f, f.goal.x, f.goal.y, (24 + 10 * f.sp.fight) * (0.4 + 0.55 * CONFIG.worldSpeed), 0.9, dt);
       if (Math.hypot(f.goal.x - f.x, f.goal.y - f.y) < 34) { f.goal = null; if (Math.random() < 0.45) f.rest = rand(1.5, 5.5); }
@@ -2504,8 +2538,8 @@ function paintFishTop(f) {
 const forgetFish = f => { for (const k of ['sprite', 'shade', 'soft']) water.forget(f[k]); };
 /** How a body moves: eels wind like a rope, most fish flick their tail. */
 function swimBend(f) {
-  const L = f.len, snake = f.sp.id === 'eel' ? 1 : f.sp.id === 'burbot' ? 0.45 : 0, waves = lerp(3.1, 7.5, snake), size = lerp(0.06, 0.066, snake), lead = lerp(1.35, 0.5, snake);
-  return x => { const u = clamp(0.5 - x / L, 0, 1.15); return Math.sin(f.phase - u * waves) * L * size * Math.pow(u, lead); };
+  const L = f.len, snake = f.sp.id === 'eel' ? 1 : f.sp.id === 'burbot' ? 0.45 : 0, waves = lerp(3.9, 7.5, snake), size = lerp(0.066, 0.066, snake), lead = lerp(1.35, 0.5, snake);
+  return x => { const u = clamp(0.5 - x / L, 0, 1.15), v = u - 0.36; return L * (Math.sin(f.phase - u * waves) * size * (f.sweep === undefined ? 1 : f.sweep) * Math.pow(u, lead) + (f.curl || 0) * 0.27 * v * v); };
 }
 function drawFishTop(f) {
   if (!f.sprite) paintFishTop(f);
@@ -3767,19 +3801,25 @@ const stage = (() => {
       }
       vec2 v = uv-.5; col *= 1.-dot(v,v)*.50; gl_FragColor = vec4(col*a,a);
     }`;
-  const FISH_V = `attribute vec3 p, n, k; attribute vec2 t; uniform vec4 place, turn, swim, flex; varying vec2 uv; varying vec3 N, K; ` + PLACE + `
-    float off(float s){ s = max(s,0.); return swim.y*sin(swim.x-s*swim.z)*pow(s+.015,swim.w) + flex.x*s*s; }
+  /* swim = place in the beat, width of the tail's sweep, waves along the body, how much like an eel   flex = -, softness of the fins, breast fins open, their flare
+     spine = how far the head and the tail are bent to the side, rowing of the breast fins, rhythm of the gills */
+  const FISH_V = `attribute vec3 p, n, k; attribute vec2 t; uniform vec4 place, turn, swim, flex, spine; uniform float time; varying vec2 uv; varying vec3 N, K; ` + PLACE + `
+    float wave(float s){ s = max(s,0.); float e = min(s,1.12), lag = s+max(s-.90,0.)*.7; return swim.y*mix(.17-.66*e+1.49*e*e, .22+.78*e, swim.w)*sin(swim.x-lag*swim.z); }
+    // The backbone: two smooth arcs that meet just behind the gills. Gives forwards, sideways and the angle there
+    vec3 bone(float s){ float u = s-.40, l = abs(u), a = u > 0. ? spine.y*l/.60 : spine.x*l/.40; vec2 c = abs(a) < .008 ? vec2(1.,a*.5) : vec2(sin(a),1.-cos(a))/a; return u > 0. ? vec3(.065-l*c.x, l*c.y, a) : vec3(.065+l*c.x, -l*c.y, a); }
     void main(){
       vec3 q = p; N = n; K = k; uv = t; float s = .465-p.x;
-      if(k.x > .5 && k.x < 1.5){ q.z += (sin(swim.x*1.15-s*8.+p.y*11.)*.55+sin(time0()*2.3+s*13.+p.y*7.)*.45)*k.y*flex.y; }
-      else if(k.x > 1.5 && k.x < 2.5){ float sd = n.z, a = .30+flex.w+.40*flex.z+.10*sin(flex.z*3.+k.y*20.); q.z += sd*k.y*sin(a); q.x += k.y*(1.-cos(a)); q.y -= k.y*k.z*flex.z*2.2; N = normalize(vec3(-sin(a),.2,sd*cos(a))); }
-      float o = off(s), g = -(off(s+.012)-off(s-.012))/.024; q.z += o; q.x -= p.z*g*.9; N = normalize(vec3(N.x-N.z*g, N.y, N.z+N.x*g));
+      if(k.x < .5){ float gill = (s-.21)/.075; q.z *= 1.+(.035+.035*sin(spine.w))*exp(-gill*gill); }                                                   // breathing
+      if(k.x > .5 && k.x < 1.5){ q.z += (sin(swim.x*1.15-s*8.+p.y*11.)*(.25+swim.y*5.)+sin(time*2.3+s*13.+p.y*7.)*.40)*k.y*flex.y; }
+      else if(k.x > 1.5 && k.x < 2.5){ float sd = n.z, open = clamp(flex.z+sd*spine.z,0.,1.25), a = .16+flex.w+.72*open+.10*sin(time*5.+k.y*20.+sd)*open; q.z += sd*k.y*sin(a); q.x += k.y*(1.-cos(a)); q.y -= k.y*(k.z*open*2.2+(open-.35)*.30); N = normalize(vec3(-sin(a),.2,sd*cos(a))); s = min(s, .34); q.x = max(q.x, .465-s-k.y); }
+      vec3 b = bone(s); float w = wave(s), g = (wave(s+.012)-wave(s-.012))/.024, A = b.z+atan(g), sa = sin(b.z), ca = cos(b.z), sA = sin(A), cA = cos(A), along = q.x-(.465-s);
+      q = vec3(b.x+w*sa+q.z*sA+along*cA, q.y, b.y+w*ca+q.z*cA-along*sA); N = vec3(N.x*cA+N.z*sA, N.y, -N.x*sA+N.z*cA);
       float cp = cos(turn.z), sp = sin(turn.z), cr = cos(turn.w), sr = sin(turn.w);
       q = vec3(q.x, q.y*cr-q.z*sr, q.y*sr+q.z*cr); N = vec3(N.x, N.y*cr-N.z*sr, N.y*sr+N.z*cr);
       q = vec3(q.x*cp-q.y*sp, q.x*sp+q.y*cp, q.z); N = vec3(N.x*cp-N.y*sp, N.x*sp+N.y*cp, N.z);
       q = vec3(q.x*turn.x+q.z*turn.y, q.y, -q.x*turn.y+q.z*turn.x); N = vec3(N.x*turn.x+N.z*turn.y, N.y, -N.x*turn.y+N.z*turn.x);
       gl_Position = see(place.xyz + q*place.w);
-    }`.replace('float off(', 'uniform float time; float time0(){ return time; }\n    float off(');
+    }`;
   const FISH_F = LIGHT + `
     varying vec2 uv; varying vec3 N, K, P; varying float sy; uniform sampler2D skin; uniform vec4 look; uniform vec4 extra; uniform vec3 iris; uniform vec4 turn;     // look = scale size, sheen, glow, clearness   extra = pixels per length, gaze x, y, plain
     // Overlapping scales, like roof tiles: which tile are we on, and where on it?
@@ -3798,7 +3838,7 @@ const stage = (() => {
         float cell = .0128*look.x, px = extra.x*cell, on = look.x > .05 ? smoothstep(1.7,4.6,px)*smoothstep(.17,.24,K.y)*fall(.80,.70,K.y) : 0.;
         if(on > .001){ vec3 tl = tile(vec2(K.y, K.z)/cell); facet = mix(.5, tl.z, on); edge = smoothstep(.34,.60,length(tl.xy))*on; vec3 tail = vec3(-turn.x, 0., turn.y), down = cross(n, tail); down *= -sign(down.y+1e-5); n = normalize(n + (tail*tl.x*.5 + down*tl.y*.4)*on); alb *= 1.-edge*.27; alb *= .93+.14*facet*on; }
         a = fall(.797,.752,K.y); a *= mix(1., look.w, step(.001,look.w)*(1.-smoothstep(.86,.97,max(max(alb.r,alb.g),alb.b)*c.a)));
-      } else { if(c.a < .02) discard; a = c.a*(K.x > 1.5 ? .92 : .96); if(dot(n,V) < 0.) n = -n; }
+      } else { if(c.a < mix(.42,.02,smoothstep(.02,.26,abs(dot(n,V))))) discard; a = c.a*(K.x > 1.5 ? .92 : .96); if(dot(n,V) < 0.) n = -n; }
       float nv = max(dot(n,V),0.), wrap = clamp(dot(n,up)*.62+.38,0.,1.), hemi = n.y*.5+.5; vec3 amb = mix(bounce, ambient, hemi); amb = mix(amb, vec3(dot(amb,vec3(.3,.45,.25))*1.12), .55);
       float ca = web_k*(extra.w > .5 ? ripple(P) : ripple(P*2.1)*1.5)*clamp(n.y*.85+.34,0.,1.); vec3 lp = lamps(P,n);
       vec3 sunny = topLight*open; vec3 lit = alb*(amb*(extra.w > .5 ? 1. : .70+.24*n.y) + sunny*(wrap*wrap*(extra.w > .5 ? .55 : .78)+wrap*(extra.w > .5 ? .52 : .42)+ca*1.7) + topLight*nv*.17 + lp);
@@ -4004,8 +4044,8 @@ const stage = (() => {
   const release = pr => { for (const k in pr.a) gl.disableVertexAttribArray(pr.a[k]); };
   function drawFish(o, px, plain, pr = prog.fish) {
     const m = modelOf(o.f, px, plain); if (!m) return; gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); attributes(pr, [['p', 3, 0], ['t', 2, 3], ['n', 3, 5], ['k', 3, 8]], 11); bind(pr, 'skin', m.tex, 2);
-    const snake = o.f.id === 'eel' ? 1 : o.f.id === 'burbot' ? 0.45 : 0, soft = m.b.veil ? 0.3 : m.b.look.tail === 'flow' ? 0.24 : 0.13;
-    set(pr, { place: [o.x, o.y, o.z, o.size], turn: [Math.cos(o.yaw), Math.sin(o.yaw), o.pitch || 0, o.roll || 0], swim: [o.phase, (o.amp === undefined ? 0.07 : o.amp) * lerp(1, 0.8, snake), lerp(4.6, 9, snake), lerp(1.75, 0.6, snake)], flex: [o.curve || 0, soft, o.flap || 0, m.b.flare], look: m.look, extra: [px, o.gx || 0, o.gy || 0, plain ? 1 : 0], iris: m.iris });
+    const snake = (GAITS[m.b.look.body] || GAITS.trout).snake || 0, soft = m.b.veil ? 0.3 : m.b.look.tail === 'flow' ? 0.24 : 0.13;
+    set(pr, { place: [o.x, o.y, o.z, o.size], turn: [Math.cos(o.yaw), Math.sin(o.yaw), o.pitch || 0, o.roll || 0], swim: [o.phase, o.amp === undefined ? 0.07 : o.amp, lerp(5.6, 9.6, snake), snake], flex: [0, soft, o.flap || 0, m.b.flare], spine: [o.headBend || 0, o.tailBend || 0, o.scull || 0, o.breath || 0], look: m.look, extra: [px, o.gx || 0, o.gy || 0, plain ? 1 : 0], iris: m.iris });
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
   }
   /** A posed picture of one fish, drawn onto an ordinary canvas. L = length in pixels. */
@@ -4462,6 +4502,75 @@ const tipping = {
 };
 
 /* =====================================================================
+   9e-1. HOW FISH SWIM
+   Every fish has a nose that steers, and a body and tail that follow it, so a turn runs down the whole fish. Beats of the tail make
+   it go; between them it glides. It moves the way it points: up and down as well. GAITS, in section 1, gives each body its rhythm.
+   ===================================================================== */
+const swimming = {
+  /** Ease a value towards another, just as smoothly on a slow phone as on a fast one. */
+  ease: (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt),
+  begin(s) {
+    const g = GAITS[LOOKS[s.f.id].body] || GAITS.trout; s.gait = g; s.nose = s.rear = s.yaw; s.spin = s.spinTo = s.tilt = s.tiltTo = 0; s.on = Math.random() < 0.5; s.left = rand(0.3, 2); s.work = s.hz = s.trim = s.brake = s.scull = 0; s.amp = 0.02; s.headBend = s.tailBend = 0;
+    s.drift = [0, 0]; s.shove = [0, 0, 0]; s.beatAt = rand(0, 99); s.breath = rand(0, 9); s.way = 0; s.bed = null; s.quick = clamp(Math.sqrt(40 / s.len), 0.6, 2.1) * SWIM.lively;
+  },
+  /** What a fish keeps clear of: glass, others and solid things. Adds to the direction it wants to go. */
+  avoid(s, way, T) {
+    const { W, D, top: H } = T, L = s.len, fx = Math.cos(s.nose), fz = -Math.sin(s.nose), ahead = L * 0.46 + s.v * 0.75, x = s.x + fx * ahead, z = s.z + fz * ahead, y = s.y + Math.sin(s.pitch) * ahead, m = 7 + L * 0.12;
+    const over = (v, max) => clamp((v - max) / m, 0, 1.6); way[0] += over(-x, W / 2 - 4) - over(x, W / 2 - 4); way[2] += over(-z, D - 4) - over(z, -3); way[1] += (over(-y, -T.floorY(s.z) - 3) - over(y, H - 3)) * 0.6;
+    for (const r of T.rocks) { if (r.d === s.visit) continue; const rx = r.rx + L * 0.10, ry = r.ry + s.tall * 0.45, rz = r.rz + L * 0.07 + 2; for (const k of [0.45, 1]) { const px = (s.x + fx * ahead * k - r.x) / rx, py = (s.y + (y - s.y) * k - r.y) / ry, pz = (s.z + fz * ahead * k - r.z) / rz, e = Math.hypot(px, py, pz); if (e < 1.25) { const p = (1.25 - e) * 1.9 / (e + 0.05); way[0] += px * p * 0.7; way[1] += Math.max(py, 0.15) * p; way[2] += pz * p; } } }
+  },
+  /** Fish make room for each other, gently: they steer apart, and nudge the water between them when they are nearly still. */
+  crowd(list, dt) {
+    for (const s of list) { s.apart = s.apart || [0, 0, 0]; s.apart.fill(0); }
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j], L = a.len + b.len, kin = a.f.id === b.f.id && a.len < 34, rx = L * (kin ? 0.40 : 0.50), dx = a.x - b.x; if (Math.abs(dx) > rx * 1.5) continue; const ry = (a.tall + b.tall) * (kin ? 0.75 : 0.72), dy = a.y - b.y; if (Math.abs(dy) > ry * 1.5) continue; const rz = L * 0.15 + 5, dz = a.z - b.z, e = Math.hypot(dx / rx, dy / ry, dz / rz); if (e > 1.5) continue;
+      const p = (1.5 - e) / (e + 0.12), ux = dx / rx * p * 0.5, uy = (dy / ry + (dy === 0 ? 0.01 : 0)) * p, uz = (dz / rz + (i % 2 ? 0.05 : -0.05)) * p, wa = b.len / L * 2, wb = a.len / L * 2; a.apart[0] += ux * wa; a.apart[1] += uy * wa; a.apart[2] += uz * wa; b.apart[0] -= ux * wb; b.apart[1] -= uy * wb; b.apart[2] -= uz * wb;
+    }
+    for (const s of list) for (let k = 0; k < 3; k++) { s.apart[k] = clamp(s.apart[k], -1.6, 1.6); s.shove[k] = this.ease(s.shove[k], s.apart[k] * (1.6 + s.len * (k === 1 ? 0.012 : 0.020)), 2.4, dt); if (s.hold > 0.3 && s.apart[0] ** 2 + s.apart[1] ** 2 + s.apart[2] ** 2 > 0.5) { s.press = (s.press || 0) + dt; if (s.press > 0.9) { s.press = 0; s.hold = 0.01; } } else s.press = 0; }
+  },
+  /** One moment of swimming. aim = { x, y, z, speed } or null to hover; face = where to look while hovering. */
+  step(s, dt, aim, T) {
+    const g = s.gait, L = s.len, q = s.quick, E = this.ease, t = T.time, dash = s.scare > 0; let wish = 0, look = s.nose, climb = 0, level = 0;
+    if (Math.abs(s.yaw - s.nose) > 3) { s.nose = s.rear = s.yaw; }
+    // Where to? Straight for the goal, a little dreamily, and around whatever is in the way
+    if (aim) {
+      const dx = aim.x - s.x, dy = aim.y - s.y, dz = aim.z - s.z, flat = Math.hypot(dx, dz) || 1, way = [dx / flat, clamp(dy / Math.max(flat, L * 0.6), -0.8, 0.8), dz / flat]; this.avoid(s, way, T); for (let k = 0; k < 3; k++) way[k] += clamp(s.apart ? s.apart[k] : 0, -1, 1) * 0.55;
+      wish = aim.speed; level = dy; look = Math.atan2(-way[2], way[0]) + (Math.sin(t * 0.41 + s.beatAt) * 0.13 + Math.sin(t * 0.93 + s.beatAt * 2.3) * 0.07) * (dash ? 0 : 1); climb = clamp(Math.atan(way[1]), -0.62, 0.56);
+    } else if (s.face !== null && s.face !== undefined) look = s.face; else look = Math.cos(s.nose) >= 0 ? 0.14 * Math.sin(s.beatAt) : Math.PI - 0.14 * Math.sin(s.beatAt);
+    if (s.dig > 0) climb = -0.50; else if (s.sip > 0) { s.sip -= dt; climb = 0.42; }
+
+    // The nose turns: gathers speed, and slows down again before it points the right way
+    let off = angleDiff(s.nose, look); if (Math.abs(off) > 2.1) { if (!s.way) { const room = clamp((s.z + T.D / 2) / (T.D / 2), -1, 1); s.way = Math.abs(off) > 2.5 ? (room > 0 ? 1 : -1) * (Math.cos(s.nose) >= 0 ? 1 : -1) : Math.sign(off); } } else if (Math.abs(off) < 1.5) s.way = 0; if (s.way && Math.sign(off) !== s.way) off += s.way * TAU;          // a turn right round goes through the side with more room
+    const pace = clamp(s.v / (L * 0.5), 0, 1), most = (aim ? 0.80 + 1.35 * pace : 0.62) * q * SWIM.turns * (dash ? 3.4 : 1), k = (dash ? 15 : 5.5) * Math.sqrt(q); s.spinTo = E(s.spinTo, clamp(off * 2.0 * Math.sqrt(q), -most, most), k, dt); s.spin = E(s.spin, s.spinTo, k, dt); s.nose += s.spin * dt;
+    s.tiltTo = E(s.tiltTo, clamp((climb - s.pitch) * 2.2, -1.1, 1.1) * Math.min(1.3, q), 4.5, dt); s.tilt = E(s.tilt, s.tiltTo, 4.5, dt); s.pitch += s.tilt * dt;
+    // ... and the body follows, the tail last
+    const follow = (2.1 * q + 2.3 * s.v / L) * (dash ? 2 : 1); s.yaw = E(s.yaw, s.nose, follow, dt); s.rear = E(s.rear, s.yaw, follow * 1.05, dt); const bend = g.bend * SWIM.bend; s.headBend = clamp((s.nose - s.yaw) * bend, -0.75, 0.75); s.tailBend = clamp((s.rear - s.yaw) * bend, -1.15, 1.15);
+
+    // Beat, beat, glide
+    const turning = Math.abs(off) > 0.55; if (aim && turning) wish = Math.max(wish * 0.72, L * 0.16); const need = aim ? wish * (g.glide[1] > 0 ? 1.24 : 1.05) : 0;
+    if (!aim) { s.on = false; s.left = 0; } else if (s.on) { s.left -= s.hz * dt; if (s.left <= 0 && !turning && !dash && s.v > need * 0.82) { s.on = false; s.left = rand(g.glide[0], g.glide[1]) * SWIM.glide * clamp(L / 45, 0.6, 1.35); } } else { s.left -= dt; if (s.left <= 0 || turning || dash || s.v < wish * 0.52) { s.on = true; s.left = rand(g.beats[0], g.beats[1]); } }
+    s.work = E(s.work, s.on ? 1 : 0, s.on ? 7 : 4, dt); const short = clamp(1 - s.v / (need || 1), 0, 1), tooFast = s.v > need * 1.15 + 1; s.brake = E(s.brake, tooFast ? 1 : 0, 3.5, dt);
+    s.v += (Math.max(0, need - s.v) * s.work * (dash ? 6 : 1.7 * Math.sqrt(q)) - s.v * (0.42 * Math.sqrt(q) * (1 - s.work) + s.brake * 0.95)) * dt;
+    const hz = aim ? (s.on ? clamp(s.v / (L * 0.66) + 0.42 * q + short * 0.9 * q, 0.5 * q, dash ? 7 : 3.6) : 0.35 * q) : 0.55 * q; s.hz = E(s.hz, hz, 5, dt); s.phase += s.hz * TAU * dt; s.amp = E(s.amp, g.sweep * SWIM.sweep * (aim ? 0.013 + s.work * (0.064 + 0.044 * short + (dash ? 0.03 : 0)) : 0.021), s.on ? 5.5 : 3, dt);
+
+    // Go where the nose points. The swim bladder helps with the last bit up or down; the current carries small fish along
+    const surge = 1 + 0.09 * s.work * Math.cos(s.phase * 2), v = s.v * surge, to = s.yaw + s.headBend * 0.25, cp = Math.cos(s.pitch), hx = Math.cos(to) * cp, hy = Math.sin(s.pitch), hz_ = -Math.sin(to) * cp;
+    s.trim = E(s.trim, aim ? clamp(level, -1, 1) * (0.6 + L * 0.012) : Math.sin(t * 0.7 + s.beatAt) * 0.9, 1.6, dt); tide.at(s.x, s.y); { const own = clamp(tide.u * hx + tide.v * hy, 0, s.v * 1.5), loose = clamp(13 / L, 0.03, 0.42); s.drift[0] = E(s.drift[0], (tide.u - hx * own) * loose, 1.8, dt); s.drift[1] = E(s.drift[1], (tide.v - hy * own) * loose * 0.6, 1.8, dt); }
+    s.x += (hx * v + s.drift[0] + s.shove[0]) * dt; s.y += (hy * v + s.trim + s.drift[1] + s.shove[1]) * dt; s.z += (hz_ * v + s.shove[2]) * dt;
+
+    // The glass, the gravel and the surface give way softly
+    const tip = L * 0.46, nx = Math.cos(s.nose) * tip, nz = -Math.sin(s.nose) * tip, bx = -Math.cos(s.rear) * tip, bz = Math.sin(s.rear) * tip, soft = 1 - Math.exp(-dt * 5), inX = T.W / 2 - 2, fix = (lo, hi, a, b) => { const p = Math.max(a, b), m = Math.min(a, b), up = Math.max(0, lo - m), dn = Math.max(0, p - hi); return up && dn ? (up - dn) / 2 : up - dn; };
+    s.x += fix(-inX, inX, s.x + nx, s.x + bx) * soft; s.z += fix(-T.D + 1, -1.5 - L * 0.05, s.z + nz, s.z + bz) * soft; s.x = clamp(s.x, -T.W * 0.5, T.W * 0.5); s.z = clamp(s.z, -T.D, -2);
+    const bed = T.ground(s.x, s.z); s.bed = s.bed === null ? bed : E(s.bed, bed, 3, dt); const lean = Math.abs(Math.sin(s.pitch)) * L * 0.30, low = s.bed + s.tall * 0.52 + lean * (s.dig > 0 ? 0.55 : 0.8), high = T.top - 1.5 - s.tall * 0.40 - (s.sip > 0 ? lean * 0.4 : lean * 0.8); s.y += (low > high ? (low + high) / 2 - s.y : Math.max(0, low - s.y) - Math.max(0, s.y - high)) * soft;
+
+    // Fins: folded back at speed, spread to brake, paddling in turn while hovering. And the gills never stop
+    const idle = 1 - clamp(s.v / (L * 0.28), 0, 1), row = Math.sin(t * (3.4 + 2.4 * q) + s.beatAt); s.flap = E(s.flap, clamp(0.08 + idle * 0.42 + s.brake * 0.75 + Math.abs(s.spin) * 0.14 + (g.paddle || 0) * (1 - s.work) * 0.35 + row * (0.10 + 0.20 * idle), 0, 1.15), 9, dt); s.scull = E(s.scull, clamp(row * idle * 0.34 - s.spin * 0.30, -0.6, 0.6), 8, dt);
+    s.roll = E(s.roll, clamp(-s.spin * 0.13, -0.24, 0.24) + Math.sin(t * 0.6 + s.beatAt) * 0.025, 3, dt); s.breath += dt * (3.4 + 2.2 * q + s.work * 1.6);
+    return bed;
+  },
+};
+
+/* =====================================================================
    9e. AQUARIUM - the fish you keep: how they live, the camera, visitors, the nest
    ===================================================================== */
 const BOTTOM = 'channel bullhead flathead bluecat wels starry burbot eel sturgeon darter tench'.split(' '), UPPER = 'shiner killi dace gar rshiner roach glass butterfly rainbow'.split(' ');
@@ -4499,7 +4608,7 @@ function hatch() {
 }
 
 const tank = {
-  open: false, watch: false, idle: 0, edit: false, picked: null, card: null, focus: null, swim: [], bubbles: [], motes: [], dust: [], guests: [], guestIn: 5, finger: null, jobs: [], time: 0, day: 0.3, q: 2, slow: 0, frames: 0, span: 0, sleepAt: 0, asleep: false, jarT: 0, sayT: 0,
+  open: false, watch: false, idle: 0, edit: false, picked: null, card: null, focus: null, swim: [], rocks: [], bubbles: [], motes: [], dust: [], guests: [], guestIn: 5, finger: null, jobs: [], time: 0, day: 0.3, q: 2, slow: 0, frames: 0, span: 0, sleepAt: 0, asleep: false, jarT: 0, sayT: 0,
   eye: { x: 0, y: 0 }, top: 1, low: 0, cam: { x: 0, y: 0, zoom: 1 }, shot: { t: 0, kind: 'wide', x: 0, y: 0, zoom: 1.08 }, W: 1, H: 1, D: 1, dist: 1, px: 1,
   get T() { return TANKS[save.tank.at]; },
   floorY(z) { return -z * this.T.slope; },
@@ -4526,8 +4635,8 @@ const tank = {
   /* ---------- Fish ---------- */
   newcomer(f) {
     const sp = speciesById[f.id], look = LOOKS[f.id], len = Math.min(fishLength(f.kg, sp) * 1.26, this.W * 0.60, this.top * 0.62 / (sp.tall * 1.2)), left = Math.random() < 0.5, low = BOTTOM.includes(f.id), high = UPPER.includes(f.id);
-    const s = { f, sp, len, tall: len * sp.tall * 1.2, mood: moodOf(f), layer: low ? [0.05, 0.26] : high ? [0.42, 0.84] : [0.16, 0.76], x: rand(-0.42, 0.42) * this.W, y: 0, z: -rand(0.1, 0.85) * this.D, yaw: left ? 0 : Math.PI, pitch: 0, roll: 0, v: 0, turn: 0, phase: rand(0, 9), curve: 0, flap: 0, gx: 0, gy: 0, gazeIn: 1, goal: null, path: [], hold: rand(0, 3), then: null, scare: 0, cruise: (8 + len * 0.26) * (look.tail === 'veil' || look.tail === 'flow' ? 0.72 : 1) * lerp(0.85, 1.2, traitsOf(seedOf(f)).pose), zoom: 1 };
-    s.y = this.height(s, rand(0, 1)); return s;
+    const s = { f, sp, len, tall: len * sp.tall * 1.2, mood: moodOf(f), layer: low ? [0.05, 0.26] : high ? [0.42, 0.84] : [0.16, 0.76], x: rand(-0.42, 0.42) * this.W, y: 0, z: -rand(0.1, 0.85) * this.D, yaw: left ? 0 : Math.PI, pitch: 0, roll: 0, v: 0, turn: 0, phase: rand(0, 9), flap: 0, gx: 0, gy: 0, gazeIn: 1, goal: null, path: [], hold: rand(0, 3), then: null, scare: 0, cruise: (8 + len * 0.26) * (look.tail === 'veil' || look.tail === 'flow' ? 0.72 : 1) * lerp(0.85, 1.2, traitsOf(seedOf(f)).pose), zoom: 1 };
+    s.y = this.height(s, rand(0, 1)); swimming.begin(s); return s;
   },
   /** A height inside the water this fish likes, 0..1. */
   height(s, k) { const base = this.ground(s.x, s.z) + s.tall * 0.62; return clamp(base + lerp(s.layer[0], s.layer[1], k) * (this.top - base), base, this.top - 5 - s.tall * 0.5); },
@@ -4540,13 +4649,17 @@ const tank = {
   spot(d) { const A = DECOR[d.k], h = this.tall(d), size = SCULPT[d.k] && SCULPT[d.k].size, w = h * (size ? size[0] * 2 : { eelgrass: 0.44, fern: 1.1, redleaf: 0.6, lotus: 0.9, glowkelp: 0.4, lily: 1.2 }[d.k] || (art => art.width / art.height)(decorPic(d.k))), deep = size ? h * size[1] : A.plant ? h * 0.16 : 5, m = Math.max(0, this.W / 2 - w * 0.47); return { h, w, deep, x: clamp(d.x * this.W / 2, -m, m), z: clamp(-d.z * this.D, -(this.D - deep * 0.9 - 2), -deep * 0.95 - 3) }; },
   /** A puff of the finest gravel. */
   puff(x, z, n, power = 1) { const y = this.ground(x, z); for (let i = 0; i < n && this.dust.length < 160; i++) this.dust.push({ x: x + rand(-5, 5) * power, y: y + rand(0, 3), z: z + rand(-4, 4) * power, vx: rand(-9, 9) * power, vy: rand(5, 17) * power, r: rand(1.6, 4.2) * Math.sqrt(power), t: 0, life: rand(1.6, 3.6) }); },
-  /** Decide what to do next. */
+  /** Decide what to do next. Climbs are never steeper than a fish can swim: it takes a detour. */
   plan(s) {
+    s.visit = null; this.choose(s); const g = s.goal; if (!g || g.fast) return; const flat = Math.hypot(g.x - s.x, g.z - s.z), rise = Math.abs(g.y - s.y); if (rise < flat * 0.55 + s.len * 0.3) return;
+    const far = Math.min(this.W * 0.42 - s.len * 0.4, (rise * 1.5 - flat) * 0.6 + flat * 0.5 + s.len * 0.5), way = s.x + Math.sign(Math.cos(s.nose)) * far; if (far < s.len * 0.4) return; const lim = this.W / 2 - s.len * 0.5 - 4; s.path.unshift(g); s.goal = { x: clamp(way, -lim, lim), y: (s.y + g.y) / 2, z: clamp(s.z + rand(-0.16, 0.16) * this.D, -this.D + 8 + s.len * 0.1, -8 - s.len * 0.1), slow: g.slow };
+  },
+  choose(s) {
     const { W, D, top: H } = this, night = this.light.night > 0.6, m = s.mood, R = room().decor, roll = Math.random(), place = (x, y, z, extra) => ({ x, y, z, ...extra }); s.path.length = 0; s.then = null; s.face = null;
     if (this.finger && !this.edit && this.finger.t > 0.25 && ['curious', 'playful', 'bold'].includes(m)) { s.goal = null; s.hold = 0.1; return; }
     if (night && Math.random() < 0.6 || roll < (m === 'lazy' ? 0.42 : m === 'dreamy' ? 0.3 : 0.14)) { s.goal = place(s.x + rand(-20, 20), night ? this.height(s, rand(0, 0.2)) : s.y + rand(-6, 6), s.z, { slow: 0.4 }); s.then = { hold: rand(4, 11) * (night ? 1.8 : 1) }; return; }
     if (R.length && Math.random() < (m === 'playful' || m === 'shy' ? 0.62 : 0.42)) {
-      const d = R[Math.floor(Math.random() * R.length)], A = DECOR[d.k], { h, w, x, z, deep } = this.spot(d), fy = this.floorY(z), way = s.x < x ? 1 : -1, fits = s.tall < h * 0.42;
+      const d = R[Math.floor(Math.random() * R.length)], A = DECOR[d.k], { h, w, x, z, deep } = this.spot(d), fy = this.floorY(z), way = s.x < x ? 1 : -1, visit = s.visit = d, fits = s.tall < h * 0.42;
       const near = y => clamp(y, this.floorY(z) + s.tall * 0.6, H - 4 - s.tall * 0.5);
       if (A.use === 'through' && fits) { const y = near(fy + h * 0.36); s.goal = place(x - way * (w * 0.62 + s.len * 0.6), y, z + 2); s.path.push(place(x - way * w * 0.1, y, z - 1.5), place(x + way * (w * 0.62 + s.len * 0.7), y, z + 3)); return; }
       if (A.use === 'cave' && s.tall < h * 0.8) { const out = Math.random() < 0.5 ? -1 : 1; s.goal = place(x + out * w * 0.3, near(fy + h * 0.36), z - deep * 0.15, { slow: 0.7 }); s.then = { puff: d, hold: rand(5, 13) * (m === 'shy' ? 1.6 : 1), face: out > 0 ? 0 : Math.PI }; return; }
@@ -4555,43 +4668,53 @@ const tank = {
       if (A.use === 'look') { s.goal = place(x - way * (w * 0.5 + s.len * 0.66), near(fy + h * 0.55), z + deep * 0.5, { slow: 0.8 }); s.then = { hold: rand(3, 7), face: way > 0 ? 0 : Math.PI }; return; }
       if (A.use === 'under') { s.goal = place(x + rand(-0.3, 0.3) * w, H - Math.min(h * 0.4, 26) - s.tall * 0.6, z, { slow: 0.7 }); s.then = { hold: rand(3, 8) }; return; }
       if (A.use === 'ride') { const y = near(fy + 26); s.goal = place(x, y, z); for (let i = 1; i <= 3; i++) s.path.push(place(x + (i % 2 ? 1 : -1) * s.len * 0.5, near(lerp(y, H * 0.86, i / 3)), z + (i % 2 ? 4 : -4), { fast: 1.5 })); return; }
-      if (A.use === 'play' && s.len > 16) { s.goal = place(x + (d.ox || 0) - way * s.len * 0.4, near(fy + (d.oy || 0) + h * 0.5), z, { fast: 1.7 }); s.then = { bump: d, way }; return; }
+      if (A.use === 'play' && s.len > 16 && visit) { s.goal = place(x + (d.ox || 0) - way * s.len * 0.4, near(fy + (d.oy || 0) + h * 0.5), z, { fast: 1.7 }); s.then = { bump: d, way }; return; }
     }
     if (m === 'bold' && Math.random() < 0.34 || m === 'curious' && Math.random() < 0.16) { s.goal = place(rand(-0.25, 0.25) * W, H * rand(0.35, 0.65), -s.len * 0.55 - 6, { slow: 0.8 }); s.then = { hold: rand(3, 6), face: -Math.PI / 2 + rand(-0.35, 0.35) }; return; }         // nose to the glass
     if (Math.random() < (UPPER.includes(s.f.id) ? 0.16 : BOTTOM.includes(s.f.id) ? 0.01 : 0.05) && !night) { const x = rand(-0.36, 0.36) * W; s.goal = place(x, H - 2 - s.tall * 0.42, -rand(0.15, 0.75) * D, { slow: 0.8 }); s.then = { sip: 1, hold: rand(0.4, 1.1) }; return; }                                        // up to the surface for a sip of air
     if (BOTTOM.includes(s.f.id) && Math.random() < 0.34) { const z = -rand(0.12, 0.85) * D; s.goal = place(rand(-0.42, 0.42) * (W - s.len), this.floorY(z) + s.tall * 0.5, z, { slow: 0.7 }); s.then = { dig: 1, hold: rand(1.5, 4) }; return; }                                                       // and down, to root about in the gravel
     if (m === 'playful' && this.swim.length > 1 && Math.random() < 0.3) { s.chase = this.swim[Math.floor(Math.random() * this.swim.length)]; s.chaseT = rand(3, 6); if (s.chase !== s) return; }
-    const far = Math.random() < 0.8 ? (s.x > 0 ? -1 : 1) : (s.x > 0 ? 1 : -1), z = -rand(0.08, 0.86) * D, spread = this.W * 0.48; const old = s.z; s.z = z; const y = this.height(s, Math.random()); s.z = old; s.goal = place(far * rand(0.25, 1) * Math.max(10, spread - s.len * 0.4), y, z);
+    // Otherwise simply swim on: of a few places, the one that lies most naturally on its way
+    s.visit = null; const lim = Math.max(6, W / 2 - s.len * 0.5 - 5), old = s.z; let best = null, least = 1e9; for (let i = 0; i < 6; i++) { const z = -rand(0.08, 0.9) * D, x = rand(-1, 1) * lim; s.z = z; const y = this.height(s, Math.random()); s.z = old; const dx = x - s.x, dz = z - s.z, flat = Math.hypot(dx, dz), cost = Math.abs(angleDiff(s.nose, Math.atan2(-dz, dx))) * 0.9 + (flat < s.len * 1.1 ? 2.5 : 0) + Math.abs(y - s.y) / (flat + 1) * 1.5 + Math.random() * 1.3 - flat / W * 0.8 + Math.abs(dz) / (flat + 1) * 1.5; if (cost < least) { least = cost; best = place(x, y, z); } } s.goal = best;
   },
   moveFish(s, dt, leader, slot) {
-    const { W, D, top: H } = this, x0 = s.x, y0 = s.y; let goal = s.goal, fast = goal && goal.fast || goal && goal.slow || 1; s.scare = Math.max(0, s.scare - dt);
-    if (this.finger && !this.edit && !this.finger.swipe && this.finger.t > 0.25 && !s.scare && ['curious', 'playful', 'bold'].includes(s.mood)) { const p = this.at(this.finger.x, this.finger.y, -10 - s.len * 0.4), a = s.f.n * 2.4 + this.time * 0.35, q = 15 + s.len * 0.55; goal = { x: p.x + Math.cos(a) * q, y: clamp(p.y + Math.sin(a) * q * 0.6, 14, H - 5), z: -10 - s.len * 0.5 - (s.f.n % 5) * 7 }; fast = 1.5; s.hold = 0; }
-    else if (s.chaseT > 0 && s.chase) { s.chaseT -= dt; const c = s.chase; goal = { x: c.x - Math.cos(c.yaw) * (c.len + s.len) * 0.6, y: c.y, z: c.z + 5 }; fast = 1.35; }
-    else if (leader && leader !== s && !s.scare) { const row = 1 + slot % 7, k = Math.floor(slot / 7); goal = { x: leader.x - Math.cos(leader.yaw) * leader.len * (0.55 * row + 0.25 * Math.sin(slot * 9 + this.time * 0.3)), y: leader.y + Math.sin(slot * 2.4) * leader.len * (0.5 + row * 0.17) + Math.sin(this.time * 0.7 + slot) * 3, z: leader.z + Math.cos(slot * 2.4) * leader.len * 0.55 + (k - 0.5) * 8 }; const gap = Math.hypot(goal.x - s.x, goal.y - s.y, goal.z - s.z); fast = clamp(gap / (s.len * 0.9), leader.v < 4 ? 0 : 0.55, 2.2) * (leader.cruise / s.cruise); if (gap < s.len * 0.35 && leader.v < 5) goal = null; s.hold = 0; }
+    const { top: H } = this, x0 = s.x, y0 = s.y; let goal = s.goal, speed = goal && goal.fast || goal && goal.slow || 1; s.scare = Math.max(0, s.scare - dt);
+    if (this.finger && !this.edit && !this.finger.swipe && this.finger.t > 0.25 && !s.scare && ['curious', 'playful', 'bold'].includes(s.mood)) { const p = this.at(this.finger.x, this.finger.y, -10 - s.len * 0.4), a = s.f.n * 2.4 + this.time * 0.35, q = 15 + s.len * 0.55; goal = { x: p.x + Math.cos(a) * q, y: clamp(p.y + Math.sin(a) * q * 0.6, 14, H - 5), z: -10 - s.len * 0.5 - (s.f.n % 5) * 7 }; speed = 1.5; s.hold = 0; s.visit = null; }
+    else if (s.chaseT > 0 && s.chase) { s.chaseT -= dt; const c = s.chase; goal = { x: c.x - Math.cos(c.yaw) * (c.len + s.len) * 0.6, y: c.y, z: c.z + Math.sin(c.yaw) * (c.len + s.len) * 0.6 + 4 }; speed = 1.35; }
+    else if (leader && leader !== s && !s.scare) { goal = this.withShoal(s, leader, slot); speed = goal ? goal.fast : 1; s.hold = 0; }
     else if (s.hold > 0) { s.hold -= dt; goal = null; if (s.hold <= 0) this.plan(s); }
-    else if (!goal) this.plan(s);
-    let want = 0, rate = 0, dy = 0;
+    else if (!goal) { this.plan(s); goal = s.goal; speed = goal && goal.fast || goal && goal.slow || 1; }
+    let aim = null;
     if (goal) {
-      const dx = goal.x - s.x, dz = goal.z - s.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, goal.y - s.y); dy = goal.y - s.y; const yaw = Math.atan2(-dz, dx), off = angleDiff(s.yaw, yaw);
-      rate = clamp(off * 2.2, -1, 1) * clamp(64 / s.len, 0.75, 2.6) * (s.scare ? 2 : 1); want = s.cruise * fast * (Math.abs(off) > 1.3 ? 0.35 : 1) * clamp(d / (s.len * 0.8), 0.25, 1) * (s.scare ? 4.2 : 1) * lerp(1, 0.55, this.light.night) * (0.82 + 0.3 * Math.sin(this.time * 0.9 + s.f.n * 1.7));
-      if (goal === s.goal && d < Math.max(7, s.len * 0.32)) { if (s.path.length) s.goal = s.path.shift(); else { const t = s.then; s.goal = null; s.hold = t && t.hold || rand(0, 0.8); s.face = t && t.face !== undefined ? t.face : null; if (t && t.bump) this.bump(t.bump, t.way); if (t && t.sip) { const nose = s.len * 0.42; tide.poke(s.x + Math.cos(s.yaw) * nose, s.z - Math.sin(s.yaw) * nose, 4 + s.len * 0.05, -1.5); for (let i = 0; i < 3; i++) this.bubble(s.x + Math.cos(s.yaw) * nose, H - 4 - i * 2, s.z, rand(0.7, 1.4)); } if (t && t.dig) { s.dig = s.hold; } if (t && t.puff && Math.random() < 0.8) { const at = this.spot(t.puff); for (let i = 0; i < 7; i++) this.bubble(at.x + rand(-0.25, 0.25) * at.w, this.floorY(at.z) + at.h * 0.45, at.z + rand(0, 4), rand(0.7, 2)); this.puff(at.x, at.z + at.deep * 0.6, 5, 0.8); } s.then = null; } }
-      else if (goal === s.goal && (s.stuck = (s.stuck || 0) + dt) > 16) { s.goal = null; s.stuck = 0; } if (goal !== s.goal) s.stuck = 0;
-    } else { const side = s.face !== null && s.face !== undefined ? s.face : Math.cos(s.yaw) >= 0 ? 0.12 : Math.PI - 0.12; rate = clamp(angleDiff(s.yaw, side) * 1.6, -1, 1); }
-    s.turn += (rate - s.turn) * Math.min(1, dt * 4); s.yaw += s.turn * dt; s.v += (want - s.v) * Math.min(1, dt * (want > s.v ? 2.2 : 1.1)); const lift = goal ? clamp(dy / (s.len * 1.9), -0.4, 0.4) : 0; s.pitch += ((s.v > 3 ? lift : 0) - s.pitch) * Math.min(1, dt * 2.4);
-    s.x += Math.cos(s.yaw) * s.v * Math.cos(s.pitch) * dt; s.z -= Math.sin(s.yaw) * s.v * Math.cos(s.pitch) * dt; s.y += (Math.sin(s.pitch) * s.v + clamp(dy, -1, 1) * (goal ? 5 : 0) + Math.sin(this.time * 0.8 + s.f.n) * 1.1) * dt;
-    tide.at(s.x, s.y); { const loose = clamp(15 / s.len, 0.04, 0.55) * dt; s.x += tide.u * loose; s.y += tide.v * loose * 0.7; }                         // small fish are carried along by the current
-    const flat = Math.abs(Math.cos(s.yaw)), out = Math.abs(Math.sin(s.yaw)), wide = Math.max(4, W / 2 - s.len * (0.05 + 0.44 * flat) - 2), front = -(3 + s.len * (0.07 + 0.30 * out)), back = -D + 3 + s.len * (0.05 + 0.40 * out); s.x += (clamp(s.x, -wide, wide) - s.x) * Math.min(1, dt * 14); s.z = front > back ? clamp(s.z, back, front) : (front + back) / 2;
-    const bed = this.ground(s.x, s.z), roof = H - 1.5 - s.tall * 0.40; s.y = clamp(s.y, Math.min(roof, bed + s.tall * 0.54), roof); if (dt > 0) this.stir(s, (s.x - x0) / dt, (s.y - y0) / dt, bed, dt);
-    const effort = clamp(s.v / (s.len * 0.75), 0, 1.6); s.phase += dt * (2 + effort * 9 * clamp(46 / s.len, 0.7, 1.5)); s.amp = 0.018 + 0.052 * Math.min(1.25, effort); s.curve += (-s.turn * 0.13 - s.curve) * Math.min(1, dt * 5); s.flap = effort < 0.35 ? 0.5 + 0.45 * Math.sin(this.time * 4.6 + s.f.n) : 0.16 + 0.1 * Math.sin(this.time * 3 + s.f.n); s.roll = Math.sin(this.time * 0.6 + s.f.n * 2) * 0.05 - s.turn * 0.07;
-    if ((s.gazeIn -= dt) < 0) { s.gazeIn = rand(0.6, 3.2); s.tx = rand(-1, 1); s.ty = rand(-0.7, 0.7); } s.gx += ((s.tx || 0) - s.gx) * Math.min(1, dt * 9); s.gy += ((s.ty || 0) - s.gy) * Math.min(1, dt * 9); if (Math.random() < dt * 0.02) this.bubble(s.x + Math.cos(s.yaw) * s.len * 0.45, s.y, s.z, rand(0.6, 1.3));
+      const d = Math.hypot(goal.x - s.x, goal.y - s.y, goal.z - s.z), stops = goal === s.goal && !s.path.length && s.then; aim = { x: goal.x, y: goal.y, z: goal.z, speed: s.cruise * speed * (stops ? clamp(d / (s.len * 1.1), 0.3, 1) : 1) * (s.scare ? 4.2 : 1) * lerp(1, 0.55, this.light.night) };
+      if (goal === s.goal && d < Math.max(5, stops ? s.len * 0.26 : s.len * 0.30 + s.v * 0.4)) this.arrive(s); else if (goal === s.goal && (s.stuck = (s.stuck || 0) + dt) > 14) { s.goal = null; s.path.length = 0; s.stuck = 0; } if (goal !== s.goal) s.stuck = 0;
+    }
+    const bed = swimming.step(s, dt, aim, this); if (dt > 0) this.stir(s, (s.x - x0) / dt, (s.y - y0) / dt, bed, dt);
+    if ((s.gazeIn -= dt) < 0) { s.gazeIn = rand(0.6, 3.2); s.tx = rand(-1, 1); s.ty = rand(-0.7, 0.7); } s.gx += ((s.tx || 0) + clamp(s.spin, -1, 1) * 0.5 - s.gx) * Math.min(1, dt * 9); s.gy += ((s.ty || 0) - s.gy) * Math.min(1, dt * 9); if (Math.random() < dt * 0.02) this.bubble(s.x + Math.cos(s.yaw) * s.len * 0.45, s.y, s.z, rand(0.6, 1.3));
+  },
+  /** A fish reaches the place it was going to: on to the next bend, or do what it came for. */
+  arrive(s) {
+    if (s.path.length) { s.goal = s.path.shift(); return; } const t = s.then; s.goal = s.then = null; s.hold = t && t.hold || (Math.random() < (s.mood === 'lazy' ? 0.6 : 0.3) ? rand(0.8, 3.2) : 0); s.face = t && t.face !== undefined ? t.face : null; if (!t) return;
+    if (t.bump) this.bump(t.bump, t.way); if (t.dig) s.dig = s.hold;
+    if (t.sip) { const nose = s.len * 0.42; s.sip = s.hold; tide.poke(s.x + Math.cos(s.yaw) * nose, s.z - Math.sin(s.yaw) * nose, 4 + s.len * 0.05, -1.5); for (let i = 0; i < 3; i++) this.bubble(s.x + Math.cos(s.yaw) * nose, this.top - 4 - i * 2, s.z, rand(0.7, 1.4)); }
+    if (t.puff && Math.random() < 0.8) { const at = this.spot(t.puff); for (let i = 0; i < 7; i++) this.bubble(at.x + rand(-0.25, 0.25) * at.w, this.floorY(at.z) + at.h * 0.45, at.z + rand(0, 4), rand(0.7, 2)); this.puff(at.x, at.z + at.deep * 0.6, 5, 0.8); }
+  },
+  /** Swimming in a shoal: keep near your place, point the same way as the fish around you, and match their speed. */
+  withShoal(s, leader, slot) {
+    const row = 1 + slot % 7, k = Math.floor(slot / 7), L = leader.len, turn = leader.rear, back = L * (0.50 * row + 0.22 * Math.sin(slot * 9 + this.time * 0.3)), side = Math.cos(slot * 2.4) * L * 0.55 + (k - 0.5) * 8, x = leader.x - Math.cos(turn) * back + Math.sin(turn) * side, z = leader.z + Math.sin(turn) * back + Math.cos(turn) * side, y = leader.y + Math.sin(slot * 2.4) * L * (0.5 + row * 0.17) + Math.sin(this.time * 0.7 + slot) * 3;
+    const calm = !leader.goal; let hx = 0, hz = 0, pace = 0, n = 0; for (const o of this.swim) if (o !== s && o.f.id === s.f.id) { const near = 1 / (1 + Math.pow(Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) / (s.len * 2.2), 2)); hx += Math.cos(o.yaw) * near; hz -= Math.sin(o.yaw) * near; pace += o.v * near; n += near; } if (n) { hx /= n; hz /= n; pace /= n; }
+    const dx = x - s.x, dy = y - s.y, dz = z - s.z, gap = Math.hypot(dx, dy, dz), far = smooth(0.8, 3.2, gap / s.len), ahead = (dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw)) / s.len, passed = clamp(0.4 - ahead, 0, 1) * (1 - smooth(2.5, 5, gap / s.len)); if (calm && gap < s.len * (s.settled ? 5 : 2.6)) { s.settled = true; s.face = Math.cos(leader.yaw) >= 0 ? 0.15 * Math.sin(slot) : Math.PI + 0.15 * Math.sin(slot); return null; } s.settled = false;       // the leader rests, so do the others
+    const pull = lerp(0.35, 1.7, far) * (1 - passed) / (gap || 1), look = s.len * 3,                                                             // ahead of its place? Then no turning back: wait for the others
+          wx = hx * (1.15 - far * 0.8) + dx * pull, wz = hz * (1.15 - far * 0.8) + dz * pull, w = Math.hypot(wx, wz) || 1, steady = lerp(leader.v, pace, 0.3);
+    return { x: s.x + wx / w * look, y: s.y + clamp(dy, -look * 0.6, look * 0.6), z: s.z + wz / w * look, fast: clamp((steady + s.cruise * (0.10 + clamp(ahead, -1, 1.6) * 0.40 + far * (1 - passed) * 0.40) * (calm ? 0.55 : 1)) / s.cruise, 0.20, 2.2) };
   },
   /** What a moving fish does to the water, the surface and the gravel. */
   stir(s, vx, vy, bed, dt) {
-    const k = Math.min(1, dt * 13), v = Math.hypot(vx, vy), side = Math.cos(s.yaw), tail = Math.sin(s.phase) * s.v * 0.9;
+    const k = Math.min(1, dt * 13), v = Math.hypot(vx, vy), side = Math.cos(s.yaw), tail = Math.sin(s.phase) * s.v * 0.9 * s.work;
     if (v > 2) { tide.push(s.x, s.y, vx * 1.15, vy, 4 + s.tall * 0.62, k * 0.75); tide.push(s.x - side * s.len * 0.45, s.y, vx * 0.7, vy + tail, 4 + s.tall * 0.42, k * 0.8); }
     if (v > 14 && this.dust.length < 150 && Math.random() < dt * v * 0.22) this.dust.push({ x: s.x - side * s.len * rand(0.2, 0.5), y: s.y + rand(-0.4, 0.4) * s.tall, z: s.z + rand(-5, 5), vx: 0, vy: 0, r: rand(0.35, 0.8), t: 0, life: rand(1.4, 3), lit: 1 });                          // stirred-up specks glitter in the wake
     const above = this.top - s.y - s.tall * 0.42; if (above < 16 && s.v > 3) tide.poke(s.x + side * s.len * 0.3, s.z, 5 + s.tall * 0.3, -dt * s.v * (1 - above / 16) * 0.34 * clamp(s.len / 40, 0.4, 1.6));       // a wake above a fish near the surface
-    const below = s.y - s.tall * 0.5 - bed; if (s.dig > 0) { s.dig -= dt; s.pitch += (-0.42 - s.pitch) * Math.min(1, dt * 3); if (Math.random() < dt * 5) { const x = s.x + side * s.len * 0.42, z = s.z - Math.sin(s.yaw) * s.len * 0.42; tide.scuff(x, z, 3 + s.tall * 0.22, 0.7); this.puff(x, z, 2, 0.7); } }
+    const below = s.y - s.tall * 0.5 - bed; if (s.dig > 0) { s.dig -= dt; if (Math.random() < dt * 5) { const x = s.x + side * s.len * 0.42, z = s.z - Math.sin(s.yaw) * s.len * 0.42; tide.scuff(x, z, 3 + s.tall * 0.22, 0.7); this.puff(x, z, 2, 0.7); } }
     else if (below < 5 && s.v > 9 && Math.random() < dt * s.v * 0.12) { tide.scuff(s.x - side * s.len * 0.2, s.z, 4 + s.tall * 0.3, 0.35); this.puff(s.x - side * s.len * 0.3, s.z, 2 + Math.floor(s.len / 30), clamp(s.v / 40, 0.5, 1.5)); }
   },
   bump(d, way) { d.vx = way * rand(26, 46); d.vy = rand(26, 48); const at = this.spot(d); this.puff(at.x + (d.ox || 0), at.z, 6, 0.8); sound.nibble(); },
@@ -4644,9 +4767,9 @@ const tank = {
   /* ---------- One frame ---------- */
   frame(raw, dt) {
     if (this.asleep) return; this.time += dt; this.idle += dt; if (this.finger) this.finger.t += dt; this.setLight(dt); this.moveCamera(dt);
-    const lead = {}; for (const id of schoolsIn(save.tank.at)) lead[id] = { who: null, n: 0 };
+    this.rocks = room().decor.filter(d => SCULPT[d.k] && !DECOR[d.k].hang && !['through', 'play', 'ride'].includes(DECOR[d.k].use)).map(d => { const { x, z, h, w, deep } = this.spot(d); return { d, x, y: this.floorY(z) + h * 0.42, z, rx: w * 0.40, ry: h * 0.52, rz: deep * 0.75 }; });      // solid things to swim around
+    swimming.crowd(this.swim, dt); const lead = {}; for (const id of schoolsIn(save.tank.at)) lead[id] = { who: null, n: 0 };
     for (const s of this.swim) { const L = lead[s.f.id]; if (L && !L.who) { L.who = s; this.moveFish(s, dt); } else if (L) this.moveFish(s, dt, L.who, L.n++); else this.moveFish(s, dt); }
-    for (let i = 0; i < this.swim.length; i++) for (let j = i + 1; j < this.swim.length; j++) { const a = this.swim[i], b = this.swim[j], dx = a.x - b.x, q = (a.len + b.len) * 0.34; if (Math.abs(dx) > q) continue; const dy = a.y - b.y, dz = a.z - b.z, t = (a.tall + b.tall) * 0.55; if (Math.abs(dy) > t || Math.abs(dz) > 13) continue; const push = dt * 9, sy = dy >= 0 ? 1 : -1, sz = dz >= 0 ? 1 : -1; a.y += sy * push * 0.6; b.y -= sy * push * 0.6; a.z += sz * push; b.z -= sz * push; }
     this.settle(); for (const d of room().decor) { const A = DECOR[d.k], at = this.spot(d); this.feel(d, at, dt); if (A.bubbles) { const y = this.floorY(at.z) + at.h * (d.k === 'diver' ? 0.98 : 0.7); if (Math.random() < dt * 15 * A.bubbles) this.bubble(at.x + rand(-5, 5) * (A.bubbles < 1 ? 0.3 : 1), y, at.z + 1, rand(0.7, 2.3)); if (A.bubbles === 1) for (let i = 0; i < 4; i++) tide.push(at.x, lerp(y, this.top - 8, i / 4), 0, 34, 9, dt * 2.4); }
       if (d.vx || d.vy || d.oy) { d.vy = (d.vy || 0) - 46 * dt; d.ox = (d.ox || 0) + d.vx * dt; d.oy = (d.oy || 0) + d.vy * dt; d.vx *= Math.exp(-0.7 * dt); if (d.oy < 0) { d.oy = 0; d.vy = Math.abs(d.vy) > 9 ? -d.vy * 0.55 : 0; } const x = at.x + d.ox; if (Math.abs(x) > this.W * 0.46) { d.vx = -Math.sign(x) * Math.abs(d.vx); } if (Math.abs(d.vx) < 1 && !d.vy) d.vx = 0; } }
     for (let i = this.bubbles.length - 1; i >= 0; i--) { const b = this.bubbles[i]; tide.at(b.x, b.y); b.y += (b.v + tide.v * 0.6) * dt; b.x = clamp(b.x + (Math.sin(this.time * 5 + b.p) * 5 + tide.u * 0.8) * dt, -this.W * 0.49, this.W * 0.49); b.r += dt * 0.12; if (Math.random() < dt * 4) tide.push(b.x, b.y, 0, 26, 5, 0.10); if (b.y > this.top - 1 + tide.level(b.x, b.z)) { tide.poke(b.x, b.z, 3.4, 0.10 + b.r * 0.10); this.bubbles.splice(i, 1); } }
