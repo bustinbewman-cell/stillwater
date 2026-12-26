@@ -26,3 +26,6 @@ Missions are in `MISSIONS`; each one says when it appears, what counts and what 
 Light and shadow: on the lake, `SUN` and `moveSun` steer the sun, and every tree, rock, reed and the dock
 throws its shadow from a painted height map. In the aquarium the fish and decorations are drawn once more
 as the light sees them, which gives the shadows on the sand and on each other.
+
+The ground in each tank is a heap of small solid stones, described in `GROUNDS` (how many, how large,
+how angular, which colours).
