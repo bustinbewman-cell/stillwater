@@ -36,9 +36,11 @@ How fish swim: section 9e-1. The nose steers and the body follows, so turns run 
 tail take turns with gliding. `SWIM` (section 1) makes all of them livelier, bendier or calmer; `GAITS` gives every
 body shape its own rhythm.
 
-Gravel and bubbles: `tide.dig` pushes gravel aside without losing any, `repose` and `level` in `TIDE` say how steep it
-can lie and how fast traces level out. `tank.small` moves everything small: loose pebbles, bubbles (they swirl, merge,
-drag water along and slide round fish), foam on the surface and drops.
+The gravel (section 9h-2) is a bed you can dig in: height, soil and how often the stones were shuffled, for every spot.
+Nothing gets lost, and marks stay until something changes them; they are saved per tank, apart from the rest of the save.
+`GRAVEL` says how steep it can lie, how deep the soil starts and how deep you can dig. `GROUNDS` and `UNDER` (section 9f)
+are the stones on top and the layers below, which stay out of the light. `tank.small` moves everything small: loose
+stones, bubbles, foam and drops. `tank.runFilter` is the filter and its current.
 
 The ground in each tank is a heap of small solid stones, described in `GROUNDS` (how many, how large,
 how angular, which colours).
