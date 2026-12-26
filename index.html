@@ -354,7 +354,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.9.2';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.9.3';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -701,7 +701,7 @@ const DECOR = {
   cottage:   { name:'Tiny Cottage',    h:84,  use:'look', glow:1, lamp:['#ffc46b',0.9] },
   fairy:     { name:'Fairy Lights',    h:64,  hang:true, use:'under', glow:1.2, lamp:['#ffd08a',0.8] },
   duck:      { name:'Rubber Duck',     h:40,  hang:true, use:'under' },
-  moonlamp:  { name:'Moon Lamp',       h:52,  use:'look', glow:0.7, lamp:['#dfe8ff',1] },
+  moonlamp:  { name:'Moon Lamp',       h:52,  use:'look', glow:0.5, lamp:['#dfe8ff',1] },
 };
 /* Fish that belong together. Keep all of them in one tank to finish the set */
 const SETS = [
@@ -3690,24 +3690,27 @@ let warmDot = null, cloudDot = null, greenDot = null;
    ===================================================================== */
 const stage = (() => {
   const LIGHT = `precision highp float;
-    uniform vec3 topLight, ambient, bounce, farTop, farLow; uniform vec4 cam, box; uniform float time, fog, web_k, night; uniform vec4 lamp[4]; uniform vec3 lampCol[4]; uniform sampler2D web, shade0, shade1; uniform vec4 sunDir, shadeBox; uniform float high;     // sunDir = towards the light, and how sharp the light is
+    uniform vec3 topLight, ambient, bounce, farTop, farLow; uniform vec4 cam, box; uniform float time, fog, web_k, night; uniform vec4 lamp[4]; uniform vec3 lampCol[4]; uniform sampler2D web, cloud, shade0, shade1; uniform vec4 sunDir, shadeBox; uniform float high, pools;     // sunDir = towards the light, and how sharp the light is
     float fall(float a, float b, float x){ return 1.-smoothstep(b, a, x); }
     vec3 haze(float y){ return mix(farLow, farTop, smoothstep(-.05, 1.02, y)); }
     float ripple(vec3 p){ vec2 q = vec2(p.x + p.y*.30, p.z*1.25 + p.y*.22)/150.; vec2 w = vec2(sin(q.y*9.+time*.5), cos(q.x*8.+time*.43))*.018; return min(texture2D(web, q+w+time*vec2(.012,.009)).a, texture2D(web, q*.77-w-time*vec2(.010,.006)).a); }
     vec3 lamps(vec3 p, vec3 n){ vec3 s = vec3(0.); for(int i=0;i<4;i++){ if(lamp[i].w <= 0.) break; vec3 d = lamp[i].xyz-p; float r = dot(d,d); s += lampCol[i]*lamp[i].w*(.5+.5*dot(n, d/sqrt(r+1.)))*1.5/(1.5+r*.00030); } return s; }
     // Shadows. Everything is drawn once as the light sees it, laid flat on the sand: red = height x cover, green = cover.
     // Near its caster a shadow is crisp; the further it falls, the more it melts.
-    float shadowAt(vec3 p){ vec2 q = (p.xz - sunDir.xz/sunDir.y*p.y - shadeBox.xy)*shadeBox.zw; if(q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) return 0.;
-      vec2 b = texture2D(shade1, q).rg, a = texture2D(shade0, q).rg; float hb = b.r/max(b.g,.02)*high, far = smoothstep(10., 150., hb-p.y); float ha = a.r/max(a.g,.02)*high;
-      return mix(a.g*smoothstep(p.y+3.5, p.y+13., ha), b.g*smoothstep(p.y+3.5, p.y+20., hb), .12+.8*far)*sunDir.w; }
-    float shadeOn(vec3 p, float gap, float soft){ vec2 q = (p.xz - sunDir.xz/sunDir.y*p.y - shadeBox.xy)*shadeBox.zw; float s = 0.; for(int i=0;i<2;i++){ vec2 a = texture2D(shade0, q+(i==0 ? vec2(1.1,.9) : vec2(-1.1,-.9))*vec2(1./1024.,1./512.)*(soft > 20. ? 1.9 : 1.)).rg; s += a.g*smoothstep(p.y+gap, p.y+gap+soft, a.r/max(a.g,.02)*high); } return s*.5*sunDir.w; }
+    vec2 shadowAt(vec3 p){ vec2 q = (p.xz - sunDir.xz/sunDir.y*p.y - shadeBox.xy)*shadeBox.zw; vec3 b = texture2D(shade1, q).rgb; if(q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) return vec2(0., b.b);
+      vec2 a = texture2D(shade0, q).rg; float hb = b.r/max(b.g,.02)*high, far = smoothstep(10., 150., hb-p.y), ha = a.r/max(a.g,.02)*high;
+      return vec2(smoothstep(.0,.82,mix(a.g*smoothstep(p.y+2.5, p.y+9., ha), b.g*smoothstep(p.y+2.5, p.y+12., hb), .10+.62*far))*sunDir.w, b.b); }
+    // The moving surface gathers the light into patches, painted into the blue of the soft shadow picture. A fish swimming through one
+    // lights up, and the beams in the water end in the same patches on the sand.
+    float glowOf(float patch_){ return 1.+pools*(smoothstep(.38,.64,patch_)-.42)*1.35; }
+    vec2 shadeOn(vec3 p, float gap, float soft){ vec2 q = (p.xz - sunDir.xz/sunDir.y*p.y - shadeBox.xy)*shadeBox.zw; float s = 0.; for(int i=0;i<2;i++){ vec2 a = texture2D(shade0, q+(i==0 ? vec2(1.1,.9) : vec2(-1.1,-.9))*vec2(1./1024.,1./512.)*(soft > 20. ? 1.9 : 1.)).rg; s += a.g*smoothstep(p.y+gap, p.y+gap+soft, a.r/max(a.g,.02)*high); } return vec2(s*.5*sunDir.w, texture2D(shade1, q).b); }
     float nearby(vec3 p){ vec2 q = (p.xz - shadeBox.xy)*shadeBox.zw; vec2 b = texture2D(shade1, clamp(q,0.,1.)).rg; return b.g*(1.-smoothstep(20., 90., b.r/max(b.g,.02)*high)); }      // things close to the sand darken it all round
     float ripple1(vec3 p){ return texture2D(web, vec2(p.x + p.y*.30, p.z*1.25 + p.y*.22)/150. + vec2(sin(p.y*.05+time*.5),0.)*.02 + time*vec2(.012,.009)).a*.6; }
     vec3 murk(vec3 c, vec3 p, float y){ return mix(c, haze(y), 1.-exp(p.z/box.z*fog)); }`;
   const PLACE = `uniform vec4 cam, box; varying vec3 P; varying float sy;
     vec4 see(vec3 p){ P = p; float w = cam.w-p.z; vec4 g = vec4((p.xy-cam.xy)*2./box.xy*cam.z*cam.w, ((90.-p.z)/(box.z*1.6+180.)*2.-1.)*w, w); sy = g.y/g.w*.5+.5; return g; }`;
   const BACK_F = LIGHT + `
-    varying vec2 uv; uniform sampler2D backTex, cloud; uniform float shafts; uniform vec3 near;
+    varying vec2 uv; uniform sampler2D backTex; uniform float shafts; uniform vec3 near;
     void main(){
       vec2 sc = (uv-.5)*box.xy/cam.z; float D = box.z, dist = cam.w; vec2 bk = cam.xy + sc*(dist+D*1.15)/dist; vec3 col = haze(uv.y);
       col += near*.10*exp(-dot((uv-vec2(.5,.95))*vec2(1.5,1.2), (uv-vec2(.5,.95))*vec2(1.5,1.2))*3.)*(1.-night*.8);
@@ -3717,16 +3720,15 @@ const stage = (() => {
       float shaft = smoothstep(.44,.72,s1*.6+s2*.4)*smoothstep(.0,1.,uv.y)*shafts;
       // The surface from below: a bright, wrinkled ceiling
       float up = high-cam.y; if(sc.y > 0.){ float zs = dist - dist*up/sc.y; if(zs < 0.){ float wx = cam.x + sc.x*(dist-zs)/dist; vec3 sp = vec3(wx, 0., zs*.55); float c = ripple(sp*1.3), d = clamp(-zs/D,0.,1.6); vec3 sk = mix(farTop*1.15, near*1.12, .25+.75*c)*(.35+.65*(1.-night*.75)); col = mix(col, sk, (1.-smoothstep(.45,1.5,d))*.78*smoothstep(0.,.05,-zs/D)); } }
-      col += topLight*near*shaft*.30;
+      col += topLight*near*shaft*.20;
       vec2 v = uv-.5; col *= 1.-dot(v,v)*.62; col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
       
-      vec2 fp = cam.xy+sc; float fl = (fp.x + (high-fp.y)*sunDir.x/sunDir.y)/box.x, fa = texture2D(cloud, vec2(fl*.55-time*.0042+.3, time*.005)).r, fb = texture2D(cloud, vec2(fl*1.6+time*.005, .7+time*.0036)).r;      // kept beside the colour: beams that fall in front of everything
-      gl_FragColor = vec4(col, smoothstep(.47,.76,fa*.62+fb*.38)*smoothstep(-.1,.95,uv.y)*shafts);
+      gl_FragColor = vec4(col,1.);
     }`;
   const COPY_F = `precision highp float; varying vec2 uv; uniform sampler2D wash; void main(){ gl_FragColor = vec4(texture2D(wash,uv).rgb + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453)-.5)/255., 1.); }`;
   // Sand, gravel or soil, rising gently towards the back, and its cut edge behind the glass
   const GROUND_F = LIGHT + `
-    varying vec2 uv; uniform sampler2D floorTex, grain, cloud, shade2; uniform float slope, span, shine; uniform vec3 near; uniform vec4 lampBox;
+    varying vec2 uv; uniform sampler2D floorTex, grain, shade2; uniform float slope, span, shine; uniform vec3 near; uniform vec4 lampBox;
     // Two heaps laid over each other, shifted and one turned; wherever they meet the taller stone lies on top. That way nothing repeats.
     vec4 heap(vec2 t, vec2 at, out vec3 tone){ vec2 u = vec2(-t.y, t.x)*1.07+vec2(.37,.61); vec4 a = texture2D(grain, t), b = texture2D(grain, u); vec3 ca = texture2D(floorTex, t).rgb, cb = texture2D(floorTex, u).rgb; float w = (texture2D(cloud, at/173.).r-.5)*2.6; vec4 bn = vec4(b.g, 1.-b.r, b.b, b.a); float two = smoothstep(-.05, .05, b.a+w-a.a); tone = mix(ca, cb, two); return mix(a, bn, two); }
     void main(){
@@ -3734,15 +3736,15 @@ const stage = (() => {
       bool cut = rise < 0.; vec3 g; vec4 b;
       if(rise < tall){ b = heap(vec2(fq.x,-fq.y)/span+vec2(.13,.29), fq*1.3, g); if(rise > -tall*.7) cut = b.a > .36 + rise/tall*.62; }                  // stones along the glass stick out above the edge
       if(cut){
-        vec3 n = normalize((b.rgb*2.-1.)*vec3(1.,-1.,1.)), fp = vec3(fq, 0.); float d = max(-fq.y, 0.), sh = shadowAt(vec3(fq.x, 0., -1.));
-        col = g*(ambient*(.7+.45*n.y) + topLight*(1.-sh*.8)*(max(dot(n, normalize(vec3(sunDir.x,.8,.75))),0.)*1.3+.08) + lamps(vec3(fq,8.), n)*.8); col *= mix(1., .34, smoothstep(0., 40., d));
+        vec3 n = normalize((b.rgb*2.-1.)*vec3(1.,-1.,1.)), fp = vec3(fq, 0.); float d = max(-fq.y, 0.); vec2 su = shadowAt(vec3(fq.x, 0., -1.)); float sh = su.x;
+        col = g*(ambient*(.7+.45*n.y) + topLight*(1.-sh*.8)*mix(1.,glowOf(su.y),.6)*(max(dot(n, normalize(vec3(sunDir.x,.8,.75))),0.)*1.1+.08) + lamps(vec3(fq,8.), n)*.8); col *= mix(1., .34, smoothstep(0., 40., d)); col = mix(col, .55+.33*(1.-exp(-(col-.55)/.5)), step(.55,col));
       } else {
         float z = -rise/(slope - sc.y/dist); if(sc.y >= slope*dist) discard;
         vec3 fp = vec3(cam.x + sc.x*(dist-z)/dist, -z*slope, z), V = normalize(vec3(cam.xy, dist)-fp); float deep = -z/D, fine = 1.-smoothstep(.35,1.1,deep);
         b = heap(vec2(fp.x, fp.z*.66)/span, fp.xz, g); vec3 m = b.rgb*2.-1., n = normalize(vec3(m.x, m.z*.92, m.y)); float hill = texture2D(cloud, fp.xz/420.).r-.5; g *= .94+hill*.6;
-        float sh = shadowAt(fp), ao = nearby(fp), lsh = 0.; if(lampBox.z > 0.){ vec2 lq = (fp.xz-lampBox.xy)*lampBox.zw; if(lq.x > 0. && lq.x < 1. && lq.y > 0. && lq.y < 1.) lsh = texture2D(shade2, lq).g; }
-        float sunny = 1.-sh*.93, d = max(dot(n, sunDir.xyz),0.), c = ripple(fp); vec3 h = normalize(sunDir.xyz+V);
-        col = g*(ambient*(.42+.40*n.y)*(1.-ao*.5)*(1.-sh*.3) + topLight*sunny*(d*1.42 + .05 + c*2.1*web_k*(.25+.75*d)) + lamps(fp, n)*1.9*(1.-lsh*.86));
+        vec2 su = shadowAt(fp); float sh = su.x, ao = nearby(fp), lsh = 0.; if(lampBox.z > 0.){ vec2 lq = (fp.xz-lampBox.xy)*lampBox.zw; if(lq.x > 0. && lq.x < 1. && lq.y > 0. && lq.y < 1.) lsh = texture2D(shade2, lq).g; }
+        float sunny = (1.-sh*.96)*glowOf(su.y), d = max(dot(n, sunDir.xyz),0.), c = ripple(fp); vec3 h = normalize(sunDir.xyz+V);
+        col = g*(ambient*(.36+.34*n.y)*(1.-ao*.55)*(1.-sh*.42) + topLight*sunny*(d*1.42 + .05 + c*2.1*web_k*(.25+.75*d)) + lamps(fp, n)*1.9*(1.-lsh*.86));
         col += topLight*sunny*pow(max(dot(n,h),0.), 34.)*shine*(.35+c*web_k)*fine;                                                                       // wet stones catch the light, one here, one there
         col *= .78+.22*smoothstep(-.02,.22,deep); col = mix(col, .62+.38*(1.-exp(-(col-.62)/.5)), step(.62,col));
         col = mix(col, haze(uv.y+.06), 1.-exp(-deep*fog*1.25)); a = 1.-smoothstep(.55,1.5,deep);
@@ -3768,7 +3770,7 @@ const stage = (() => {
     vec3 tile(vec2 p){ for(int i=-1;i<2;i++){ float c = floor(p.x*2.)*.5+float(i)*.5; float odd = mod(floor(c*2.+.5),2.)*.5; vec2 d = vec2(p.x-c, fract(p.y+odd)-.5); if(dot(d,d) < .37) return vec3(d, fract(sin(dot(vec2(c*2., floor(p.y+odd)), vec2(12.9,78.2)))*437.5)); } return vec3(0.,0.,.5); }
     void main(){
       vec4 c = texture2D(skin, uv); vec3 n = normalize(N), V = normalize(vec3(cam.xy, cam.w)-P); if(extra.w > .5) V = vec3(0.,0.,1.); float a = 1., sheen = look.y, facet = .5, edge = 0.;
-      vec3 alb = c.rgb/max(c.a,.003), up = extra.w > .5 ? normalize(vec3(-.22,1.,.42)) : sunDir.xyz; float sh = extra.w > .5 ? 0. : shadeOn(P, 6., 9.), open = 1.-sh*.82;
+      vec3 alb = c.rgb/max(c.a,.003), up = extra.w > .5 ? normalize(vec3(-.22,1.,.42)) : sunDir.xyz; vec2 su = extra.w > .5 ? vec2(0.) : shadeOn(P, 6., 9.); float sh = su.x, pool = extra.w > .5 ? 1. : glowOf(su.y), open = (1.-sh*.86)*pool;
       if(K.x > 2.5){                                                            // the eye
         vec2 e = uv; float r = length(e); if(r > .985) discard; vec2 g = e - vec2(extra.y*K.y, extra.z)*.2; float pr = length(g*vec2(1.,.95)), an = atan(g.y,g.x);
         vec3 ic = iris*(.62+.5*fall(.85,.35,pr))*(.86+.22*sin(an*23.)*sin(an*9.+1.)); ic = mix(ic, iris*1.6+.08, fall(.06,0.,abs(pr-.50))*.8);
@@ -3782,16 +3784,16 @@ const stage = (() => {
         a = fall(.797,.752,K.y); a *= mix(1., look.w, step(.001,look.w)*(1.-smoothstep(.86,.97,max(max(alb.r,alb.g),alb.b)*c.a)));
       } else { if(c.a < .02) discard; a = c.a*(K.x > 1.5 ? .92 : .96); if(dot(n,V) < 0.) n = -n; }
       float nv = max(dot(n,V),0.), wrap = clamp(dot(n,up)*.62+.38,0.,1.), hemi = n.y*.5+.5; vec3 amb = mix(bounce, ambient, hemi); amb = mix(amb, vec3(dot(amb,vec3(.3,.45,.25))*1.12), .55);
-      float ca = web_k*ripple(P)*clamp(n.y*.75+.42,0.,1.); vec3 lp = lamps(P,n);
-      vec3 sunny = topLight*open; vec3 lit = alb*(amb*(extra.w > .5 ? 1. : .84+.16*n.y) + sunny*(wrap*wrap*.55+wrap*.52+ca*1.5) + topLight*nv*.17 + lp);
+      float ca = web_k*(extra.w > .5 ? ripple(P) : ripple(P*2.1)*1.5)*clamp(n.y*.85+.34,0.,1.); vec3 lp = lamps(P,n);
+      vec3 sunny = topLight*open; vec3 lit = alb*(amb*(extra.w > .5 ? 1. : .70+.24*n.y) + sunny*(wrap*wrap*(extra.w > .5 ? .55 : .78)+wrap*(extra.w > .5 ? .52 : .42)+ca*1.7) + topLight*nv*.17 + lp);
       if(K.x < .5){
         vec3 R = reflect(-V,n); vec3 env = mix(farLow*.8+bounce*.4, sunny*.95+ambient*.5, smoothstep(-.35,.75,R.y+(facet-.5)*.5));
         float flank = 1.-abs(n.y)*.55; lit += alb*env*sheen*(.14+.44*facet)*flank;                                                     // silvery layer under the scales
         vec3 rb = .5+.5*cos(6.2832*(nv*1.15+K.y*.9+facet*.22+vec3(0.,.34,.67))); lit += rb*env*sheen*.085*flank*(1.-edge);      // and the play of colour in it
-        vec3 h = normalize(up+V); lit += sunny*(pow(max(dot(n,h),0.),mix(26.,64.,step(.05,look.x)))*(.16+.30*sheen)*(.55+.9*facet)); lit += env*pow(1.-nv,3.)*.30;
-      } else { lit *= .86; lit += alb*sunny*.30*(.6+.4*hemi); lit += topLight*pow(1.-nv,2.)*.05; }                                             // light shining through the fins
+        vec3 h = normalize(up+V); lit += sunny*(pow(max(dot(n,h),0.),mix(26.,64.,step(.05,look.x)))*(.16+.30*sheen)*(.55+.9*facet)); lit += env*pow(1.-nv,3.)*.30; if(extra.w < .5) lit += sunny*(alb*.7+.12)*pow(1.-nv,2.2)*smoothstep(-.1,.75,n.y)*1.05;
+      } else { lit *= .86; lit += alb*sunny*(extra.w > .5 ? .30 : .46)*(.6+.4*hemi); lit += topLight*pow(1.-nv,2.)*.05; }                                             // light shining through the fins
       float shine = look.z*(.25+.95*night); lit += alb*alb*shine*(K.x < .5 ? smoothstep(.45,.95,max(max(alb.r,alb.g),alb.b))*1.5+.12 : .5);
-      if(extra.w < .5) lit *= .88;
+      if(extra.w < .5) lit *= .74;
       float l = dot(lit,vec3(.3,.59,.11)); lit = max(mix(vec3(l),lit,extra.w > .5 ? 1.17 : 1.34),0.); lit = mix(lit, .58+.40*(1.-exp(-(lit-.58)/.52)), step(.58,lit));
       if(extra.w < .5) lit = mix(lit, haze(sy), (1.-exp(P.z/box.z*fog))*.55); gl_FragColor = vec4(lit*a,a);
     }`;
@@ -3803,17 +3805,24 @@ const stage = (() => {
     void main(){ vec4 c = texture2D(skin, uv); if(c.a < .015) discard; vec3 alb = c.rgb/c.a; c.a *= look.w > .5 ? 1. : smoothstep(0.,.045,1.-uv.y);
       if(look.y > .5){ float rim = fall(.75,.2,uv.y); vec3 s = alb*(.10+.16*rim)*(ambient+topLight*.7) + haze(.5)*.05; gl_FragColor = vec4(s*c.a*look.z, c.a*look.z); return; }
       vec3 n; float ao = 1.; if(form.x > .5){ vec4 b = texture2D(bump, uv); n = normalize((b.rgb*2.-1.)*vec3(form.y > .5 ? -1. : 1.,1.,1.)); ao = b.a; } else n = normalize(vec3((uv.x-.5)*.9,.5,.65));
-      float sh = shadeOn(P, form.z > .5 ? 14. : 7., form.z > .5 ? 46. : 9.), open = 1.-sh*(form.z > .5 ? .6 : .84), hemi = n.y*.5+.5, d = form.x > .5 ? max(dot(n,sunDir.xyz),0.)*1.08+.10 : .62+.24*(1.-uv.y); vec3 lit;
-      lit = alb*ao*(mix(bounce*.9, ambient*1.05, hemi) + topLight*open*(d + ripple1(P)*web_k*1.35*clamp(n.y+.25,0.,1.)*(1.-uv.y*.45)) + lamps(P,n)*.95*(1.-.72*min(look.x,1.)));
-      if(form.x > .5){ vec3 h = normalize(sunDir.xyz+vec3(0.,0.,1.)); lit += topLight*open*pow(max(dot(n,h),0.),22.)*.12; } else if(form.z > .5) lit += alb*topLight*open*.16*uv.y;             // wet stone shines, leaves let some light through
+      vec2 su = shadeOn(P, form.z > .5 ? 14. : 7., form.z > .5 ? 46. : 9.); float sh = su.x, open = (1.-sh*(form.z > .5 ? .66 : .88))*glowOf(su.y), hemi = n.y*.5+.5, d = form.x > .5 ? max(dot(n,sunDir.xyz),0.)*1.08+.10 : .44+.24*(1.-uv.y); vec3 lit;
+      lit = alb*ao*(mix(bounce*.72, ambient*.88, hemi) + topLight*open*(d + ripple1(P)*web_k*1.35*clamp(n.y+.25,0.,1.)*(1.-uv.y*.45)) + lamps(P,n)*.95*(1.-.9*min(look.x*1.4,1.)));
+      if(form.x > .5){ vec3 h = normalize(sunDir.xyz+vec3(0.,0.,1.)); lit += topLight*open*pow(max(dot(n,h),0.),22.)*.12; } else if(form.z > .5) lit += alb*topLight*open*.15*uv.y;             // wet stone shines, leaves let some light through
       float win = form.x > .5 && look.x > .9 ? smoothstep(.24,.38,alb.r-alb.b)*smoothstep(.86,.97,alb.r)*smoothstep(.93,.99,n.z) : smoothstep(.42,.92,max(max(alb.r,alb.g),alb.b)); lit += alb*look.x*(.12+night)*win*1.35; lit = mix(lit, .62+.38*(1.-exp(-(lit-.62)/.5)), step(.62,lit)); lit = murk(lit,P,sy); gl_FragColor = vec4(lit*c.a, c.a)*look.z; }`;
   /* What the light sees: the same fish and decorations, laid flat on the sand along its rays */
   const asCast = v => v.replace(/vec4 see\(vec3 p\)\{[^}]*\}/, 'vec4 see(vec3 p){ P = p; sy = 0.; vec2 f = p.xz - sunDir.xz/sunDir.y*p.y; return vec4((f-shadeBox.xy)*shadeBox.zw*2.-1., 1.-clamp(p.y/high,0.,1.)*2., 1.); }').replace('uniform vec4 cam, box;', 'uniform vec4 cam, box, sunDir, shadeBox; uniform float high;');
   const asLampCast = v => v.replace(/vec4 see\(vec3 p\)\{[^}]*\}/, 'vec4 see(vec3 p){ P = p; sy = 0.; float w = source.y-p.y; vec2 f = source.xz*w + (p.xz-source.xz)*source.y; return vec4((f-lampBox.xy*w)*lampBox.zw*2.-w, 0., w); }').replace('uniform vec4 cam, box;', 'uniform vec4 cam, box, lampBox; uniform vec3 source;');
   const CAST_F = `precision highp float; varying vec2 uv; varying vec3 P; uniform sampler2D skin; uniform float high, thin; void main(){ float a = thin > .5 && uv.x < 0. ? 1. : texture2D(skin, uv).a; if(a < .22) discard; a = min(1., a*1.05); float h = clamp(P.y/high, 0., 1.); gl_FragColor = vec4(h*a, a, 0., 1.); }`;
   const BLUR_F = `precision highp float; varying vec2 uv; uniform sampler2D wash; uniform vec2 by; void main(){ vec4 c = texture2D(wash,uv)*.20; for(int i=1;i<5;i++){ float w = i==1 ? .16 : i==2 ? .12 : i==3 ? .08 : .04; vec2 o = by*float(i); c += (texture2D(wash,uv+o)+texture2D(wash,uv-o))*w; } gl_FragColor = c; }`;
-  // Sunbeams in front of everything, faint
-  const BEAM_F = `precision highp float; varying vec2 uv; uniform sampler2D wash; uniform vec3 topLight, near; void main(){ gl_FragColor = vec4(topLight*near*texture2D(wash,uv).a*.17, 0.); }`;
+  const PATCH_F = BLUR_F.replace('uniform vec2 by;', 'uniform vec2 by; uniform sampler2D cloud; uniform vec4 shadeBox; uniform float time;').replace('gl_FragColor = c;', 'vec2 f = shadeBox.xy+uv/shadeBox.zw; c.b = texture2D(cloud, f/330.+time*vec2(.0052,.0034)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0066,.005)).r*.36; gl_FragColor = c;');
+  // Beams: walk through the water, adding light wherever nothing stands in the way. Soft, so a third of the size is plenty.
+  const RAYS_F = LIGHT + ` varying vec2 uv; uniform float slope;
+    void main(){ vec2 sc = (uv-.5)*box.xy/cam.z; float D = box.z, dist = cam.w;
+      float beam = 0., grit = fract(52.9829*fract(dot(floor(gl_FragCoord.xy), vec2(.06711056,.00583715))));
+      for(int i=0;i<7;i++){ float zz = -(float(i)+grit)*D*.148; vec3 p = vec3(cam.xy+sc*(dist-zz)/dist, zz), b = texture2D(shade1, (p.xz - sunDir.xz/sunDir.y*p.y - shadeBox.xy)*shadeBox.zw).rgb; beam += smoothstep(.49,.66,b.b)*(1.-min(1.,b.g*1.5)*step(p.y+3., b.r/max(b.g,.02)*high))*step(-zz*slope, p.y); }
+      beam *= smoothstep(-.35,.9,uv.y)/7.; gl_FragColor = vec4(beam);
+    }`;
+  const BEAM_F = `precision highp float; varying vec2 uv; uniform sampler2D wash; uniform vec3 topLight, near; uniform float shafts; void main(){ float b = texture2D(wash,uv).r; gl_FragColor = vec4(topLight*(near*.6+.4)*b*(.30+.7*b)*shafts*.62, 0.); }`;
   const DOT_V = `attribute vec3 p; attribute vec2 t; attribute vec4 k; attribute float m; varying vec2 uv; varying vec4 C; varying float M; ` + PLACE + ` void main(){ uv = t; C = k; M = m; gl_Position = see(p); }`;
   const DOT_F = `precision highp float; float fall(float a, float b, float x){ return 1.-smoothstep(b, a, x); } varying vec2 uv; varying vec4 C; varying float M;
     void main(){ float r = length(uv); if(r > 1.) discard; if(M < .5){ float s = 1.-r; gl_FragColor = C*s*s*(3.-2.*s); return; }
@@ -3838,26 +3847,26 @@ const stage = (() => {
       gl = cv.getContext('webgl', { alpha: true, antialias: true, depth: true, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
       if (!gl || gl.isContextLost() || !gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision) throw new Error('no WebGL');
       aniso = gl.getExtension('EXT_texture_filter_anisotropic'); const full = 'attribute vec2 p; varying vec2 uv; void main(){ uv = p*.5+.5; gl_Position = vec4(p,.9999,1.); }';
-      prog = { back: program(full, BACK_F), copy: program(full, COPY_F), ground: program(full, GROUND_F), fish: program(FISH_V, FISH_F), item: program(ITEM_V, ITEM_F), dot: program(DOT_V, DOT_F), beam: program(full, BEAM_F), blur: program(full, BLUR_F), castFish: program(asCast(FISH_V), CAST_F), castItem: program(asCast(ITEM_V), CAST_F), lampFish: program(asLampCast(FISH_V), CAST_F), lampItem: program(asLampCast(ITEM_V), CAST_F) };
+      prog = { back: program(full, BACK_F), copy: program(full, COPY_F), ground: program(full, GROUND_F), fish: program(FISH_V, FISH_F), item: program(ITEM_V, ITEM_F), dot: program(DOT_V, DOT_F), beam: program(full, BEAM_F), rays: program(full, RAYS_F), blur: program(full, BLUR_F), patches: program(full, PATCH_F), castFish: program(asCast(FISH_V).replace('return vec4((f-', 'vec2 mid = place.xz - sunDir.xz/sunDir.y*place.y; f.y = mid.y+(f.y-mid.y)*2.7; return vec4((f-'), CAST_F), castItem: program(asCast(ITEM_V), CAST_F), lampFish: program(asLampCast(FISH_V), CAST_F), lampItem: program(asLampCast(ITEM_V), CAST_F) };
       quad = buffer(new Float32Array([-1, -1, 3, -1, -1, 3])); const s = []; for (let i = 0; i <= 10; i++) s.push(0, i / 10, 1, i / 10); strip = buffer(new Float32Array(s)); dots = gl.createBuffer();
       tex = { web: texture(causticTile, true), cloud: texture(art.clouds, true) }; seen.clear(); items.clear(); me.ok = true;
     } catch (e) { me.ok = false; console.warn('Using the simple aquarium:', e.message); }
     return me.ok;
   };
-  me.lost = () => { me.ok = false; me.tried = false; wash = casts = null; held = 0; seen.clear(); items.clear(); };
+  me.lost = () => { me.ok = false; me.tried = false; wash = casts = rays = null; held = 0; seen.clear(); items.clear(); };
   me.size = (w, h, pr) => { cv = cv || $('tank'); const W = Math.max(2, Math.round(w * pr)), H = Math.max(2, Math.round(h * pr)); if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H; me.w = W; me.h = H; };
   function targetOf(w, h, deep) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); if (deep) { const d = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); } return { tex: t, fb, w, h }; }
-  let casts = null, beat = false;
+  let casts = null, rays = null, beat = false;
   /** Draw every fish and decoration as the light sees it, then soften a copy. */
   function castShadows(s) {
-    if (!casts) casts = [targetOf(1024, 512, true), targetOf(256, 128), targetOf(256, 128), targetOf(512, 256), targetOf(256, 128), targetOf(256, 128)]; const [a, b, c, d, e, f] = casts; gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, a.w, a.h); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!casts) casts = [targetOf(1024, 512, true), targetOf(512, 256), targetOf(512, 256), targetOf(512, 256), targetOf(256, 128), targetOf(256, 128)]; const [a, b, c, d, e, f] = casts; gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, a.w, a.h); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let mode = null; const L = s.light; for (const o of s.things) { const want = o.f ? prog.castFish : prog.castItem; if (mode !== want) { if (mode) release(mode); mode = want; gl.useProgram(want.p); set(want, { cam: L.cam, box: L.box, sunDir: L.sunDir, shadeBox: L.shadeBox, high: L.high, time: L.time, thin: o.f ? 1 : 0 }); } if (o.f) { fresh = Math.max(fresh, 0); drawFish(o, o.size * s.px * L.cam[3] / (L.cam[3] - o.z), false, prog.castFish); } else drawItem(o, prog.castItem, true); }
-    if (mode) release(mode); mode = null; gl.disable(gl.DEPTH_TEST); const jobs = [[a, b, [1 / 256 * 0.8, 0]], [b, c, [0, 1 / 128 * 0.8]], [c, b, [1 / 256 * 0.6, 0]]];
+    if (mode) release(mode); mode = null; gl.disable(gl.DEPTH_TEST); const jobs = [[a, b, [1 / 512 * 0.9, 0]], [b, c, [0, 1 / 256 * 0.9]], [c, b, [1 / 512 * 0.7, 0]]];
     if (L.lampBox[2] > 0) {                                                                   // and once more as the brightest lamp sees it, after dark
       gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb); gl.viewport(0, 0, d.w, d.h); gl.clear(gl.COLOR_BUFFER_BIT); for (const o of s.things) { if (o.own) continue; const want = o.f ? prog.lampFish : prog.lampItem; if (mode !== want) { if (mode) release(mode); mode = want; gl.useProgram(want.p); set(want, { cam: L.cam, box: L.box, source: L.source, lampBox: L.lampBox, high: L.high, time: L.time, thin: o.f ? 1 : 0 }); } if (o.f) drawFish(o, 99, false, want); else drawItem(o, want, true); }
       if (mode) release(mode); jobs.push([d, e, [1 / 256 * 0.7, 0]], [e, f, [0, 1 / 128 * 0.7]]);
     }
-    const pr = prog.blur; for (const [from, to, by] of jobs) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, to.w, to.h); gl.useProgram(pr.p); bind(pr, 'wash', from.tex, 2); set(pr, { by }); gl.bindBuffer(gl.ARRAY_BUFFER, quad); attributes(pr, [['p', 2, 0]], 2); gl.drawArrays(gl.TRIANGLES, 0, 3); release(pr); }
+    for (const job of jobs) { const [from, to, by] = job, last = job === jobs[2], pr = last ? prog.patches : prog.blur; gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, to.w, to.h); gl.useProgram(pr.p); bind(pr, 'wash', from.tex, 2); set(pr, { by }); if (last) { bind(pr, 'cloud', tex.cloud, 1); set(pr, { shadeBox: L.shadeBox, time: L.time }); } gl.bindBuffer(gl.ARRAY_BUFFER, quad); attributes(pr, [['p', 2, 0]], 2); gl.drawArrays(gl.TRIANGLES, 0, 3); release(pr); }
   }
   /** A half-size picture of the open water. It is soft anyway, and costs a quarter. */
   function washFor(w, h) { if (wash && wash.w === w && wash.h === h) return wash; if (wash) { gl.deleteTexture(wash.tex); gl.deleteFramebuffer(wash.fb); } const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return wash = { tex: t, fb, w, h }; }
@@ -3888,8 +3897,8 @@ const stage = (() => {
   me.portrait = (c, f, x, y, L, room = 1e9) => {
     if (!me.init()) return false; const b = buildOf(f); L = Math.min(L, room / (b.over + b.below + 0.02)); const left = -sheetOf(b).left, W = Math.min(cv.width, Math.ceil(L * 1.24)), H = Math.min(cv.height, Math.ceil(L * (b.over + b.below + 0.06))); if (cv.width < Math.ceil(L * 1.24) || cv.height < H) { me.size(Math.max(cv.width, Math.ceil(L * 1.24)), Math.max(cv.height, Math.ceil(L * (b.over + b.below + 0.06))), 1); return me.portrait(c, f, x, y, L, room); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, cv.height - H, W, H); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.max(0, cv.height - H - 4), W + 4, H + 4); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const pr = prog.fish, up = (b.over - b.below) / 2; gl.useProgram(pr.p); bind(pr, 'web', tex.web, 0); bind(pr, 'shade0', tex.web, 6); bind(pr, 'shade1', tex.web, 7);
-    set(pr, { cam: [0, 0, 1, 60 * L], box: [W, H, L * 2, 0], time: 1.7, fog: 0, web_k: 0.22, night: 0.25, topLight: [0.86, 0.83, 0.75], ambient: [0.42, 0.45, 0.47], high: 100, sunDir: [-0.2, 0.9, 0.38, 0], shadeBox: [0, 0, 1, 1], bounce: [0.62, 0.58, 0.5], farTop: [0.72, 0.78, 0.78], farLow: [0.3, 0.33, 0.3], lamp: new Array(16).fill(0), lampCol: new Array(12).fill(0) });
+    const pr = prog.fish, up = (b.over - b.below) / 2; gl.useProgram(pr.p); bind(pr, 'web', tex.web, 0); bind(pr, 'cloud', tex.cloud, 1); bind(pr, 'shade0', tex.web, 6); bind(pr, 'shade1', tex.web, 7);
+    set(pr, { cam: [0, 0, 1, 60 * L], box: [W, H, L * 2, 0], time: 1.7, fog: 0, web_k: 0.22, night: 0.25, topLight: [0.86, 0.83, 0.75], ambient: [0.42, 0.45, 0.47], high: 100, pools: 0, sunDir: [-0.2, 0.9, 0.38, 0], shadeBox: [0, 0, 1, 1], bounce: [0.62, 0.58, 0.5], farTop: [0.72, 0.78, 0.78], farLow: [0.3, 0.33, 0.3], lamp: new Array(16).fill(0), lampCol: new Array(12).fill(0) });
     const long = left > 0.7 ? 0.7 / left : 1; drawFish({ f, x: (left * long - 0.62) * L * 0.62, y: -up * L, z: 0, size: L * long * 0.97, yaw: 0.16, pitch: 0.015, phase: 2.5 + (seedOf(f) % 7) * 0.4, amp: 0.045, flap: 0.35 }, L, true); release(pr); gl.disable(gl.SCISSOR_TEST);
     c.drawImage(cv, 0, 0, W, H, Math.round(x - W / 2), Math.round(y - H / 2), W, H); return true;
   };
@@ -3901,14 +3910,16 @@ const stage = (() => {
   }
   /** Draw the whole aquarium. s = the scene, put together in section 9e. */
   me.draw = s => {
-    if (!me.ok) return me.plain(s); fresh = 3; const all = s.light, use = pr => { gl.useProgram(pr.p); bind(pr, 'web', tex.web, 0); bind(pr, 'shade0', casts[0].tex, 6); bind(pr, 'shade1', casts[1].tex, 7); set(pr, all); }, screenful = pr => { gl.bindBuffer(gl.ARRAY_BUFFER, quad); attributes(pr, [['p', 2, 0]], 2); gl.drawArrays(gl.TRIANGLES, 0, 3); release(pr); };
+    if (!me.ok) return me.plain(s); fresh = 3; const all = s.light, use = pr => { gl.useProgram(pr.p); bind(pr, 'web', tex.web, 0); bind(pr, 'cloud', tex.cloud, 1); bind(pr, 'shade0', casts[0].tex, 6); bind(pr, 'shade1', casts[1].tex, 7); set(pr, all); }, screenful = pr => { gl.bindBuffer(gl.ARRAY_BUFFER, quad); attributes(pr, [['p', 2, 0]], 2); gl.drawArrays(gl.TRIANGLES, 0, 3); release(pr); };
     if (!casts || (beat = !beat) || s.still) castShadows(s); const soft = washFor(Math.max(2, me.w >> 1), Math.max(2, me.h >> 1)); let pr = prog.back;
+    if (!rays || rays[0].w !== Math.round(me.w / 3)) { if (rays) for (const t of rays) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); } rays = [0, 1].map(() => targetOf(Math.max(2, Math.round(me.w / 3)), Math.max(2, Math.round(me.h / 3)))); soft.of = ''; }
     if (soft.of !== s.back || !beat) { soft.of = s.back;                                      // the water takes turns with the shadows
     gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb); gl.viewport(0, 0, soft.w, soft.h); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    use(pr); bind(pr, 'cloud', tex.cloud, 1); bind(pr, 'backTex', itemTexture('back-' + s.back, () => paintBackdrop(s.back)).tex, 3); screenful(pr); }
+    use(pr); bind(pr, 'backTex', itemTexture('back-' + s.back, () => paintBackdrop(s.back)).tex, 3); screenful(pr);
+      const [a, b] = rays; pr = prog.rays; gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, a.w, a.h); use(pr); screenful(pr); pr = prog.blur; gl.useProgram(pr.p); for (const [from, to, by] of [[a, b, [0.9 / a.w, 0]], [b, a, [0, 0.9 / a.h]]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); bind(pr, 'wash', from.tex, 2); set(pr, { by }); screenful(pr); } }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, me.w, me.h); gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); pr = prog.copy; gl.useProgram(pr.p); bind(pr, 'wash', soft.tex, 2); screenful(pr);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const [, cy, zoom, dist] = all.cam, H = all.box[1], far = all.box[2] * 1.55, top = clamp(0.5 + Math.max((all.slope * far - cy) * dist / (dist + far), 4 - cy) * zoom / H, 0, 1);
-    if (top > 0) { pr = prog.ground; use(pr); bind(pr, 'cloud', tex.cloud, 1); bind(pr, 'shade2', casts[5].tex, 4); { const f = itemTexture('floor-' + s.floor, () => paintFloor(s.floor), true); bind(pr, 'floorTex', f.tex, 2); bind(pr, 'grain', f.bump, 3); } gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, me.w, Math.ceil(me.h * top)); screenful(pr); gl.disable(gl.SCISSOR_TEST); }
+    if (top > 0) { pr = prog.ground; use(pr); bind(pr, 'shade2', casts[5].tex, 4); { const f = itemTexture('floor-' + s.floor, () => paintFloor(s.floor), true); bind(pr, 'floorTex', f.tex, 2); bind(pr, 'grain', f.bump, 3); } gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, me.w, Math.ceil(me.h * top)); screenful(pr); gl.disable(gl.SCISSOR_TEST); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); spray(s.shades, use); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     let mode = null; const put = o => {
       const want = o.f ? prog.fish : prog.item; if (mode !== want) { if (mode) release(mode); mode = want; use(want); }
@@ -3916,7 +3927,7 @@ const stage = (() => {
       else { gl.depthMask(false); drawItem(o, want); }
     };
     s.things.sort((a, b) => a.z - b.z).forEach(put);                                          // from the back to the front
-    if (mode) release(mode); mode = null; gl.depthMask(false); spray(s.sparks, use); gl.disable(gl.DEPTH_TEST); if (all.shafts > 0.05) { pr = prog.beam; gl.useProgram(pr.p); set(pr, { topLight: all.topLight, near: all.near }); bind(pr, 'wash', soft.tex, 2); screenful(pr); } s.people.forEach(put); if (mode) release(mode); gl.depthMask(true);
+    if (mode) release(mode); mode = null; gl.depthMask(false); spray(s.sparks, use); gl.disable(gl.DEPTH_TEST); if (all.shafts > 0.05) { pr = prog.beam; gl.useProgram(pr.p); set(pr, { topLight: all.topLight, near: all.near, shafts: all.shafts }); bind(pr, 'wash', rays[0].tex, 2); screenful(pr); } s.people.forEach(put); if (mode) release(mode); gl.depthMask(true);
   };
   /** A flat version for devices without WebGL. */
   const flat = new Map();
@@ -4203,10 +4214,11 @@ const tank = {
     const T = this.T, mode = save.tank.light; this.day = (this.day + dt / 900) % 1; let t = { day: 0.3, dusk: 0.67, night: 0.86 }[mode];
     if (mode === 'real') { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; t = h < 5.5 ? 0.86 : h < 7.5 ? (h - 5.5) / 2 * 0.1 + 0.95 : h < 17 ? 0.05 + (h - 7.5) / 9.5 * 0.5 : h < 21 ? 0.55 + (h - 17) / 4 * 0.22 : 0.84; t %= 1; } if (t === undefined) t = this.day;
     const sky = skyAt(t), sun = sky.sun, night = Math.max(smooth(0.55, 0.24, sun), T.moon ? 0.62 : 0), c3 = (hex, k) => rgbOf(hex).map((v, i) => v / 255 * k * lerp(1, sky.mul[i] / 255, 0.8)), day = lerp(0.37, 1, smooth(0.16, 0.9, sun)), L = this.light; if (T.moon) L.dim = 0.62; else L.dim = 1;
-    L.night = night; L.topLight = c3(T.light, (0.2 + 0.9 * day) * L.dim); L.near = c3(T.near, lerp(0.3, 1, day)); L.ambient = c3(T.near, lerp(0.17, 0.5, day)); L.bounce = c3(T.floor === 'dark' ? '#4a5f98' : T.floor === 'soil' ? '#7a7450' : '#c8b48a', lerp(0.09, 0.3, day)); L.farTop = c3(T.far[0], lerp(0.3, 1.05, day)); L.farLow = c3(T.far[1], lerp(0.32, 1, day)); L.web_k = lerp(0.12, 0.85, day); L.time = this.time % 5000; L.fog = T.fog; { const m = T.moon ? -0.55 : t < 0.7 ? lerp(-0.95, 0.75, clamp(t / 0.7, 0, 1)) : t < 0.8 ? lerp(0.75, -0.6, (t - 0.7) / 0.1) : lerp(-0.6, -0.95, (t - 0.8) / 0.2), side = mode === 'day' ? -0.55 : m, z = 0.36, n = Math.hypot(side, 1, z), up = this.H; L.sunDir = [side / n, 1 / n, z / n, T.moon ? 0.95 : lerp(0.7, 1, day)]; const x0 = -this.W * 0.76 + Math.min(0, -side * up), x1 = this.W * 0.76 + Math.max(0, -side * up), z0 = -this.D * 1.2 - z * up, z1 = 26; L.shadeBox = [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)]; }      // the light crosses the tank from left to right in a day
-    L.span = 100 * Math.pow(T.size / 262, 0.7); L.shine = { sand: 0.25, soil: 0.12, dark: 0.7, pebble: 0.4 }[T.floor] || 0.5; L.slope = T.slope; L.high = this.H * 0.995; L.shafts = T.shafts * lerp(0.25, 1, day);
+    L.night = night; L.topLight = c3(T.light, (0.36 + 0.86 * day) * L.dim); L.near = c3(T.near, lerp(0.3, 1, day)); L.ambient = c3(T.near, lerp(0.15, 0.43, day)); L.bounce = c3(T.floor === 'dark' ? '#4a5f98' : T.floor === 'soil' ? '#7a7450' : '#c8b48a', lerp(0.09, 0.3, day)); L.farTop = c3(T.far[0], lerp(0.3, 1.05, day)); L.farLow = c3(T.far[1], lerp(0.32, 1, day)); L.web_k = lerp(0.34, 0.95, day); L.time = this.time % 5000; L.fog = T.fog; { const m = T.moon ? -0.42 : t < 0.7 ? lerp(-0.72, 0.6, clamp(t / 0.7, 0, 1)) : t < 0.8 ? lerp(0.6, -0.42, (t - 0.7) / 0.1) : lerp(-0.42, -0.72, (t - 0.8) / 0.2), side = (mode === 'day' ? -0.38 : m * 0.9) * clamp(this.W / this.H, 0.55, 1), z = 0.24, n = Math.hypot(side, 1, z), up = this.H; L.sunDir = [side / n, 1 / n, z / n, T.moon ? 0.95 : lerp(0.7, 1, day)]; const x0 = -this.W * 0.76 + Math.min(0, -side * up), x1 = this.W * 0.76 + Math.max(0, -side * up), z0 = -this.D * 1.2 - z * up, z1 = 26; L.shadeBox = [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)]; }      // the light crosses the tank from left to right in a day
+    L.span = 100 * Math.pow(T.size / 262, 0.7); L.shine = { sand: 0.25, soil: 0.12, dark: 0.7, pebble: 0.4 }[T.floor] || 0.5; L.slope = T.slope; L.high = this.H * 0.995; L.pools = 0.95; L.shafts = clamp(T.shafts, 0.6, 0.78) * lerp(2.1, 1.25, day);
     const lamp = L.lamp || (L.lamp = new Float32Array(16)), col = L.lampCol || (L.lampCol = new Float32Array(12)); lamp.fill(0); col.fill(0); let i = 0; this.torch = null; const lit = room().decor.filter(d => DECOR[d.k].lamp).sort((a, b) => DECOR[b.k].lamp[1] - DECOR[a.k].lamp[1]); for (const d of lit) { const A = DECOR[d.k]; if (i > 3) continue; const z = -d.z * this.D, h = A.h * (d.s || 1), y = A.hang ? this.H * 0.97 - h * 0.6 : this.floorY(z) + h * 0.62, c = rgbOf(A.lamp[0]); lamp.set([d.x * this.W / 2, y, z + 12, A.lamp[1] * (0.1 + 1.25 * night) * (0.95 + 0.05 * Math.sin(this.time * 5 + i * 2))], i * 4); col.set(c.map(v => v / 255), i * 3); if (!i && !A.hang) this.torch = d; i++; }
-    L.lampBox = [0, 0, 0, 0]; if (this.torch && night > 0.35) { L.source = [lamp[0], lamp[1] * 1.12 + 8, lamp[2]]; L.lampBox = [-this.W * 0.85, -this.D * 1.3, 1 / (this.W * 1.7), 1 / (this.D * 1.3 + 26)]; }
+    if (!i && night > 0.05) { lamp.set([-this.W * 0.46, this.H * 0.4, this.D * 0.34, 2.5 * night * (0.97 + 0.03 * Math.sin(this.time * 3.1))], 0); col.set([1, 0.66, 0.36], 0); i = 1; }      // no lamp of your own yet: a table lamp in the room shines in through the glass
+    L.lampBox = [0, 0, 0, 0]; if (i && night > 0.2) { const own = this.torch; if (own || lit.length === 0) { L.source = own ? [lamp[0], lamp[1] * 1.12 + 8, lamp[2]] : [lamp[0], lamp[1] * 1.25, lamp[2]]; L.lampBox = [-this.W * 0.85, -this.D * 1.3, 1 / (this.W * 1.7), 1 / (this.D * 1.3 + 26)]; } }
     L.cam = [this.cam.x, this.cam.y, this.cam.zoom, this.dist]; L.box = [this.W, this.H, this.D, 0];
   },
   moveCamera(dt) {                                  // with the menus open the floor sits above them
