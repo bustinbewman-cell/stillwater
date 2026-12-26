@@ -27,5 +27,10 @@ Light and shadow: on the lake, `SUN` and `moveSun` steer the sun, and every tree
 throws its shadow from a painted height map. In the aquarium the fish and decorations are drawn once more
 as the light sees them, which gives the shadows on the sand and on each other.
 
+Live water: section 9h works out the current, the surface and the gravel of the tank on every frame. Fish drag the
+water along, plants bend with it, bubbles and curious noses make rings, and gravel heaps up around whatever you put
+down. `TIDE` (section 9h) sets how lively all that is. The solid decorations in `SCULPT` (section 9g) are small 3D
+formulas the graphics chip carves once; the plants in `PLANTS` are grown leaf by leaf.
+
 The ground in each tank is a heap of small solid stones, described in `GROUNDS` (how many, how large,
 how angular, which colours).
