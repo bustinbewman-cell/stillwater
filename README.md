@@ -36,6 +36,10 @@ How fish swim: section 9e-1. The nose steers and the body follows, so turns run 
 tail take turns with gliding. `SWIM` (section 1) makes all of them livelier, bendier or calmer; `GAITS` gives every
 body shape its own rhythm.
 
+What stands in the way: section 9e-0. While a sculpture is carved, the distance to its surface is measured on a small
+grid around it. Fish use that to look ahead, to find a clear way round, over or through things, and to rest only where
+all of them fits. `swimming.keepOut` has the last word: a body never enters anything solid.
+
 The gravel (section 9h-2) is a bed you can dig in: height, soil and how often the stones were shuffled, for every spot.
 Nothing gets lost, and marks stay until something changes them; they are saved per tank, apart from the rest of the save.
 `GRAVEL` says how steep it can lie, how deep the soil starts and how deep you can dig. `GROUNDS` and `UNDER` (section 9f)

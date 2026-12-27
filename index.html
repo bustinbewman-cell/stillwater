@@ -354,7 +354,7 @@
 
 <script>
 'use strict';
-const VERSION = '1.9.7';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '1.9.8';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -665,11 +665,11 @@ const LIVE = { id:'live', name:'Live Bait', short:'live bait', price:0, work:'st
 
 /* Aquarium tanks. size = how roomy it looks (bigger = fish look smaller), the rest is colour and light */
 const TANKS = {
-  cottage: { name:'Cottage Tank',   size:262, floor:'gravel', far:['#2f7d86','#0f3f4a'], near:'#8fd6cf', light:'#fff1cf', shafts:0.7, fog:0.5, slope:0.10,  back:'plants', note:'A small, sunny tank by the window.' },
-  stream:  { name:'Planted Stream', size:286, floor:'soil',   far:['#3f8f6a','#123f33'], near:'#a8e6b4', light:'#fdf6cf', shafts:0.8,  fog:0.5,  slope:0.12, back:'forest', note:'Bright plants and a soft current. Schools love it.' },
-  koi:     { name:'Koi Garden',     size:330, floor:'pebble', far:['#3a8f97','#17505c'], near:'#b8ece0', light:'#fff4dc', shafts:0.6,  fog:0.4,  slope:0.09, back:'garden', note:'Calm, clear water for koi and goldfish.' },
-  ruins:   { name:'Sunken Ruins',   size:430, floor:'sand',   far:['#2f7f9c','#0e3a55'], near:'#9fdce6', light:'#f2f6dc', shafts:1,    fog:0.75, slope:0.11, back:'pillars', note:'A huge tank for the giants of the lake.' },
-  deep:    { name:'Moonlit Deep',   size:400, floor:'dark',   far:['#1d3f86','#060d2c'], near:'#6f9be8', light:'#b8ccff', shafts:0.7,  fog:0.8,  slope:0.11, back:'glow', moon:true, note:'Dark water, glowing plants and drifting lights.' },
+  cottage: { name:'Cottage Tank',   size:314, floor:'gravel', far:['#2f7d86','#0f3f4a'], near:'#8fd6cf', light:'#fff1cf', shafts:0.7, fog:0.5, slope:0.10,  back:'plants', note:'A small, sunny tank by the window.' },
+  stream:  { name:'Planted Stream', size:343, floor:'soil',   far:['#3f8f6a','#123f33'], near:'#a8e6b4', light:'#fdf6cf', shafts:0.8,  fog:0.5,  slope:0.12, back:'forest', note:'Bright plants and a soft current. Schools love it.' },
+  koi:     { name:'Koi Garden',     size:396, floor:'pebble', far:['#3a8f97','#17505c'], near:'#b8ece0', light:'#fff4dc', shafts:0.6,  fog:0.4,  slope:0.09, back:'garden', note:'Calm, clear water for koi and goldfish.' },
+  ruins:   { name:'Sunken Ruins',   size:500, floor:'sand',   far:['#2f7f9c','#0e3a55'], near:'#9fdce6', light:'#f2f6dc', shafts:1,    fog:0.75, slope:0.11, back:'pillars', note:'A huge tank for the giants of the lake.' },
+  deep:    { name:'Moonlit Deep',   size:470, floor:'dark',   far:['#1d3f86','#060d2c'], near:'#6f9be8', light:'#b8ccff', shafts:0.7,  fog:0.8,  slope:0.11, back:'glow', moon:true, note:'Dark water, glowing plants and drifting lights.' },
 };
 /* Decorations. h = height in the tank, plant = sways, use = what fish do with it, lamp = gives light [colour, strength],
    glow = shines by itself after dark, hang = floats at the top, free = yours from the start */
@@ -3737,7 +3737,7 @@ const stage = (() => {
     vec2 inside(vec2 x){ float w = box.x*.5, a = abs(x.x); return a > w ? vec2(sign(x.x)*(2.*w-a), 1.) : vec2(x.x, 0.); }      // past a side glass you see the tank mirrored
     // The slim dark frame round the glass. v runs from its outer edge (0) to its lip (1)
     vec3 framed(float v, float x){ vec3 c = vec3(.026,.029,.034)*(.75+.5*v)*(ambient*1.4+topLight*.5+.25); c += (topLight*.10+ambient*.10+.015)*(1.-smoothstep(.0,.10,abs(v-.86))); c += (ambient*.07+.008)*(1.-smoothstep(.0,.16,abs(v-.30))); return c*(.92+.08*sin(x*.05)); }
-    float ripple(vec3 p){ vec2 q = vec2(p.x + p.y*.30, p.z*1.25 + p.y*.22)/150.; vec2 w = vec2(sin(q.y*9.+time*.5), cos(q.x*8.+time*.43))*.018; return min(texture2D(web, q+w+time*vec2(.012,.009)).a, texture2D(web, q*.77-w-time*vec2(.010,.006)).a); }
+    float ripple(vec3 p){ vec2 q = vec2(p.x + p.y*.30, p.z*1.25 + p.y*.22)/150.; vec2 w = vec2(sin(q.y*9.+time*1.15), cos(q.x*8.+time*.97))*.015; return min(texture2D(web, q+w+time*vec2(.027,.021)).a, texture2D(web, q*.77-w-time*vec2(.024,.015)).a); }
     vec3 lamps(vec3 p, vec3 n){ vec3 s = vec3(0.); for(int i=0;i<4;i++){ if(lamp[i].w <= 0.) break; vec3 d = lamp[i].xyz-p; float r = dot(d,d); s += lampCol[i]*lamp[i].w*(.5+.5*dot(n, d/sqrt(r+1.)))*1.5/(1.5+r*.00030); } return s; }
     // Shadows. Everything is drawn once as the light sees it, laid flat on the sand: red = height x cover, green = cover.
     // Near its caster a shadow is crisp; the further it falls, the more it melts.
@@ -3750,7 +3750,7 @@ const stage = (() => {
     float glowOf(vec2 k){ return max(.25, 1.+pools*(smoothstep(.38,.64,k.x)-.42)*1.35 + clamp((k.y-.502)*7.,-.5,1.3)); }
     vec3 shadeOn(vec3 p, float gap, float soft){ vec2 q = (p.xz - sunDir.xz/sunDir.y*p.y - shadeBox.xy)*shadeBox.zw; float s = 0.; for(int i=0;i<2;i++){ vec2 a = texture2D(shade0, q+(i==0 ? vec2(1.1,.9) : vec2(-1.1,-.9))*vec2(1./1024.,1./512.)*(soft > 20. ? 1.9 : 1.)).rg; s += a.g*smoothstep(p.y+gap, p.y+gap+soft, a.r/max(a.g,.02)*high); } return vec3(s*.5*sunDir.w, texture2D(shade1, q).ba); }
     float nearby(vec3 p){ vec2 q = (p.xz - shadeBox.xy)*shadeBox.zw; vec2 b = texture2D(shade1, clamp(q,0.,1.)).rg; return b.g*(1.-smoothstep(20., 90., b.r/max(b.g,.02)*high)); }      // things close to the sand darken it all round
-    float ripple1(vec3 p){ return texture2D(web, vec2(p.x + p.y*.30, p.z*1.25 + p.y*.22)/150. + vec2(sin(p.y*.05+time*.5),0.)*.02 + time*vec2(.012,.009)).a*.6; }
+    float ripple1(vec3 p){ return texture2D(web, vec2(p.x + p.y*.30, p.z*1.25 + p.y*.22)/150. + vec2(sin(p.y*.05+time*1.15),0.)*.017 + time*vec2(.027,.021)).a*.6; }
     vec3 murk(vec3 c, vec3 p, float y){ return mix(c, haze(y), 1.-exp(p.z/box.z*fog)); }`;
   const PLACE = `uniform vec4 cam, box; uniform vec2 eye, wall; varying vec3 P; varying float sy;                                      // wall = mirrored in a side glass
     vec4 see(vec3 p){ P = p; sy = p.y/box.w; vec2 m = vec2(wall.x+wall.y*p.x, p.y); float w = cam.w-p.z; vec2 g = (eye-cam.xy)*w+(m-eye)*cam.w; return vec4(g*2./box.xy*cam.z, ((90.-p.z)/(box.z*1.6+180.)*2.-1.)*w, w); }`;
@@ -3774,7 +3774,7 @@ const stage = (() => {
       gl_FragColor = vec4(col,1.);
     }`;
   const COPY_F = `precision highp float; varying vec2 uv; uniform sampler2D wash, flow; uniform vec4 cam, box; uniform vec2 eye;
-    void main(){ ` + GAZE + ` vec2 q = g+r*box.z*.4; vec3 f = texture2D(flow, vec2(q.x/box.x+.5, q.y/box.w)).rgb; vec2 push = (f.rg-.502)*.085; vec3 c = texture2D(wash, uv-push).rgb;
+    void main(){ ` + GAZE + ` vec2 q = g+r*box.z*.4; vec3 f = texture2D(flow, vec2(q.x/box.x+.5, q.y/box.w)).rgb; vec2 push = (f.rg-.502)*.020; vec3 c = texture2D(wash, uv-push).rgb;
       gl_FragColor = vec4(c*(1.+f.b*.10) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453)-.5)/255., 1.); }`;                     // moving water bends what is behind it
   // Sand, gravel or soil, rising gently towards the back, and its cut edge behind the glass
   const GROUND_F = LIGHT + `
@@ -3783,7 +3783,7 @@ const stage = (() => {
     // turn = how much this spot was shuffled: stone by stone, the other heap comes to the top
     vec4 heap(vec2 t, vec2 at, float turn, out vec3 tone){ vec2 u = vec2(-t.y, t.x)*1.07+vec2(.37,.61); vec4 a = texture2D(grain, t), b = texture2D(grain, u); vec3 ca = texture2D(floorTex, t).rgb, cb = texture2D(floorTex, u).rgb; float w = (texture2D(cloud, at/173.).r-.5)*2.6; w += turn*2.8*(w < 0. ? 1. : -1.); vec4 bn = vec4(b.g, 1.-b.r, b.b, b.a); float two = smoothstep(-.05, .05, b.a+w-a.a); tone = mix(ca, cb, two); return mix(a, bn, two); }
     // The same drifting patches and rings of light as in the shadow picture, for the stones that lie outside it
-    vec2 sunlit(vec2 f){ vec2 e = f+sunDir.xz/sunDir.y*box.w; e = 1.-abs(1.-abs(vec2(e.x/box.x+.5, 1.+e.y/box.z))); return vec2(texture2D(cloud, f/330.+time*vec2(.0052,.0034)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0066,.005)).r*.36, texture2D(surf, clamp(e,0.,1.)).a); }
+    vec2 sunlit(vec2 f){ vec2 e = f+sunDir.xz/sunDir.y*box.w; e = 1.-abs(1.-abs(vec2(e.x/box.x+.5, 1.+e.y/box.z))); return vec2(texture2D(cloud, f/330.+time*vec2(.0100,.0066)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0128,.0096)).r*.36, texture2D(surf, clamp(e,0.,1.)).a); }
     // Light on one stone. The bright net from the ripples reaches every one of them, in the shade as well, only softer there
     vec3 lay(vec3 tone, vec3 n, vec3 fp, vec3 V, vec3 su, float ao, float lsh, float fine){
       float sh = su.x, glow = mix(1.05, glowOf(su.yz), .60), sunny = (1.-sh*.84)*glow, d = max(dot(n, sunDir.xyz),0.), c = ripple(fp); vec3 h = normalize(sunDir.xyz+V);
@@ -3929,6 +3929,8 @@ const stage = (() => {
   const SURFACE_F = LIGHT + `
     varying vec2 uv; uniform sampler2D wash; uniform vec3 near, roomA, roomB, roomGlow; uniform vec2 panes; uniform float px, wet;
     float h21(vec2 p){ p = fract(p*vec2(.1031,.1130)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*7.13); }
+    // Small quick ripples: the shorter they are, the faster they beat. They come in gusts, and most of them near the filter
+    vec2 chop(vec2 q){ vec2 s = vec2(0.); float gust = .45+1.25*texture2D(cloud, q/190.+time*vec2(.021,.013)).r+.9*exp(-(box.x*.5-q.x)/70.); for(int i=0;i<6;i++){ float n = float(i), k = .15*pow(1.62,n), a = 2.4*n+.6*sin(n*3.1); vec2 d = vec2(cos(a),sin(a)); s += d*cos(dot(d,q)*k+time*11.*sqrt(k)+n*1.7)*(.0135-.0012*n); } return s*gust; }
     // Drops on the glass above the water. Returns how they bend the view, and how brightly they shine
     vec3 beads(vec2 p){ vec3 o = vec3(0.); float up = clamp((p.y-box.w)/(trims.y-box.w),0.,1.);
       for(int i=0;i<2;i++){ float size = i == 0 ? 8.5 : 4.6; vec2 c = p/size+float(i)*7.3, id = floor(c), f = fract(c)-.5; float a = h21(id+float(i)*31.), b = h21(id+17.1); if(a > (.30+.45*wet)*(1.1-.75*up)) continue; vec2 m = (vec2(b, h21(id+5.7))-.5)*.52; float R = (.10+.17*b)*(.7+.5*wet); vec2 d = (f-m)*vec2(1.,.80); d.y += .05*max(d.y,0.); float l = length(d)/R; if(l < 1.){ o.xy += d/R*l*size*1.9; o.z += smoothstep(.36,.12,length(d/R-vec2(-.32,.38)))*.9+smoothstep(.62,.95,l)*smoothstep(-.2,-.9,d.y/R)*.35-smoothstep(.75,1.,l)*.22; } }
@@ -3937,28 +3939,27 @@ const stage = (() => {
     vec3 roomAt(vec2 q){ vec3 c = mix(roomB, roomA, smoothstep(-.1,1.1,q.y)); for(int i=0;i<2;i++){ vec2 e = (q-vec2(i == 0 ? -.50 : .52,.60))*vec2(1.7,1.25), k = e*e; float bar = smoothstep(.0,.07,abs(e.x))*smoothstep(.0,.07,abs(e.y+.05)); c += roomGlow*(i == 0 ? panes.x : panes.y)*exp(-dot(k*k,vec2(9.,11.)))*(.50+.34*bar); } vec2 f = (q-vec2(.05,.30))*vec2(2.1,2.); return c+roomGlow*.22*exp(-dot(f,f)*2.2); }      // two windows: the sun comes in through one of them, and moves on to the other
     void main(){
       ` + GAZE + `
-      float top = box.w, D = box.z, half_ = box.x*.5, line = (g.y-top-level(vec2(g.x,0.)))/px; if(line < -3.) discard; if(g.y > trims.y){ gl_FragColor = vec4(framed(clamp(1.-(g.y-trims.y)/trims.z,0.,1.), g.x), 1.); return; } vec3 bead = vec3(0.); if(line > 4.){ bead = beads(g)*smoothstep(4.,12.,line); g += bead.xy; g.y = max(g.y, top+1.); r = (g-eye)/cam.w; }
+      float top = box.w, D = box.z, half_ = box.x*.5, line = (g.y-top-level(vec2(g.x,0.))-.26*sin(g.x*.62+time*6.4)*sin(g.x*.23-time*3.7))/px; if(line < -3.) discard; if(g.y > trims.y){ gl_FragColor = vec4(framed(clamp(1.-(g.y-trims.y)/trims.z,0.,1.), g.x), 1.); return; } vec3 bead = vec3(0.); if(line > 4.){ bead = beads(g)*smoothstep(4.,12.,line); g += bead.xy; g.y = max(g.y, top+1.); r = (g-eye)/cam.w; }
       if(line < 0.){ float k = (1.-smoothstep(0.,1.5,abs(line+1.5)))*.5; gl_FragColor = vec4(farLow*.4*k, k); return; }                                                                      // a thin dark edge under the water line
       float down = max(-r.y,.012), s = (g.y-top)/down; for(int i=0;i<4;i++) s = mix(s, (g.y-top-level(vec2(clamp(g.x+r.x*s,-half_,half_),-min(s,D))))/down, .75); float x = g.x+r.x*s; vec3 col; float a = 1.;
       if(s < D && abs(x) < half_){
-        vec2 q = vec2(x,-s), sl = (texture2D(surf, plan(q)).gb*255.-128.)/420., t = q/vec2(30.,22.);
-        sl += .013*vec2(sin(t.x*3.1+t.y*1.7+time*1.1)+.7*sin(t.x*7.3-t.y*4.1+time*1.9), cos(t.y*3.7-t.x*1.3+time*.9)+.7*cos(t.y*8.1+t.x*3.3-time*1.6));
-        vec3 n = normalize(vec3(-sl.x*2.6,1.,-sl.y*2.6)), p = vec3(q.x,top,q.y), V = normalize(vec3(eye,cam.w)-p), R = reflect(-V,n); float f = .05+.95*pow(1.-clamp(dot(n,V),0.,1.),3.4);
+        vec2 q = vec2(x,-s), sl = (texture2D(surf, plan(q)).gb*255.-128.)/420.*2.1+chop(q);
+        vec3 n = normalize(vec3(-sl.x*2.2,1.,-sl.y*2.2)), p = vec3(q.x,top,q.y), V = normalize(vec3(eye,cam.w)-p), R = reflect(-V,n); float f = .05+.95*pow(1.-clamp(dot(n,V),0.,1.),3.4);
         vec3 mir = roomAt(vec2(R.x*2.1+q.x/box.x*.9, R.y*1.35)); float front = (top-cam.y)/box.y*cam.z+.5; vec3 under = texture2D(wash, vec2(uv.x+n.x*.12, front-.03-(uv.y-front)*.8+n.z*.12)).rgb;
-        float c = ripple(vec3(q.x,0.,q.y)*1.1); under = under*1.04+near*topLight*(c*c*2.2*web_k+.03);
-        col = mix(under, mir, f*.80); vec3 h = normalize(vec3(-.45,.62,-.64)); col += roomGlow*pow(max(dot(R,h),0.),90.)*1.6; col += (near*.5+roomGlow*.3)*clamp(-sl.y*2.2-sl.x*1.2,-.25,.8)*.55;
-        float rim = min(half_-abs(x), D-s); col *= 1.-.22*exp(-rim/7.); col += (near*.5+roomA*.5)*.42*(1.-smoothstep(.0,1.7,rim)); a = mix(.66,.96,f);
+        mir = mix(mir, vec3(dot(mir,vec3(.34))), .40); float c = ripple(vec3(q.x,0.,q.y)*1.1); under = under*1.04+near*topLight*(c*c*2.2*web_k+.03);
+        col = mix(under*.96, mir, f*.66); vec3 h = normalize(vec3(-.50*panes.x+.52*panes.y,.52,-.69)); float gl = max(dot(R,h),0.); col += roomGlow*(pow(gl,46.)*.35+pow(gl,320.)*3.2); col += (near*.5+roomGlow*.3)*clamp(-sl.y*2.2-sl.x*1.2,-.25,.8)*.55;
+        float rim = min(half_-abs(x), D-s); col *= 1.-.22*exp(-rim/7.); col += (near*.5+roomA*.5)*.42*(1.-smoothstep(.0,1.7,rim)); a = mix(.52,.92,f);
       } else {
         vec2 b = g+r*D; vec2 w = inside(b); float out_ = w.y; col = roomAt(vec2(w.x/half_, (b.y-top)/(box.y*.30))); col = mix(col, col*.80+roomA*.10, out_); float seam = abs(abs(b.x)-half_); col *= 1.-.12*exp(-seam/10.); col += roomA*.30*(1.-smoothstep(.0,1.3,seam)); col = mix(col, near*.55+col*.4, .10);        // the room, through the glass above the water
       }
-      float k = 1.-smoothstep(.6,2.4,abs(line-1.3)); col = mix(col, near*.45+roomGlow*.35+vec3(.38), k*.62); a = max(a, k); col += (roomGlow*.6+near*.25+.12)*bead.z*.8; a = max(a, step(.001,abs(bead.z))*.95); col *= 1.-.55*(1.-smoothstep(.2,1.5,half_-abs(cam.x+(uv.x-.5)*box.x/cam.z))); vec2 v = uv-.5; col *= 1.-dot(v,v)*.50; gl_FragColor = vec4(col*a, a);                      // water climbs a little up the glass and catches the light
+      float k = 1.-smoothstep(.4,1.7,abs(line-1.)); col = mix(col, near*.45+roomGlow*.35+vec3(.38), k*.55); a = max(a, k); col += (roomGlow*.6+near*.25+.12)*bead.z*.8; a = max(a, step(.001,abs(bead.z))*.95); col *= 1.-.55*(1.-smoothstep(.2,1.5,half_-abs(cam.x+(uv.x-.5)*box.x/cam.z))); vec2 v = uv-.5; col *= 1.-dot(v,v)*.50; gl_FragColor = vec4(col*a, a);                      // water climbs a little up the glass and catches the light
     }`;
   /* What the light sees: the same fish and decorations, laid flat on the sand along its rays */
   const SEE = /vec4 see\(vec3 p\)\{[^}]*\}/, asCast = v => v.replace(SEE, 'vec4 see(vec3 p){ P = p; sy = 0.; vec2 f = p.xz - sunDir.xz/sunDir.y*p.y; return vec4((f-shadeBox.xy)*shadeBox.zw*2.-1., 1.-clamp(p.y/high,0.,1.)*2., 1.); }').replace('uniform vec4 cam, box;', 'uniform vec4 cam, box, sunDir, shadeBox; uniform float high;');
   const asLampCast = v => v.replace(SEE, 'vec4 see(vec3 p){ P = p; sy = 0.; float w = source.y-p.y; vec2 f = source.xz*w + (p.xz-source.xz)*source.y; return vec4((f-lampBox.xy*w)*lampBox.zw*2.-w, 0., w); }').replace('uniform vec4 cam, box;', 'uniform vec4 cam, box, lampBox; uniform vec3 source;');
   const CAST_F = `precision highp float; varying vec2 uv; varying vec3 P; uniform sampler2D skin; uniform float high, thin; void main(){ float a = thin > 1.5 || thin > .5 && uv.x < 0. ? 1. : texture2D(skin, uv).a; if(a < .22) discard; a = min(1., a*1.05); float h = clamp(P.y/high, 0., 1.); gl_FragColor = vec4(h*a, a, 0., 1.); }`;
   const BLUR_F = `precision highp float; varying vec2 uv; uniform sampler2D wash; uniform vec2 by; void main(){ vec4 c = texture2D(wash,uv)*.20; for(int i=1;i<5;i++){ float w = i==1 ? .16 : i==2 ? .12 : i==3 ? .08 : .04; vec2 o = by*float(i); c += (texture2D(wash,uv+o)+texture2D(wash,uv-o))*w; } gl_FragColor = c; }`;
-  const PATCH_F = BLUR_F.replace('uniform vec2 by;', 'uniform vec2 by; uniform sampler2D cloud, surf; uniform vec4 shadeBox, sunDir, box; uniform float time;').replace('gl_FragColor = c;', 'vec2 f = shadeBox.xy+uv/shadeBox.zw; c.b = texture2D(cloud, f/330.+time*vec2(.0052,.0034)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0066,.005)).r*.36; vec2 e = f+sunDir.xz/sunDir.y*box.w; e = 1.-abs(1.-abs(vec2(e.x/box.x+.5, 1.+e.y/box.z))); c.a = texture2D(surf, clamp(e,0.,1.)).a; gl_FragColor = c;');
+  const PATCH_F = BLUR_F.replace('uniform vec2 by;', 'uniform vec2 by; uniform sampler2D cloud, surf; uniform vec4 shadeBox, sunDir, box; uniform float time;').replace('gl_FragColor = c;', 'vec2 f = shadeBox.xy+uv/shadeBox.zw; c.b = texture2D(cloud, f/330.+time*vec2(.0100,.0066)).r*.64 + texture2D(cloud, f.yx/128.-time*vec2(.0128,.0096)).r*.36; vec2 e = f+sunDir.xz/sunDir.y*box.w; e = 1.-abs(1.-abs(vec2(e.x/box.x+.5, 1.+e.y/box.z))); c.a = texture2D(surf, clamp(e,0.,1.)).a; gl_FragColor = c;');
   // Beams: walk through the water, adding light wherever nothing stands in the way. Soft, so a third of the size is plenty.
   const RAYS_F = LIGHT + ` varying vec2 uv;
     void main(){ ` + GAZE + ` float D = box.z, beam = 0., grit = fract(52.9829*fract(dot(floor(gl_FragCoord.xy), vec2(.06711056,.00583715))));
@@ -3970,8 +3971,8 @@ const stage = (() => {
     }`;
   /* The front glass, laid over everything under water: beams of light, the room mirrored in it ever so faintly, and a little algae where nobody wipes. */
   const BEAM_F = `precision highp float; varying vec2 uv; uniform sampler2D wash, flow; uniform vec3 near, roomGlow, topLight, ambient, trims; uniform vec4 cam, box; uniform vec2 eye; uniform float shafts;
-    void main(){ ` + GAZE + ` if(g.y > box.w+14. || g.y < trims.x) discard; vec2 q = g+r*box.z*.3; vec3 f = texture2D(flow, vec2(q.x/box.x+.5, q.y/box.w)).rgb; vec4 b = texture2D(wash, uv-(f.rg-.502)*.13); b.r *= smoothstep(-3.,3.,g.y);
-      vec3 col = topLight*((near*.6+.4)*b.r*(.30+.7*b.r)*shafts*.62 + near*f.b*f.b*(.055+.14*b.r)*step(0.,g.y)) + roomGlow*b.a*.034 + (near*.45+roomGlow*.5)*b.g*.016;                                                 // a fish stirs the light as it stirs the water
+    void main(){ ` + GAZE + ` if(g.y > box.w+14. || g.y < trims.x) discard; vec2 q = g+r*box.z*.3; vec3 f = texture2D(flow, vec2(q.x/box.x+.5, q.y/box.w)).rgb; vec4 b = texture2D(wash, uv-(f.rg-.502)*.030); b.r *= smoothstep(-3.,3.,g.y);
+      vec3 col = topLight*((near*.6+.4)*b.r*(.30+.7*b.r)*shafts*.62 + near*f.b*f.b*(.030+.09*b.r)*step(0.,g.y)) + roomGlow*b.a*.034 + (near*.45+roomGlow*.5)*b.g*.016;                                                 // a fish stirs the light as it stirs the water
       float seam = .55*(1.-smoothstep(.2,1.5,box.x*.5-abs(g.x))); col = col*(1.-b.b)+vec3(.15,.22,.055)*(ambient*1.15+topLight*.62)*b.b; gl_FragColor = vec4(col*(1.-seam), 1.-(1.-b.b)*(1.-seam));
     }`;
   /* Small things: soft specks (kind 0), bubbles under water (1), loose pebbles (2) and bubbles that float on the surface (3). The rest of the number is a seed. */
@@ -4048,6 +4049,7 @@ const stage = (() => {
     if (!gl.getProgramParameter(m.p, gl.LINK_STATUS)) { m.failed = true; console.warn('Using the flat picture for', m.kind, gl.getShaderInfoLog(m.s[1]) || ''); return; } gl.useProgram(m.p); const at = n => gl.getUniformLocation(m.p, n); m.tex = []; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.depthMask(false);
     gl.uniform4fv(at('frame'), m.frame); gl.uniform4f(at('view'), Math.sin(TILT), Math.cos(TILT), 0, 1); gl.uniform1f(at('px'), 2 * Math.max(m.frame[0], m.frame[1]) / CARVE); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     for (const part of [0, 1]) { const t = targetOf(CARVE, CARVE); gl.viewport(0, 0, CARVE, CARVE); gl.uniform1f(at('part'), part); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); gl.deleteFramebuffer(t.fb); m.tex.push(t.tex); }
+    if (!solids.fields.has(m.kind)) { const A = SCULPT[m.kind].size, w = SOLID.NX * 8, h = SOLID.NY * SOLID.NZ / 8, t = targetOf(w, h), out = new Uint8Array(w * h * 4); gl.viewport(0, 0, w, h); gl.uniform1f(at('part'), 2); gl.uniform2f(at('space'), A[0] + SOLID.pad, A[1] + SOLID.pad); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); solids.keep(m.kind, out); }
     gl.disableVertexAttribArray(0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); m.s.forEach(q => gl.deleteShader(q)); gl.deleteProgram(m.p); m.p = null; m.ready = true; m.born = clock;
     if (carved.size > 16) for (const o of [...carved.values()].filter(o => o.ready).sort((a, b) => a.used - b.used).slice(0, carved.size - 14)) { o.tex.forEach(t => gl.deleteTexture(t)); carved.delete(o.kind); }
   }
@@ -4401,7 +4403,7 @@ const SCULPT = {
     paint: `if(m > 2.5) return vec3(.03)+step(.93,dot(n,normalize(vec3(-.3,.7,.6)))); if(m > 1.5) return vec3(.98,.46,.10); return vec3(1.,.80,.13);`, rough: '0.' },
   mossball: { size: [0.60, 0.58, 0.12], shape: `float d = length(p-vec3(0.,.43,0.))-.45+.03*ns(p*4.); return vec2(d-.035*ns(p*24.), 1.);`, paint: `float f = ns(p*30.)*.6+ns(p*58.)*.4; vec3 c = mix(vec3(.16,.27,.08), vec3(.46,.60,.20), f); return c*(.62+.5*smoothstep(-.6,.8,n.y))*(.8+.4*fb(p*3.));`, rough: '.026*ns(p*30.)+.016*ns(p*58.)' },
 };
-const SCULPT_LIB = `precision highp float; varying vec2 uv; uniform vec4 frame, view; uniform float px, part;                      // frame = half width, half height, half depth, middle height   view = sin and cos of the pitch, then of the turn
+const SCULPT_LIB = `precision highp float; varying vec2 uv; uniform vec4 frame, view; uniform float px, part; uniform vec2 space;                      // frame = half width, half height, half depth, middle height   view = sin and cos of the pitch, then of the turn
   mat2 rot(float a){ float s = sin(a), c = cos(a); return mat2(c,-s,s,c); }
   float h31(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.x+p.y)*p.z); }
   float ns(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); vec2 e = vec2(1.,0.); return mix(mix(mix(h31(i),h31(i+e.xyy),f.x),mix(h31(i+e.yxy),h31(i+e.xxy),f.x),f.y),mix(mix(h31(i+e.yyx),h31(i+e.xyx),f.x),mix(h31(i+e.yxx),h31(i+e.xxx),f.x),f.y),f.z); }
@@ -4423,6 +4425,9 @@ const SCULPT_LIB = `precision highp float; varying vec2 uv; uniform vec4 frame, 
   vec3 paint(float m, vec3 p, vec3 n, float ao){ @PAINT@ }
   float fine(vec3 p){ vec2 r = shape(p); float m = r.y; return r.x-(@ROUGH@); }
   void main(){
+    if(part > 1.5){                                                         // measured for the fish: how far is it to the surface, slice by slice
+      vec2 c = floor(gl_FragCoord.xy); vec3 g = vec3(mod(c.x,40.), mod(c.y,32.), floor(c.x/40.)+floor(c.y/32.)*8.); float d = clamp((shape(vec3((g.x/39.*2.-1.)*space.x, mix(-.12,1.3,g.y/31.), (g.z/23.*2.-1.)*space.y)).x+.6)/1.6, 0., .9999)*255.; gl_FragColor = vec4(floor(d)/255., fract(d), 0., 1.); return;
+    }
     vec2 s = (uv*2.-1.)*frame.xy; vec3 F = vec3(0.,-view.x,-view.y), R = vec3(1.,0.,0.), T = vec3(0.,view.y,-view.x); F.xz = vec2(F.x*view.w+F.z*view.z, F.z*view.w-F.x*view.z); R.xz = vec2(view.w, -view.z); T.xz = vec2(T.x*view.w+T.z*view.z, T.z*view.w-T.x*view.z);
     vec3 o = vec3(0.,frame.w,0.)+R*s.x+T*s.y-F*frame.z; float t = 0., near = 1e3, at = frame.z;
     for(int i=0;i<120;i++){ float d = shape(o+F*t).x; if(d < near){ near = d; at = t; } if(d < px*.2 || t > frame.z*2.) break; t += max(d*.82, px*.3); }
@@ -4478,9 +4483,9 @@ const PLANTS = (() => {
    flow   the current, seen from the front. Fish drag water along, it swirls, and it carries plants, specks and bubbles.
    surf   the surface, seen from above. Waves run across it and bounce off the glass.
    ===================================================================== */
-const TIDE = { drag: 0.5, swirl: 9, waveSpeed: 0.23, waveFade: 0.9955 };      // how soon the current calms, how lively it curls, how fast waves run and how long they last
+const TIDE = { drag: 0.85, swirl: 6, waveSpeed: 0.42, waveFade: 0.9895 };      // how soon the current calms, how lively it curls, how fast waves run and how long they last
 const tide = (() => {
-  const NX = 48, NY = 36, SX = 96, SZ = 32, N = NX * NY, S = SX * SZ, f32 = n => new Float32Array(n);
+  const NX = 48, NY = 36, SX = 128, SZ = 48, N = NX * NY, S = SX * SZ, f32 = n => new Float32Array(n);
   let u = f32(N), v = f32(N), u0 = f32(N), v0 = f32(N), dye = f32(N), dye0 = f32(N); const p = f32(N), div = f32(N), curl = f32(N), h = f32(S), hv = f32(S);
   const me = { NX, NY, SX, SZ, flowBytes: new Uint8Array(N * 4), surfBytes: new Uint8Array(S * 4), tilt: 0, W: 1, top: 1, D: 1, u: 0, v: 0 }; let late = 0, busy = 0, count = 0;
   me.size = (W, top, D) => { Object.assign(me, { W, top, D }); for (const a of [u, v, dye, p, h, hv]) a.fill(0); };
@@ -4511,13 +4516,13 @@ const tide = (() => {
     busy = most > 0.4 ? 1 : 0;
   }
   function surfStep() {
-    const a = TIDE.waveSpeed, ratio = Math.pow(me.W / SX / (me.D / SZ), 2), b = Math.min(0.24, a * ratio), lean = me.tilt * me.W / SX; let sum = 0;
+    const a = TIDE.waveSpeed, ratio = Math.pow(me.W / SX / (me.D / SZ), 2), b = Math.min(0.46, a * ratio), lean = me.tilt * me.W / SX; let sum = 0;
     for (let j = 0, n = 0; j < SZ; j++) for (let i = 0; i < SX; i++, n++) { const c = h[n], l = i ? h[n - 1] : c - lean, r = i < SX - 1 ? h[n + 1] : c + lean, f = j ? h[n - SX] : c, g = j < SZ - 1 ? h[n + SX] : c; hv[n] = (hv[n] + (l + r - 2 * c) * a + (f + g - 2 * c) * b) * TIDE.waveFade; }      // at the glass the water stands level with the world, not with the tank
     for (let n = 0; n < S; n++) { if (hv[n] < 1e-7 && hv[n] > -1e-7) hv[n] = 0; h[n] = clamp(h[n] + hv[n], -13.5, 13.5); sum += h[n]; } sum /= S; for (let n = 0; n < S; n++) h[n] -= sum * 0.5;
-    for (let i = 0; i < SX; i++) { const lift = v[(NY - 2) * NX + Math.min(NX - 1, i >> 1)] * 0.00042; if (Math.abs(lift) > 0.0015) for (let j = 0; j < SZ; j++) hv[j * SX + i] += lift * (0.6 + 0.4 * Math.sin(j * 0.7 + i * 0.3)); }      // a current rising from below makes the surface swell
+    for (let i = 0; i < SX; i++) { const lift = v[(NY - 2) * NX + Math.min(NX - 1, Math.floor(i * NX / SX))] * 0.00030; if (Math.abs(lift) > 0.0015) for (let j = 0; j < SZ; j++) hv[j * SX + i] += lift * (0.6 + 0.4 * Math.sin(j * 0.7 + i * 0.3)); }      // a current rising from below makes the surface swell
   }
   me.step = dt => {
-    late = Math.min(late + dt, 0.05); let n = 0; while (late >= 1 / 60 - 1e-4 && n++ < 3) { late -= 1 / 60; count++; if (busy) flowStep(1 / 60); surfStep(); } if (!n) return;
+    late = Math.min(late + dt, 0.05); let n = 0; while (late >= 1 / 60 - 1e-4 && n++ < 3) { late -= 1 / 60; count++; if (busy) flowStep(1 / 60); surfStep(); surfStep(); }                     // water is quick: two steps for every picture if (!n) return;
     const F = me.flowBytes, W = me.surfBytes, B = v => v < 0 ? 0 : v > 255 ? 255 : v; for (let i = 0, k = 0; i < N; i++, k += 4) { F[k] = B(128 + u[i] * 1.6); F[k + 1] = B(128 + v[i] * 1.6); F[k + 2] = B(dye[i] * 255); F[k + 3] = 255; }
     const ex = SX / me.W * 0.5, ez = SZ / me.D * 0.5; for (let j = 0, i = 0, k = 0; j < SZ; j++) for (let x = 0; x < SX; x++, i++, k += 4) { const l = x ? h[i - 1] : h[i], r = x < SX - 1 ? h[i + 1] : h[i], f = j ? h[i - SX] : h[i], g = j < SZ - 1 ? h[i + SX] : h[i]; W[k] = B(128 + h[i] * 9); W[k + 1] = B(128 + (r - l) * ex * 420); W[k + 2] = B(128 + (g - f) * ez * 420); W[k + 3] = B(128 - (l + r + f + g - 4 * h[i]) * 210); }
   };
@@ -4615,28 +4620,107 @@ const gravel = (() => {
 })();
 
 /* =====================================================================
+   9e-0. WHAT STANDS IN THE WAY
+   Every sculpture is measured once while it is carved: how far is it from here to its surface, on a small grid all around it. With that a
+   fish can feel its way along a branch, through an arch or into a cave without touching anything.
+   ===================================================================== */
+const SOLID = { NX: 40, NY: 32, NZ: 24, low: -0.12, high: 1.3, pad: 0.25 };      // the grid: the same numbers stand in SCULPT_LIB, where it is filled
+const solids = {
+  fields: new Map(), list: [], gx: 0, gy: 1, gz: 0, hit: null,
+  /** The distances the graphics chip worked out, sixteen bits each, laid out in slices. */
+  keep(kind, bytes) { const { NX, NY, NZ } = SOLID, a = new Float32Array(NX * NY * NZ); for (let z = 0, n = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++, n++) { const k = (((z >> 3) * NY + y) * NX * 8 + (z & 7) * NX + x) * 4; a[n] = (bytes[k] + bytes[k + 1] / 255) / 255 * 1.6 - 0.6; } 
+    if (kind === 'wreck') for (let z = 0, n = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++, n++) {                                    // planks are thin: for a fish the boat is one solid thing
+      const A = SCULPT.wreck.size, turn = (u, v, t) => [u * Math.cos(t) - v * Math.sin(t), u * Math.sin(t) + v * Math.cos(t)]; let X = (x / (NX - 1) * 2 - 1) * (A[0] + SOLID.pad), Y = SOLID.low + y / (NY - 1) * (SOLID.high - SOLID.low) - 0.30, Z = (z / (NZ - 1) * 2 - 1) * (A[1] + SOLID.pad); [X, Z] = turn(X, Z, 0.20); [Y, Z] = turn(Y, Z, 0.34); [X, Y] = turn(X, Y, -0.08); a[n] = Math.min(a[n], Math.max((Math.hypot(X / 1.14, Math.min(Y, 0) / 0.46, Z / 0.44) - 1) * 0.42, Y - 0.16 - 0.2 * X * X));
+    }
+    this.fields.set(kind, a); },
+  /** Everything solid in this tank, where it stands right now. */
+  gather(T) {
+    const L = this.list; let n = 0; const add = (kind, d, x, y, z, h, flip) => { const A = SCULPT[kind], o = L[n] || (L[n] = {}); n++; o.kind = kind; o.d = d; o.x = x; o.y = y; o.z = z; o.h = h; o.flip = flip ? -1 : 1; o.w = A.size[0]; o.deep = A.size[1]; o.f = this.fields.get(kind); o.reach = h * Math.hypot(A.size[0], 0.6, A.size[1]); o.mid = y + h * 0.5; };
+    for (const d of room().decor) { if (!SCULPT[d.k]) continue; const at = T.spot(d), hang = DECOR[d.k].hang; add(d.k, d, at.x + (d.ox || 0), hang ? T.top - at.h * 0.30 : T.floorY(at.z) + (d.oy || 0) + T.feelOf(d).sag, at.z, at.h, d.flip); }
+    if (save.tank.filter !== false) { const f = T.filterSpot(); add('filter', null, f.x, f.y, f.z, f.h, false); } L.length = n; return L;
+  },
+  /** Distance from a place to the surface of one thing. Negative = inside. */
+  to(o, X, Y, Z) {
+    const h = o.h, px = (X - o.x) / h * o.flip, py = (Y - o.y) / h, pz = (Z - o.z) / h, { NX, NY, NZ, low, high, pad } = SOLID, a = o.f;
+    if (!a) { const e = Math.hypot(px / (o.w * 0.86), (py - 0.45) / 0.56, pz / (o.deep * 0.86)); return (e - 1) * Math.min(o.w, 0.56, o.deep) * h; }                          // not measured yet: an egg will do
+    const rx = o.w + pad, rz = o.deep + pad, cx = clamp(px, -rx, rx), cy = clamp(py, low, high), cz = clamp(pz, -rz, rz), fx = Math.min((cx / rx * 0.5 + 0.5) * (NX - 1), NX - 1.001), fy = Math.min((cy - low) / (high - low) * (NY - 1), NY - 1.001), fz = Math.min((cz / rz * 0.5 + 0.5) * (NZ - 1), NZ - 1.001), i = fx | 0, j = fy | 0, k = fz | 0, s = fx - i, t = fy - j, u = fz - k, n = (k * NY + j) * NX + i, U = NX * NY;
+    const p = q => (a[q] * (1 - s) + a[q + 1] * s) * (1 - t) + (a[q + NX] * (1 - s) + a[q + NX + 1] * s) * t, d = p(n) * (1 - u) + p(n + U) * u, ox = px - cx, oy = py < low ? 0 : py - cy, oz = pz - cz; return (d + Math.sqrt(ox * ox + oy * oy + oz * oz)) * h;
+  },
+  /** Distance to whatever is nearest. With slope: also which way leads away from it (gx, gy, gz). */
+  near(X, Y, Z, far = 1e9, slope = false) {
+    let best = far, who = null; for (const o of this.list) { const dx = X - o.x, dy = Y - o.mid, dz = Z - o.z, q = o.reach + best; if (dx * dx + dy * dy + dz * dz > q * q && q > 0) continue; const d = this.to(o, X, Y, Z); if (d < best) { best = d; who = o; } }
+    this.hit = who; if (slope && who) { const e = who.h * 0.05, x = this.to(who, X + e, Y, Z) - this.to(who, X - e, Y, Z), y = this.to(who, X, Y + e, Z) - this.to(who, X, Y - e, Z), z = this.to(who, X, Y, Z + e) - this.to(who, X, Y, Z - e), l = Math.hypot(x, y, z); if (l > 1e-5) { this.gx = x / l; this.gy = y / l; this.gz = z / l; } else { this.gx = 0; this.gy = 1; this.gz = 0; } }
+    return best;
+  },
+  /** Can something this thick go straight from a to b? */
+  open(a, b, r) { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, long = Math.hypot(dx, dy, dz), n = Math.max(1, Math.ceil(long / 5)); let out = false; for (let i = 0; i <= n; i++) { const t = i / n, d = this.near(a.x + dx * t, a.y + dy * t, a.z + dz * t, r); if (d >= r) out = true; else if (out || long * t > r * 4 + 6) return false; } return out; },               // squeezed in somewhere? Then first out of there
+  /** Move a goal out of whatever it lies in. False when there is no room for it. */
+  free(p, r, T) { for (let k = 0; k < 14; k++) { const d = this.near(p.x, p.y, p.z, r + 1, true); if (d >= r) return true; const go = Math.min(r - d + 0.4, 9); p.x += this.gx * go; p.y += this.gy * go; p.z += this.gz * go; p.y = clamp(p.y, T.floorY(p.z) + r * 0.9, T.top - 3 - r * 0.8); p.x = clamp(p.x, -T.W / 2 + r, T.W / 2 - r); p.z = clamp(p.z, -T.D + 5, -4); } return this.near(p.x, p.y, p.z, r) >= r * 0.92; },
+  /** Is there room here for the whole fish, pointing this way? */
+  fits(s, p, yaw, T) { const c = Math.cos(yaw), n = -Math.sin(yaw), more = 1.5 + s.len * 0.02; for (const [k, , thick] of BODY) { const x = p.x + c * k * s.len, z = p.z + n * k * s.len, r = s.hw * thick + more; if (Math.abs(x) > T.W / 2 - r || z > -r || z < -T.D + r || this.near(x, p.y, z, r) < r) return false; } return this.near(p.x, p.y - s.hh * 0.8, p.z, 2) >= 2 && this.near(p.x, p.y + s.hh * 0.8, p.z, 2) >= 2; },
+  /** A way to the goal: straight on, or round, over or in front of what is in the way. Null when there is none. */
+  route(s, goal, r, T) {
+    const from = { x: s.x, y: s.y, z: s.z }; if (this.open(from, goal, r)) return [goal]; const lim = T.W / 2 - s.len * 0.42 - 3, tries = [], ok = p => Math.abs(p.x) <= lim && p.z < -4 && p.z > -T.D + 4 && p.y > T.floorY(p.z) + r * 0.9 && p.y < T.top - 2 - r * 0.8 && this.near(p.x, p.y, p.z, r) >= r;
+    for (const o of this.list) { if (Math.hypot(o.x - (from.x + goal.x) / 2, (o.z - (from.z + goal.z) / 2)) > o.reach + Math.hypot(goal.x - from.x, goal.z - from.z) / 2 + 4) continue; const g = r + 3, w = o.w * o.h * 0.94 + g, d = o.deep * o.h * 0.9 + g, my = clamp((from.y + goal.y) / 2, o.y + r, o.y + o.h * 0.8); for (const p of [[0, o.y + o.h * 1.02 + g, 0], [-w * 0.55, o.y + o.h * 0.9 + g, 0], [w * 0.55, o.y + o.h * 0.9 + g, 0], [0, my, d], [0, my, -d], [-w, my, 0], [w, my, 0], [-w * 0.8, my, d * 0.8], [w * 0.8, my, d * 0.8]]) { const q = { x: o.x + p[0], y: p[1], z: o.z + p[2], slow: goal.slow }; if (ok(q)) tries.push(q); } }
+    const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); tries.sort((a, b) => far(from, a) + far(a, goal) - far(from, b) - far(b, goal)); const first = tries.filter(p => this.open(from, p, r)); for (const p of first) if (this.open(p, goal, r)) return [p, goal]; let left = 60;
+    for (const p of first.slice(0, 7)) for (const q of tries) { if (q === p || left-- < 0) continue; if (this.open(p, q, r) && this.open(q, goal, r)) return [p, q, goal]; } return null;
+  },
+};
+
+/* =====================================================================
    9e-1. HOW FISH SWIM
    Every fish has a nose that steers, and a body and tail that follow it, so a turn runs down the whole fish. Beats of the tail make
    it go; between them it glides. It moves the way it points: up and down as well. GAITS, in section 1, gives each body its rhythm.
    ===================================================================== */
+/* Where the body is measured: place along it from nose (+) to tail (-), and how tall and thick it is there */
+const BODY = [[0.40, 0.45, 0.5], [0.20, 0.95, 0.95], [-0.05, 1, 1], [-0.25, 0.7, 0.6], [-0.43, 0.6, 0.25]], UPDOWN = [0, -0.75, 0.75];
 const swimming = {
   /** Ease a value towards another, just as smoothly on a slow phone as on a fast one. */
   ease: (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt),
   begin(s) {
     const g = GAITS[LOOKS[s.f.id].body] || GAITS.trout; s.gait = g; s.nose = s.rear = s.yaw; s.spin = s.spinTo = s.tilt = s.tiltTo = 0; s.on = Math.random() < 0.5; s.left = rand(0.3, 2); s.work = s.hz = s.trim = s.brake = s.scull = 0; s.amp = 0.02; s.headBend = s.tailBend = 0;
-    s.drift = [0, 0]; s.shove = [0, 0, 0]; s.beatAt = rand(0, 99); s.breath = rand(0, 9); s.way = 0; s.bed = null; s.quick = clamp(Math.sqrt(40 / s.len), 0.6, 2.1) * SWIM.lively;
+    s.drift = [0, 0]; s.shove = [0, 0, 0]; s.beatAt = rand(0, 99); s.breath = rand(0, 9); s.way = 0; s.bed = null; s.quick = clamp(Math.sqrt(40 / s.len), 0.6, 2.1) * SWIM.lively; s.hw = s.sp.wide * s.len * 0.5; s.hh = s.sp.tall * s.len * 0.5; s.girth = Math.max(s.hw, s.hh * 0.8) + 1.2; s.block = 1; s.side = 0;      // half its width and height, and the room it needs
   },
   /** What a fish keeps clear of: glass, others and solid things. Adds to the direction it wants to go. */
   avoid(s, way, T) {
     const { W, D, top: H } = T, L = s.len, fx = Math.cos(s.nose), fz = -Math.sin(s.nose), ahead = L * 0.46 + s.v * 0.75, x = s.x + fx * ahead, z = s.z + fz * ahead, y = s.y + Math.sin(s.pitch) * ahead, m = 7 + L * 0.12;
     const over = (v, max) => clamp((v - max) / m, 0, 1.6); way[0] += over(-x, W / 2 - 4) - over(x, W / 2 - 4); way[2] += over(-z, D - 4) - over(z, -3); way[1] += (over(-y, -T.floorY(s.z) - 3) - over(y, H - 3)) * 0.6;
-    for (const r of T.rocks) { if (r.d === s.visit) continue; const rx = r.rx + L * 0.10, ry = r.ry + s.tall * 0.45, rz = r.rz + L * 0.07 + 2; for (const k of [0.45, 1]) { const px = (s.x + fx * ahead * k - r.x) / rx, py = (s.y + (y - s.y) * k - r.y) / ry, pz = (s.z + fz * ahead * k - r.z) / rz, e = Math.hypot(px, py, pz); if (e < 1.25) { const p = (1.25 - e) * 1.9 / (e + 0.05); way[0] += px * p * 0.7; way[1] += Math.max(py, 0.15) * p; way[2] += pz * p; } } }
+    // Solid things: feel ahead along its nose, turn away early, and go round on the side that suits it best
+    const r = s.girth * 0.8, room = 6 + L * 0.17, py = Math.sin(s.pitch); let block = 1, facing = false;
+    for (const k of [0.25, 0.6, 1.05]) {
+      const q = L * 0.34 + k * (L * 0.42 + s.v * 0.9 + 4), d = solids.near(s.x + fx * q, s.y + py * q, s.z + fz * q, room + r, true) - r; if (d >= room) continue; const w = (1 - Math.max(d, -room * 0.4) / room) * (1.45 - 0.55 * k), { gx, gy, gz } = solids, into = -(fx * gx + fz * gz);
+      way[0] += gx * w * 1.5; way[1] += gy * w * 1.1; way[2] += gz * w * 1.5; if (into > 0.35) { facing = true; if (!s.side) s.side = way[0] * -gz + way[2] * gx >= 0 ? 1 : -1; const t = (into - 0.2) * w * 1.5 * s.side; way[0] -= gz * t; way[2] += gx * t; if (gy > -0.3 && s.y < T.top * 0.7) way[1] += w * 0.35; } block = Math.min(block, clamp((d + room * 0.35) / room + 0.12 * k, 0.28, 1));
+    }
+    { const free = (p, f, max) => f > 0.02 ? (max - p) / f : f < -0.02 ? (max + p) / -f : 1e3, t = Math.min(free(s.x + fx * L * 0.42, fx, W / 2 - 4), fz > 0.02 ? (-4 - s.z - fz * L * 0.42) / fz : fz < -0.02 ? (D - 4 + s.z + fz * L * 0.42) / -fz : 1e3); block = Math.min(block, clamp(0.25 + t / (12 + L * 0.40), 0.25, 1)); }                    // and brake in front of the glass
+    if (!facing) s.side = 0; s.block += (block - s.block) * 0.2;
+  },
+  /** The body never enters anything solid. Where it would touch, it slides along the surface and turns away from it. */
+  keepOut(s, dt) {
+    const L = s.len, hw = s.hw + 0.9, hh = s.hh, far = L * 0.55 + hh * 0.3 + 4, soft = 1 - Math.exp(-dt * 5), skin = 1.2 + L * 0.034; if (solids.near(s.x, s.y, s.z, far) >= far) return; let left = 0.4 + 60 * dt, slow = 0, touch = 0;
+    for (let pass = 0; pass < 5 && left > 0.01; pass++) {
+      let pen = 0, X = 0, Y = 0, Z = 0, at = 0; const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
+      for (const [k, tall, thick] of BODY) { const a = k > 0 ? s.nose : s.rear, c = Math.cos(a), n = -Math.sin(a); for (const u of UPDOWN) { const v = u * hh * tall, x = s.x + (c * cp * k * L - sp * c * v), y = s.y + sp * k * L + cp * v, z = s.z + (n * cp * k * L - sp * n * v), need = hw * thick + skin, d = need - solids.near(x, y, z, need); if (d > pen) { pen = d; X = x; Y = y; Z = z; at = k; } } }
+      if (pen <= (pass ? skin : 0.02)) break; solids.near(X, Y, Z, 1e9, true); const { gx, gy, gz, hit } = solids, go = Math.min(pen <= skin ? pen * soft : pen - skin + skin * soft, left);                   // a cushion first, then a wall
+      left -= go; if (pen > skin * 0.7) touch = Math.max(touch, pen / skin); s.x += gx * go; s.y += gy * go; s.z += gz * go;
+      const yaw = at > 0 ? s.nose : s.rear, arm = at * L, turn = go * (gx * -Math.sin(yaw) + gz * -Math.cos(yaw)) * arm / (arm * arm + L * L * 0.12); if (at > 0) s.nose += turn; else s.rear += turn; s.yaw += turn * 0.6; s.pitch += clamp(go * gy * arm / (arm * arm + L * L * 0.12), -0.05, 0.05); slow = Math.max(slow, -(Math.cos(s.yaw) * gx - Math.sin(s.yaw) * gz));
+      if (hit && hit.kind === 'ball' && hit.d) { hit.d.vx = clamp((hit.d.vx || 0) - gx * (3 + s.v * 0.5), -46, 46); if (!hit.d.vy) hit.d.vy = 7; }                    // a ball gives way
+    }
+    if (s.hold > 0.3) { s.tight = (s.tight || 0) + dt; if (s.tight > 1.2) { s.tight = 0; s.hold = 0.01; } } else s.tight = 0;                       // not comfortable here: move on
+    if (touch) { const k = Math.exp(-dt * 3.2 * Math.min(touch, 2)); s.v *= k; s.spin *= k; s.spinTo *= k; }
+    if (slow > 0) s.v *= 1 - Math.min(0.5, slow * 5 * dt);
+  },
+  /** How close two fish are, body to body, in the slim direction. Sets the way that leads apart. */
+  gap(a, b) {
+    const k = (a.hw + b.hw) / (a.hh + b.hh), ax = Math.cos(a.yaw) * a.len * 0.40, az = -Math.sin(a.yaw) * a.len * 0.40, ay = Math.sin(a.pitch) * a.len * 0.40 * k, bx = Math.cos(b.yaw) * b.len * 0.40, bz = -Math.sin(b.yaw) * b.len * 0.40, by = Math.sin(b.pitch) * b.len * 0.40 * k, x = a.x - b.x, y = (a.y - b.y) * k, z = a.z - b.z;
+    const A = ax * ax + ay * ay + az * az, B = bx * bx + by * by + bz * bz, C = ax * bx + ay * by + az * bz, d = ax * x + ay * y + az * z, e = bx * x + by * y + bz * z, n = A * B - C * C; let s = n > 1e-6 ? clamp((C * e - B * d) / n, -1, 1) : 0, t = clamp((C * s + e) / B, -1, 1); s = clamp((C * t - d) / A, -1, 1);
+    const dx = x + ax * s - bx * t, dy = y + ay * s - by * t, dz = z + az * s - bz * t, l = Math.hypot(dx, dy, dz) || 1e-3; this.ux = dx / l; this.uy = dy / l; this.uz = dz / l; return l;
   },
   /** Fish make room for each other, gently: they steer apart, and nudge the water between them when they are nearly still. */
   crowd(list, dt) {
     for (const s of list) { s.apart = s.apart || [0, 0, 0]; s.apart.fill(0); }
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-      const a = list[i], b = list[j], L = a.len + b.len, kin = a.f.id === b.f.id && a.len < 34, rx = L * (kin ? 0.40 : 0.50), dx = a.x - b.x; if (Math.abs(dx) > rx * 1.5) continue; const ry = (a.tall + b.tall) * (kin ? 0.75 : 0.72), dy = a.y - b.y; if (Math.abs(dy) > ry * 1.5) continue; const rz = L * 0.15 + 5, dz = a.z - b.z, e = Math.hypot(dx / rx, dy / ry, dz / rz); if (e > 1.5) continue;
+      const a = list[i], b = list[j], L = a.len + b.len, kin = a.f.id === b.f.id && a.len < 34, rx = L * (kin ? 0.40 : 0.50), dx = a.x - b.x; if (Math.abs(dx) > rx * 1.5) continue; const ry = (a.tall + b.tall) * (kin ? 0.75 : 0.72), dy = a.y - b.y; if (Math.abs(dy) > ry * 1.5) continue; const rz = L * 0.16 + 6, dz = a.z - b.z, e = Math.hypot(dx / rx, dy / ry, dz / rz); if (e > 1.5) continue;
+      { const air = 2 + L * 0.008, need = (a.hw + b.hw) * 1.04 + air, l = this.gap(a, b); if (l < need) { const pen = need - l, soft = 1 - Math.exp(-dt * 4), go = Math.min((pen <= air ? pen * soft : pen - air + air * soft) * 0.5, 0.10 + 24 * dt), wa = 2 * b.len / L, wb = 2 * a.len / L; let { ux, uy, uz } = this; if (Math.abs(ux) + Math.abs(uy) + Math.abs(uz) < 0.2) uz = i % 2 ? 1 : -1; for (const [o, q] of [[a, go * wa], [b, -go * wb]]) { o.x += ux * q; o.y += uy * q; o.z += uz * q; o.bx = (o.bx || 0) - ux * q; o.by = (o.by || 0) - uy * q; o.bz = (o.bz || 0) - uz * q; } } }      // and bodies never pass through each other
       const p = (1.5 - e) / (e + 0.12), ux = dx / rx * p * 0.5, uy = (dy / ry + (dy === 0 ? 0.01 : 0)) * p, uz = (dz / rz + (i % 2 ? 0.05 : -0.05)) * p, wa = b.len / L * 2, wb = a.len / L * 2; a.apart[0] += ux * wa; a.apart[1] += uy * wa; a.apart[2] += uz * wa; b.apart[0] -= ux * wb; b.apart[1] -= uy * wb; b.apart[2] -= uz * wb;
     }
     for (const s of list) for (let k = 0; k < 3; k++) { s.apart[k] = clamp(s.apart[k], -1.6, 1.6); s.shove[k] = this.ease(s.shove[k], s.apart[k] * (1.6 + s.len * (k === 1 ? 0.012 : 0.020)), 2.4, dt); if (s.hold > 0.3 && s.apart[0] ** 2 + s.apart[1] ** 2 + s.apart[2] ** 2 > 0.5) { s.press = (s.press || 0) + dt; if (s.press > 0.9) { s.press = 0; s.hold = 0.01; } } else s.press = 0; }
@@ -4648,7 +4732,7 @@ const swimming = {
     // Where to? Straight for the goal, a little dreamily, and around whatever is in the way
     if (aim) {
       const dx = aim.x - s.x, dy = aim.y - s.y, dz = aim.z - s.z, flat = Math.hypot(dx, dz) || 1, way = [dx / flat, clamp(dy / Math.max(flat, L * 0.6), -0.8, 0.8), dz / flat]; this.avoid(s, way, T); for (let k = 0; k < 3; k++) way[k] += clamp(s.apart ? s.apart[k] : 0, -1, 1) * 0.55;
-      wish = aim.speed; level = dy; look = Math.atan2(-way[2], way[0]) + (Math.sin(t * 0.41 + s.beatAt) * 0.13 + Math.sin(t * 0.93 + s.beatAt * 2.3) * 0.07) * (dash ? 0 : 1); climb = clamp(Math.atan(way[1]), -0.62, 0.56);
+      wish = aim.speed * (dash ? 1 : s.block); level = dy; look = Math.atan2(-way[2], way[0]) + (Math.sin(t * 0.41 + s.beatAt) * 0.13 + Math.sin(t * 0.93 + s.beatAt * 2.3) * 0.07) * (dash ? 0 : 1); climb = clamp(Math.atan(way[1]), -0.62, 0.56);
     } else if (s.face !== null && s.face !== undefined) look = s.face; else look = Math.cos(s.nose) >= 0 ? 0.14 * Math.sin(s.beatAt) : Math.PI - 0.14 * Math.sin(s.beatAt);
     if (s.dig > 0) climb = -0.50; else if (s.sip > 0) { s.sip -= dt; climb = 0.42; }
 
@@ -4672,9 +4756,13 @@ const swimming = {
     s.x += (hx * v + s.drift[0] + s.shove[0]) * dt; s.y += (hy * v + s.trim + s.drift[1] + s.shove[1]) * dt; s.z += (hz_ * v + s.shove[2]) * dt;
 
     // The glass, the gravel and the surface give way softly
+    const x1 = s.x, y1 = s.y, z1 = s.z, a1 = s.yaw;
     const tip = L * 0.46, nx = Math.cos(s.nose) * tip, nz = -Math.sin(s.nose) * tip, bx = -Math.cos(s.rear) * tip, bz = Math.sin(s.rear) * tip, soft = 1 - Math.exp(-dt * 5), inX = T.W / 2 - 2, fix = (lo, hi, a, b) => { const p = Math.max(a, b), m = Math.min(a, b), up = Math.max(0, lo - m), dn = Math.max(0, p - hi); return up && dn ? (up - dn) / 2 : up - dn; };
-    s.x += fix(-inX, inX, s.x + nx, s.x + bx) * soft; s.z += fix(-T.D + 1, -1.5 - L * 0.05, s.z + nz, s.z + bz) * soft; s.x = clamp(s.x, -T.W * 0.5, T.W * 0.5); s.z = clamp(s.z, -T.D, -2);
+    const w = s.hw, m = 5 + L * 0.02 + w; s.x += fix(-inX + m, inX - m, s.x + nx, s.x + bx) * soft; s.z += fix(-T.D + 1 + m, -m * 0.8, s.z + nz, s.z + bz) * soft; s.x += fix(-inX + w * 0.4, inX - w * 0.4, s.x + nx, s.x + bx); s.z += fix(-T.D + 1 + w * 0.6, -1 - w * 0.6, s.z + nz, s.z + bz);
     const bed = T.ground(s.x, s.z); s.bed = s.bed === null ? bed : E(s.bed, bed, 3, dt); const lean = Math.abs(Math.sin(s.pitch)) * L * 0.30, low = s.bed + s.tall * 0.52 + lean * (s.dig > 0 ? 0.55 : 0.8), high = T.top - 1.5 - s.tall * 0.40 - (s.sip > 0 ? lean * 0.4 : lean * 0.8); s.y += (low > high ? (low + high) / 2 - s.y : Math.max(0, low - s.y) - Math.max(0, s.y - high)) * soft;
+    this.keepOut(s, dt);
+    // The fish you see glides after its body: a nudge from a branch or the glass never shows as a jerk
+    { const v = s.see || (s.see = Object.assign(Object.create(s), { ox: 0, oy: 0, oz: 0, oa: 0 })), k = Math.exp(-dt * 7), far = 3 + L * 0.03; v.ox = clamp((v.ox + x1 - s.x + (s.bx || 0)) * k, -far, far); v.oy = clamp((v.oy + y1 - s.y + (s.by || 0)) * k, -far, far); v.oz = clamp((v.oz + z1 - s.z + (s.bz || 0)) * k, -far, far); v.oa = clamp((v.oa + a1 - s.yaw) * k, -0.3, 0.3); s.bx = s.by = s.bz = 0; v.x = s.x + v.ox; v.y = s.y + v.oy; v.z = s.z + v.oz; v.yaw = s.yaw + v.oa; }
 
     // Fins: folded back at speed, spread to brake, paddling in turn while hovering. And the gills never stop
     const idle = 1 - clamp(s.v / (L * 0.28), 0, 1), row = Math.sin(t * (3.4 + 2.4 * q) + s.beatAt); s.flap = E(s.flap, clamp(0.08 + idle * 0.42 + s.brake * 0.75 + Math.abs(s.spin) * 0.14 + (g.paddle || 0) * (1 - s.work) * 0.35 + row * (0.10 + 0.20 * idle), 0, 1.15), 9, dt); s.scull = E(s.scull, clamp(row * idle * 0.34 - s.spin * 0.30, -0.6, 0.6), 8, dt);
@@ -4721,7 +4809,7 @@ function hatch() {
 }
 
 const tank = {
-  open: false, watch: false, idle: 0, edit: false, picked: null, card: null, focus: null, swim: [], rocks: [], bubbles: [], foam: [], drops: [], grit: [], motes: [], dust: [], guests: [], guestIn: 5, finger: null, jobs: [], time: 0, day: 0.3, q: 2, slow: 0, frames: 0, span: 0, sleepAt: 0, asleep: false, jarT: 0, sayT: 0,
+  open: false, watch: false, idle: 0, edit: false, picked: null, card: null, focus: null, swim: [], bubbles: [], foam: [], drops: [], grit: [], motes: [], dust: [], guests: [], guestIn: 5, finger: null, jobs: [], time: 0, day: 0.3, q: 2, slow: 0, frames: 0, span: 0, sleepAt: 0, asleep: false, jarT: 0, sayT: 0,
   eye: { x: 0, y: 0 }, top: 1, low: 0, cam: { x: 0, y: 0, zoom: 1 }, shot: { t: 0, kind: 'wide', x: 0, y: 0, zoom: 1.08 }, W: 1, H: 1, D: 1, dist: 1, px: 1,
   get T() { return TANKS[save.tank.at]; },
   floorY(z) { return -z * this.T.slope; },
@@ -4736,7 +4824,7 @@ const tank = {
   /** How many dots to draw. Nothing else in the tank notices. */
   sharpen() { const w = view.cssW || innerWidth, h = view.cssH || innerHeight; this.pr = Math.min(window.devicePixelRatio || 1, this.q, Math.sqrt(4e6 / (w * h))); stage.size(w, h, this.pr); this.px = stage.w / this.W; },
   layout() {
-    const w = view.cssW || innerWidth, h = view.cssH || innerHeight, a = w / h, K = this.T.size, wasW = this.W, wasD = this.D; this.W = K * Math.sqrt(a); this.H = K / Math.sqrt(a); this.D = K * 0.55; this.dist = K * 1.6; this.cssPx = w / this.W; this.sharpen();
+    const w = view.cssW || innerWidth, h = view.cssH || innerHeight, a = w / h, K = this.T.size, wasW = this.W, wasD = this.D; this.W = K * Math.sqrt(a); this.H = K / Math.sqrt(a); this.D = K * 0.60; this.dist = K * 1.6; this.cssPx = w / this.W; this.sharpen();
     // The glass box stands on a shelf, in a slim dark frame. Its gravel ends a little above the bar below, the water stops a little under the signs above. Your eye is somewhat higher than the surface.
     const sign = $('aquaName').getBoundingClientRect(), bar = $('aquaMenu').getBoundingClientRect(), over = clamp((sign.height ? sign.bottom : 70) + 4, 40, h * 0.25) / h, was = this.top; this.low = this.H * clamp((bar.height ? h - bar.top : 84) / h + 0.055, 0.08, 0.33); this.rim = this.H * 0.019; this.bed = Math.min(this.H * 0.105, this.low - this.rim - 1);
     this.top = Math.max(this.H * 0.42, this.H * (0.925 - over) - this.low); this.eye.y0 = this.top + this.H * 0.30; if (this.open && (was !== this.top || wasW !== this.W)) tide.size(this.W, this.top, this.D); if (this.open && (wasW !== this.W || wasD !== this.D)) gravel.resize(this.W, this.D);
@@ -4748,22 +4836,22 @@ const tank = {
   rake() { if (gravel.raking() !== null) return; for (const q of this.grit) if (q.rest > 0) q.rest = Math.min(q.rest, 1.5); gravel.rake(); sound.nibble(); },
   /** Step up to a tank. */
   show(id) {
-    this.keepMarks(); save.tank.at = this.marksOf = id; this.layout(); tide.size(this.W, this.top, this.D); { const m = this.marks[id]; gravel.open(this.W, this.D, m && gravel.unpack(m)); } this.dust.length = this.foam.length = this.drops.length = this.grit.length = 0; this.closeCard(); this.focus = null; this.guests.length = 0; this.bubbles.length = 0; this.swim = room().fish.map(f => this.newcomer(f)); this.finest(); this.motes = Array.from({ length: 130 }, () => ({ x: rand(-0.5, 0.5) * this.W, y: Math.random() * this.top, z: -Math.random() * this.D, s: Math.pow(Math.random(), 1.6) * 0.8 + 0.25, p: rand(0, 9) })); Object.assign(this.cam, { x: 0, y: this.H / 2 - (this.watch ? 0 : this.low), zoom: 1 }); this.shot = { t: 8, kind: 'wide', x: 0, zoom: 1 }; this.ui();
+    this.keepMarks(); save.tank.at = this.marksOf = id; this.layout(); tide.size(this.W, this.top, this.D); { const m = this.marks[id]; gravel.open(this.W, this.D, m && gravel.unpack(m)); } this.dust.length = this.foam.length = this.drops.length = this.grit.length = 0; this.closeCard(); this.focus = null; this.guests.length = 0; this.bubbles.length = 0; solids.gather(this); this.swim = room().fish.map(f => this.newcomer(f)); this.finest(); this.motes = Array.from({ length: 130 }, () => ({ x: rand(-0.5, 0.5) * this.W, y: Math.random() * this.top, z: -Math.random() * this.D, s: Math.pow(Math.random(), 1.6) * 0.8 + 0.25, p: rand(0, 9) })); Object.assign(this.cam, { x: 0, y: this.H / 2 - (this.watch ? 0 : this.low), zoom: 1 }); this.shot = { t: 8, kind: 'wide', x: 0, zoom: 1 }; this.ui();
   },
   go(step) { const own = Object.keys(TANKS).filter(k => save.tank.own.includes(k)); if (own.length < 2) { const next = Object.keys(TANKS)[1]; toast(`More tanks come from missions. Look for the ${TANKS[next].name}.`); return; } if (this.edit) this.stopEdit(); const id = own[(own.indexOf(save.tank.at) + step + own.length) % own.length], c = $('tank'); c.style.opacity = 0; clearTimeout(this.goT); this.goT = setTimeout(() => { if (!this.open) return; this.show(id); c.style.opacity = 1; persist(false); }, 170); },
   finest() { const n = this.swim.length; stage.finest = n > 70 ? 256 : n > 26 ? 512 : 1024; },
 
   /* ---------- Fish ---------- */
   newcomer(f) {
-    const sp = speciesById[f.id], look = LOOKS[f.id], len = Math.min(fishLength(f.kg, sp) * 1.26, this.W * 0.60, this.top * 0.62 / (sp.tall * 1.2)), left = Math.random() < 0.5, low = BOTTOM.includes(f.id), high = UPPER.includes(f.id);
+    const sp = speciesById[f.id], look = LOOKS[f.id], len = Math.min(fishLength(f.kg, sp) * 1.26, this.W * 0.50, this.top * 0.62 / (sp.tall * 1.2)), left = Math.random() < 0.5, low = BOTTOM.includes(f.id), high = UPPER.includes(f.id);
     const s = { f, sp, len, tall: len * sp.tall * 1.2, mood: moodOf(f), layer: low ? [0.05, 0.26] : high ? [0.42, 0.84] : [0.16, 0.76], x: rand(-0.42, 0.42) * this.W, y: 0, z: -rand(0.1, 0.85) * this.D, yaw: left ? 0 : Math.PI, pitch: 0, roll: 0, v: 0, turn: 0, phase: rand(0, 9), flap: 0, gx: 0, gy: 0, gazeIn: 1, goal: null, path: [], hold: rand(0, 3), then: null, scare: 0, cruise: (8 + len * 0.26) * (look.tail === 'veil' || look.tail === 'flow' ? 0.72 : 1) * lerp(0.85, 1.2, traitsOf(seedOf(f)).pose), zoom: 1 };
-    s.y = this.height(s, rand(0, 1)); swimming.begin(s); return s;
+    s.y = this.height(s, rand(0, 1)); swimming.begin(s); for (let k = 0; k < 24 && solids.near(s.x, s.y, s.z, 1e3) < s.girth + len * 0.42; k++) { s.x = rand(-0.42, 0.42) * this.W; s.z = -rand(0.1, 0.88) * this.D; s.y = this.height(s, rand(0, 1)); } return s;
   },
   /** A height inside the water this fish likes, 0..1. */
   height(s, k) { const base = this.ground(s.x, s.z) + s.tall * 0.62; return clamp(base + lerp(s.layer[0], s.layer[1], k) * (this.top - base), base, this.top - 5 - s.tall * 0.5); },
   welcome(f) { const s = this.newcomer(f); s.y = this.top - s.tall * 0.5; s.z = -this.D * 0.4; s.x = rand(-0.2, 0.2) * this.W; s.goal = { x: s.x + 20, y: this.top * 0.45, z: s.z }; this.swim.push(s); this.finest(); this.splash(s.x, s.z, 9 + s.len * 0.12, 2.2); sound.plop(); },
   /** Something breaks the surface: rings, a push downwards and a handful of bubbles. */
-  splash(x, z, r, power) { this.wet = Math.min(1, (this.wet || 0) + 0.16 * power); tide.poke(x, z, r, -power); tide.push(x, this.top - r, 0, -46 * Math.min(2, power), r * 1.6, 0.8); for (let i = 0; i < 6 + power * 5; i++) this.bubble(x + rand(-1, 1) * r, this.top - rand(3, 12 + r * 2), z + rand(-4, 4), rand(0.8, 2.2)); },
+  splash(x, z, r, power) { this.wet = Math.min(1, (this.wet || 0) + 0.16 * power); for (let i = 0; i < 5 + power * 6 && this.drops.length < 70; i++) { const a = Math.random() * TAU, q = rand(8, 26) * Math.sqrt(power); this.drops.push({ x: x + Math.cos(a) * r * 0.5, y: this.top + 1, z: z + Math.sin(a) * r * 0.4, vx: Math.cos(a) * q, vy: rand(34, 78) * Math.sqrt(power), vz: Math.sin(a) * q * 0.7, r: rand(0.22, 0.58) }); } tide.poke(x, z, r, -power); tide.push(x, this.top - r, 0, -46 * Math.min(2, power), r * 1.6, 0.8); for (let i = 0; i < 6 + power * 5; i++) this.bubble(x + rand(-1, 1) * r, this.top - rand(3, 12 + r * 2), z + rand(-4, 4), rand(0.8, 2.2)); },
   /** How tall a decoration stands. It always stays under water. */
   tall(d) { return Math.min(DECOR[d.k].h * (d.s || 1), this.top * (DECOR[d.k].hang ? 0.62 : 0.90)); },
   /** Its footprint, height and place: kept inside the glass. */
@@ -4772,8 +4860,13 @@ const tank = {
   puff(x, z, n, power = 1) { const y = this.ground(x, z); for (let i = 0; i < n && this.dust.length < 160; i++) this.dust.push({ x: x + rand(-5, 5) * power, y: y + rand(0, 3), z: z + rand(-4, 4) * power, vx: rand(-9, 9) * power, vy: rand(5, 17) * power, r: rand(1.6, 4.2) * Math.sqrt(power), t: 0, life: rand(1.6, 3.6) }); },
   /** Decide what to do next. Climbs are never steeper than a fish can swim: it takes a detour. */
   plan(s) {
-    s.visit = null; this.choose(s); const g = s.goal; if (!g || g.fast) return; const flat = Math.hypot(g.x - s.x, g.z - s.z), rise = Math.abs(g.y - s.y); if (rise < flat * 0.55 + s.len * 0.3) return;
-    const far = Math.min(this.W * 0.42 - s.len * 0.4, (rise * 1.5 - flat) * 0.6 + flat * 0.5 + s.len * 0.5), way = s.x + Math.sign(Math.cos(s.nose)) * far; if (far < s.len * 0.4) return; const lim = this.W / 2 - s.len * 0.5 - 4; s.path.unshift(g); s.goal = { x: clamp(way, -lim, lim), y: (s.y + g.y) / 2, z: clamp(s.z + rand(-0.16, 0.16) * this.D, -this.D + 8 + s.len * 0.1, -8 - s.len * 0.1), slow: g.slow };
+    for (let k = 0; k < 5; k++) {                     // only go where there is a way to get there, round whatever stands in between
+      s.visit = null; this.choose(s); if (!s.goal) return; const way = [], r = s.girth + s.len * 0.05, t = s.then; let from = s, fine = true; for (const p of [s.goal, ...s.path]) { const leg = solids.free(p, p.tight ? s.girth : r, this) && solids.route(from, p, p.tight || from.tight ? s.girth : r, this); if (!leg) { fine = false; break; } way.push(...leg); from = { x: p.x, y: p.y, z: p.z, len: s.len, tight: p.tight }; }
+      if (fine && t && t.hold && !t.sip) { const p = way[way.length - 1], sides = t.face !== undefined ? [t.face] : Math.cos(s.nose) >= 0 ? [0, Math.PI] : [Math.PI, 0], yaw = sides.find(a => solids.fits(s, p, a, this)); if (yaw === undefined) fine = false; else if (t.face === undefined) t.face = yaw + rand(-0.1, 0.1); }                    // it only rests where all of it fits
+      if (fine) { s.goal = way.shift(); s.path = way; break; } s.goal = s.then = s.face = null; s.path.length = 0;
+    }
+    const g = s.goal; if (!g) { s.hold = rand(0.5, 1.5); return; } if (g.fast) return; const flat = Math.hypot(g.x - s.x, g.z - s.z), rise = Math.abs(g.y - s.y); if (rise < flat * 0.55 + s.len * 0.3) return;
+    const far = Math.min(this.W * 0.42 - s.len * 0.4, (rise * 1.5 - flat) * 0.6 + flat * 0.5 + s.len * 0.5), way = s.x + Math.sign(Math.cos(s.nose)) * far; if (far < s.len * 0.4) return; const lim = this.W / 2 - s.len * 0.5 - 4, mid = { x: clamp(way, -lim, lim), y: (s.y + g.y) / 2, z: clamp(s.z + rand(-0.16, 0.16) * this.D, -this.D + 8 + s.len * 0.1, -8 - s.len * 0.1), slow: g.slow }; if (!solids.open(s, mid, s.girth) || !solids.open(mid, g, s.girth)) return; s.path.unshift(g); s.goal = mid;
   },
   choose(s) {
     const { W, D, top: H } = this, night = this.light.night > 0.6, m = s.mood, R = room().decor, roll = Math.random(), place = (x, y, z, extra) => ({ x, y, z, ...extra }); s.path.length = 0; s.then = null; s.face = null;
@@ -4782,7 +4875,7 @@ const tank = {
     if (R.length && Math.random() < (m === 'playful' || m === 'shy' ? 0.62 : 0.42)) {
       const d = R[Math.floor(Math.random() * R.length)], A = DECOR[d.k], { h, w, x, z, deep } = this.spot(d), fy = this.floorY(z), way = s.x < x ? 1 : -1, visit = s.visit = d, fits = s.tall < h * 0.42;
       const near = y => clamp(y, this.floorY(z) + s.tall * 0.6, H - 4 - s.tall * 0.5);
-      if (A.use === 'through' && fits) { const y = near(fy + h * 0.36); s.goal = place(x - way * (w * 0.62 + s.len * 0.6), y, z + 2); s.path.push(place(x - way * w * 0.1, y, z - 1.5), place(x + way * (w * 0.62 + s.len * 0.7), y, z + 3)); return; }
+      if (A.use === 'through' && fits) { const y = near(fy + h * 0.36); const back = Math.random() < 0.5 ? 1 : -1, off = deep + s.len * 0.62 + 4; if (z + off < -4 && z - off > -D + 6) { s.goal = place(x - way * s.len * 0.12, y, z + back * off); s.path.push(place(x, y, z, { tight: true }), place(x + way * s.len * 0.2, y, z - back * off, { tight: true })); return; } }                    // the opening faces you, so they come out of it or vanish through it
       if (A.use === 'cave' && s.tall < h * 0.8) { const out = Math.random() < 0.5 ? -1 : 1; s.goal = place(x + out * w * 0.3, near(fy + h * 0.36), z - deep * 0.15, { slow: 0.7 }); s.then = { puff: d, hold: rand(5, 13) * (m === 'shy' ? 1.6 : 1), face: out > 0 ? 0 : Math.PI }; return; }
       if (A.use === 'hide' && (m === 'shy' || Math.random() < 0.5)) { s.goal = place(x + rand(-0.2, 0.2) * w, near(fy + h * rand(0.2, 0.55)), z + rand(-0.4, 0.4) * deep, { slow: 0.7 }); s.then = { hold: rand(4, 10) * (m === 'shy' ? 1.8 : 1) }; return; }
       if (A.use === 'rest') { s.goal = place(x + rand(-0.2, 0.2) * w, near(fy + h + s.tall * 0.55), z, { slow: 0.6 }); s.then = { hold: rand(3, 9) }; return; }
@@ -4809,14 +4902,14 @@ const tank = {
     let aim = null;
     if (goal) {
       const d = Math.hypot(goal.x - s.x, goal.y - s.y, goal.z - s.z), stops = goal === s.goal && !s.path.length && s.then; aim = { x: goal.x, y: goal.y, z: goal.z, speed: s.cruise * speed * (stops ? clamp(d / (s.len * 1.1), 0.3, 1) : 1) * (s.scare ? 4.2 : 1) * lerp(1, 0.55, this.light.night) };
-      if (goal === s.goal && d < Math.max(5, stops ? s.len * 0.26 : s.len * 0.30 + s.v * 0.4)) this.arrive(s); else if (goal === s.goal && (s.stuck = (s.stuck || 0) + dt) > 14) { s.goal = null; s.path.length = 0; s.stuck = 0; } if (goal !== s.goal) s.stuck = 0;
+      if (goal === s.goal && d < Math.max(5, stops ? s.len * 0.26 : s.len * 0.30 + s.v * 0.4)) this.arrive(s); else if (goal === s.goal && (s.stuck = (s.stuck || 0) + dt) > 9) { s.goal = null; s.path.length = 0; s.stuck = 0; } if (goal !== s.goal) s.stuck = 0;
     }
     const bed = swimming.step(s, dt, aim, this); if (dt > 0) this.stir(s, (s.x - x0) / dt, (s.y - y0) / dt, bed, dt);
     if ((s.gazeIn -= dt) < 0) { s.gazeIn = rand(0.6, 3.2); s.tx = rand(-1, 1); s.ty = rand(-0.7, 0.7); } s.gx += ((s.tx || 0) + clamp(s.spin, -1, 1) * 0.5 - s.gx) * Math.min(1, dt * 9); s.gy += ((s.ty || 0) - s.gy) * Math.min(1, dt * 9); if (Math.random() < dt * 0.02) this.bubble(s.x + Math.cos(s.yaw) * s.len * 0.45, s.y, s.z, rand(0.6, 1.3));
   },
   /** A fish reaches the place it was going to: on to the next bend, or do what it came for. */
   arrive(s) {
-    if (s.path.length) { s.goal = s.path.shift(); return; } const t = s.then; s.goal = s.then = null; s.hold = t && t.hold || (Math.random() < (s.mood === 'lazy' ? 0.6 : 0.3) ? rand(0.8, 3.2) : 0); s.face = t && t.face !== undefined ? t.face : null; if (!t) return;
+    if (s.path.length) { s.goal = s.path.shift(); return; } const t = s.then; s.goal = s.then = null; s.hold = t && t.hold || (Math.random() < (s.mood === 'lazy' ? 0.7 : 0.42) ? rand(1.2, 5) : 0); s.face = t && t.face !== undefined ? t.face : null; if (!t) return;
     if (t.bump) this.bump(t.bump, t.way); if (t.dig) s.dig = s.hold;
     if (t.sip) { const nose = s.len * 0.42; s.sip = s.hold; tide.poke(s.x + Math.cos(s.yaw) * nose, s.z - Math.sin(s.yaw) * nose, 4 + s.len * 0.05, -1.5); for (let i = 0; i < 3; i++) this.bubble(s.x + Math.cos(s.yaw) * nose, this.top - 4 - i * 2, s.z, rand(0.7, 1.4)); }
     if (t.puff && Math.random() < 0.8) { const at = this.spot(t.puff); for (let i = 0; i < 7; i++) this.bubble(at.x + rand(-0.25, 0.25) * at.w, this.floorY(at.z) + at.h * 0.45, at.z + rand(0, 4), rand(0.7, 2)); this.puff(at.x, at.z + at.deep * 0.6, 5, 0.8); }
@@ -4853,7 +4946,7 @@ const tank = {
   small(dt) {
     for (let i = this.grit.length - 1; i >= 0; i--) {
       const q = this.grit[i]; if (q.rest > 0) { if (q.rest < 1 && (q.rest -= dt) <= 0) { this.grit.splice(i, 1); continue; } const bed = this.ground(q.x, q.z) + q.r * 0.4; if (q.y - bed > 1.6) { q.rest = 0; q.vx = q.vz = q.vy = 0; } else q.y += (bed - q.y) * Math.min(1, dt * 10); continue; }      // it stays where it came to rest, until the gravel under it goes
-      tide.at(q.x, q.y); const drag = Math.exp(-1.5 * dt); q.vx = (q.vx - tide.u * 0.3) * drag + tide.u * 0.3; q.vz *= drag; q.vy = q.vy * drag - 78 * dt; q.x = clamp(q.x + q.vx * dt, -this.W * 0.49, this.W * 0.49); q.z = clamp(q.z + q.vz * dt, -this.D + 2, -1.2); q.y += q.vy * dt; const bed = this.ground(q.x, q.z) + q.r * 0.5;
+      tide.at(q.x, q.y); const drag = Math.exp(-1.5 * dt); q.vx = (q.vx - tide.u * 0.3) * drag + tide.u * 0.3; q.vz *= drag; q.vy = q.vy * drag - 135 * dt; q.x = clamp(q.x + q.vx * dt, -this.W * 0.49, this.W * 0.49); q.z = clamp(q.z + q.vz * dt, -this.D + 2, -1.2); q.y += q.vy * dt; const bed = this.ground(q.x, q.z) + q.r * 0.5;
       if (q.y < bed) { q.y = bed; const [fx, fz] = gravel.fall(q.x, q.z), grip = Math.exp(-(q.vy < -14 ? 26 : 6) * dt), steep = Math.hypot(fx, fz); q.vx = q.vx * grip - fx * 96 * dt; q.vz = q.vz * grip - fz * 96 * dt; q.s = (q.s + q.vx * dt * 0.12 + 1) % 1; if (q.vy < -14) q.vy = -q.vy * rand(0.12, 0.30); else { q.vy = 0; if (steep < 0.42 && Math.hypot(q.vx, q.vz) < 3) q.rest = 9; } }      // it bounces, rolls downhill, and stays
     }
     for (const [x, z, dx, dz] of gravel.falls) { this.kick(x, z, 1, 0.12); const q = this.grit[this.grit.length - 1]; if (q && !q.rest) { q.vx += dx * 9; q.vz += dz * 9; } } gravel.falls.length = 0;                                  // where a bank slides, grains go rolling
@@ -4861,7 +4954,7 @@ const tank = {
     this.wet = Math.max(0, (this.wet || 0) - dt * 0.012);
     const B = this.bubbles; this.odd = !this.odd;
     for (let i = B.length - 1; i >= 0; i--) {
-      const b = B[i]; b.t += dt; tide.at(b.x, b.y); const fat = clamp((b.r - 0.75) / 1.5, 0, 1), rise = 22 + 15 * Math.sqrt(b.r), hold = 1 - Math.exp(-dt * (9 - fat * 3)), turn = b.t * (5.2 - fat * 1.6) + b.p, wide = fat * (1.6 + b.r * 0.9);      // small ones go straight up, big ones wind their way like a corkscrew
+      const b = B[i]; b.t += dt; tide.at(b.x, b.y); const fat = clamp((b.r - 0.75) / 1.5, 0, 1), rise = 34 + 23 * Math.sqrt(b.r), hold = 1 - Math.exp(-dt * (9 - fat * 3)), turn = b.t * (8.2 - fat * 2.2) + b.p, wide = fat * (1.6 + b.r * 0.9);      // small ones go straight up, big ones wind their way like a corkscrew
       b.vx += (tide.u * 0.95 + Math.cos(turn) * wide * 5 - b.vx) * hold; b.vy += (rise + tide.v * 0.75 - b.vy) * hold; b.vz += (Math.sin(turn) * wide * 4 - b.vz) * hold; b.x = clamp(b.x + b.vx * dt, -this.W * 0.49, this.W * 0.49); b.y += b.vy * dt; b.z = clamp(b.z + b.vz * dt, -this.D + 2, -2); b.r += dt * 0.055 * Math.sqrt(b.r); b.w *= Math.exp(-1.7 * dt);      // it swells a little on the way up
       if ((i & 1) === (this.odd ? 1 : 0)) tide.push(b.x, b.y, b.vx * 0.4, b.vy * 0.9, 3.4 + b.r * 1.9, Math.min(0.5, dt * (1.6 + b.r * 2.2)));                                                    // and it drags the water up with it
       for (const s of this.swim) { const c = Math.cos(s.yaw), k = -Math.sin(s.yaw), dx = b.x - s.x, dy = b.y - s.y, dz = b.z - s.z, along = (dx * c + dz * k) / (s.len * 0.46), across = (dz * c - dx * k) / (s.len * 0.12 + 1.5), up = dy / (s.tall * 0.5 + b.r), e = along * along + across * across + up * up; if (e > 1) continue; b.vy *= 1 - 0.6 * Math.min(1, dt * 20); b.vx += (c * s.v * 0.8 - k * Math.sign(across || 1) * 16) * dt * 9; b.vz += (c * Math.sign(across || 1) * 20) * dt * 9; if (up < 0) b.vx += Math.sign(along || 1) * c * 40 * dt * 3; b.w = Math.max(b.w, 0.6); if (b.r > 1.7 && s.v > 16 && Math.random() < dt * 9 && B.length < 290) { b.r *= 0.79; B.push({ ...b, x: b.x + b.r, vx: b.vx + 9, p: rand(0, 9), s: Math.random(), w: 1 }); } }      // round a fish they slide along its belly; a quick one breaks them up
@@ -4872,7 +4965,7 @@ const tank = {
       const f = this.foam[i]; f.t += dt; const g = 5, sx = tide.level(f.x + g, f.z) - tide.level(f.x - g, f.z); f.vx += (-sx * 3 - f.vx * 1.6) * dt; f.vz -= f.vz * 1.6 * dt; for (const o of this.foam) if (o !== f) { const dx = o.x - f.x, dz = o.z - f.z, q = Math.hypot(dx, dz), near = (o.r + f.r) * 0.95; if (q < near * 3.2 && q > 0.01) { const pull = (q < near ? -14 : 5) * dt / q; f.vx += dx * pull; f.vz += dz * pull; } } f.x = clamp(f.x + f.vx * dt, -this.W * 0.485, this.W * 0.485); f.z = clamp(f.z + f.vz * dt, -this.D + 3, -2);      // they drift with the waves and huddle together
       if (f.t > f.life) { this.foam.splice(i, 1); this.pop(f); }
     }
-    for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.vy -= 150 * dt; d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt; if (d.y < this.top + tide.level(d.x, d.z)) { if (Math.abs(d.x) < this.W / 2 && d.z < 0 && d.z > -this.D) tide.poke(d.x, d.z, 2.6, -0.16); this.drops.splice(i, 1); } }
+    for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.vy -= 235 * dt; d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt; if (d.y < this.top + tide.level(d.x, d.z)) { if (Math.abs(d.x) < this.W / 2 && d.z < 0 && d.z > -this.D) tide.poke(d.x, d.z, 2.6, -0.16); this.drops.splice(i, 1); } }
   },
   /** A bubble bursts: a ring runs outwards and a few drops jump up. */
   pop(b) { tide.poke(b.x, b.z, 3 + b.r * 1.3, -(0.12 + b.r * 0.16)); if (b.r > 0.9) for (let i = 0; i < 1 + b.r && this.drops.length < 50; i++) this.drops.push({ x: b.x, y: this.top + 1, z: b.z, vx: rand(-11, 11), vy: rand(16, 30) + b.r * 5, vz: rand(-8, 8), r: rand(0.32, 0.6) }); },
@@ -4891,7 +4984,7 @@ const tank = {
   plough(a, b) { const far = Math.hypot(b.x - a.x, b.z - a.z); if (far < 0.4) return; const r = clamp(Math.min(a.w * 0.3, a.deep), 3.5, 10); this.scoop(a.x, a.z, b.x, b.z, r, 2.4, -4, 0.7, Math.sign(b.x - a.x)); if (Math.random() < far * 0.10) this.puff(b.x + rand(-0.4, 0.4) * a.w, b.z + a.deep * 0.6, 1, 0.9); },
   land(at) { const f = at.z + at.deep * 0.7; this.puff(at.x, f, 14, 1.2); for (const k of [-0.38, 0.38]) { this.puff(at.x + at.w * k, at.z + at.deep * 0.4, 6); this.kick(at.x + at.w * k, at.z + at.deep * 0.5, 5, 0.9, Math.sign(k)); } this.kick(at.x, f, 4, 0.8); for (let i = 0; i < 6; i++) this.bubble(at.x + rand(-0.45, 0.45) * at.w, this.floorY(at.z) + 2, at.z + rand(0, 0.8) * at.deep, rand(0.35, 1.1)); },
   /** A fingertip dips into the surface. Curious fish come up to look. */
-  dip(x, z) { this.splash(x, z, 7, 1.7); sound.plop(); for (const s of this.swim) if (['curious', 'playful', 'bold'].includes(s.mood) && !s.scare && Math.random() < 0.6) { s.path.length = 0; s.chaseT = 0; s.hold = 0; s.goal = { x: clamp(x + rand(-14, 14), -this.W * 0.42, this.W * 0.42), y: this.top - 9 - s.tall * 0.5, z: clamp(z + rand(-10, 10), -this.D * 0.8, -12), fast: 1.3 }; s.then = { hold: rand(1, 3) }; } },
+  dip(x, z) { this.splash(x, z, 7, 1.7); tide.poke(x, z, 5, -2.2); sound.plop(); for (const s of this.swim) if (['curious', 'playful', 'bold'].includes(s.mood) && !s.scare && Math.random() < 0.6) { s.path.length = 0; s.chaseT = 0; s.hold = 0; s.goal = { x: clamp(x + rand(-14, 14), -this.W * 0.42, this.W * 0.42), y: this.top - 9 - s.tall * 0.5, z: clamp(z + rand(-10, 10), -this.D * 0.8, -12), fast: 1.3 }; s.then = { hold: rand(1, 3) }; } },
 
   /* ---------- Where things are ---------- */
   sc(x, y) { return { x: (x / view.cssW - 0.5) * this.W / this.cam.zoom, y: (0.5 - y / view.cssH) * this.H / this.cam.zoom }; },
@@ -4913,8 +5006,8 @@ const tank = {
     const T = this.T, mode = save.tank.light; this.day = (this.day + dt / 900) % 1; let t = { day: 0.3, dusk: 0.67, night: 0.86 }[mode];
     if (mode === 'real') { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; t = h < 5.5 ? 0.86 : h < 7.5 ? (h - 5.5) / 2 * 0.1 + 0.95 : h < 17 ? 0.05 + (h - 7.5) / 9.5 * 0.5 : h < 21 ? 0.55 + (h - 17) / 4 * 0.22 : 0.84; t %= 1; } if (t === undefined) t = this.day;
     const sky = skyAt(t), sun = sky.sun, night = Math.max(smooth(0.55, 0.24, sun), T.moon ? 0.62 : 0), c3 = (hex, k) => rgbOf(hex).map((v, i) => v / 255 * k * lerp(1, sky.mul[i] / 255, 0.8)), day = lerp(0.37, 1, smooth(0.16, 0.9, sun)), L = this.light; if (T.moon) L.dim = 0.62; else L.dim = 1;
-    L.night = night; L.topLight = c3(T.light, (0.36 + 0.86 * day) * L.dim); L.near = c3(T.near, lerp(0.3, 1, day)); L.ambient = c3(T.near, lerp(0.15, 0.43, day)); L.bounce = c3(T.floor === 'dark' ? '#4a5f98' : T.floor === 'soil' ? '#7a7450' : '#c8b48a', lerp(0.09, 0.3, day)); L.farTop = c3(T.far[0], lerp(0.3, 1.05, day)); L.farLow = c3(T.far[1], lerp(0.32, 1, day)); L.web_k = lerp(0.46, 0.95, day); L.time = this.time % 5000; L.fog = T.fog; { const m = T.moon ? -0.42 : t < 0.7 ? lerp(-0.72, 0.6, clamp(t / 0.7, 0, 1)) : t < 0.8 ? lerp(0.6, -0.42, (t - 0.7) / 0.1) : lerp(-0.42, -0.72, (t - 0.8) / 0.2), side = (T.moon ? -0.50 : mode === 'day' ? -0.66 : m * 1.35) * clamp(this.W / this.H, 0.66, 1), z = 0.13, n = Math.hypot(side, 1, z), up = this.top; L.sunDir = [side / n, 1 / n, z / n, T.moon ? 0.95 : lerp(0.7, 1, day)]; const x0 = -this.W * 0.53 + Math.min(0, -side * up), x1 = this.W * 0.53 + Math.max(0, -side * up), z0 = -this.D * 1.05 - z * up, z1 = 10; L.shadeBox = [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)]; L.panes = [smooth(0.30, -0.30, side), smooth(-0.30, 0.30, side)]; }      // the sun stands low in one window, crosses the tank in a day and leaves through the other
-    L.span = 100 * Math.pow(T.size / 262, 0.7); L.shine = { sand: 0.25, soil: 0.12, dark: 0.7, pebble: 0.4 }[T.floor] || 0.5; L.slope = T.slope; L.high = this.top * 1.12; L.pools = 0.95; L.shafts = clamp(T.shafts, 0.6, 0.78) * lerp(2.1, 1.25, day);
+    L.night = night; L.topLight = c3(T.light, (0.36 + 0.86 * day) * L.dim); L.near = c3(T.near, lerp(0.3, 1, day)); L.ambient = c3(T.near, lerp(0.15, 0.43, day)); L.bounce = c3(T.floor === 'dark' ? '#4a5f98' : T.floor === 'soil' ? '#7a7450' : '#c8b48a', lerp(0.09, 0.3, day)); L.farTop = c3(T.far[0], lerp(0.3, 1.05, day)); L.farLow = c3(T.far[1], lerp(0.32, 1, day)); L.web_k = lerp(0.46, 0.95, day); L.time = this.time % 5000; L.fog = T.fog * 0.68; { const m = T.moon ? -0.42 : t < 0.7 ? lerp(-0.72, 0.6, clamp(t / 0.7, 0, 1)) : t < 0.8 ? lerp(0.6, -0.42, (t - 0.7) / 0.1) : lerp(-0.42, -0.72, (t - 0.8) / 0.2), side = (T.moon ? -0.50 : mode === 'day' ? -0.66 : m * 1.35) * clamp(this.W / this.H, 0.66, 1), z = 0.13, n = Math.hypot(side, 1, z), up = this.top; L.sunDir = [side / n, 1 / n, z / n, T.moon ? 0.95 : lerp(0.7, 1, day)]; const x0 = -this.W * 0.53 + Math.min(0, -side * up), x1 = this.W * 0.53 + Math.max(0, -side * up), z0 = -this.D * 1.05 - z * up, z1 = 10; L.shadeBox = [x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)]; L.panes = [smooth(0.30, -0.30, side), smooth(-0.30, 0.30, side)]; }      // the sun stands low in one window, crosses the tank in a day and leaves through the other
+    L.span = 100 * Math.pow(T.size / 314, 0.7); L.shine = { sand: 0.25, soil: 0.12, dark: 0.7, pebble: 0.4 }[T.floor] || 0.5; L.slope = T.slope; L.high = this.top * 1.12; L.pools = 0.95; L.shafts = clamp(T.shafts, 0.6, 0.78) * lerp(1.7, 0.92, day);
     const lamp = L.lamp || (L.lamp = new Float32Array(16)), col = L.lampCol || (L.lampCol = new Float32Array(12)); lamp.fill(0); col.fill(0); let i = 0; this.torch = null; const lit = room().decor.filter(d => DECOR[d.k].lamp).sort((a, b) => DECOR[b.k].lamp[1] - DECOR[a.k].lamp[1]); for (const d of lit) { const A = DECOR[d.k]; if (i > 3) continue; const { x, z, h } = this.spot(d), warm = this.feelOf(d).warm, y = A.hang ? this.top - h * 0.6 : this.floorY(z) + h * 0.62, c = rgbOf(A.lamp[0]); lamp.set([x, y, z + 12, A.lamp[1] * (0.1 + 1.25 * night) * (1 + warm * 0.35) * (0.95 + 0.05 * Math.sin(this.time * 5 + i * 2))], i * 4); col.set(c.map(v => v / 255), i * 3); if (!i && !A.hang) this.torch = d; i++; }
     if (!i && night > 0.05) { lamp.set([-this.W * 0.46, this.top * 0.5, this.D * 0.34, 2.5 * night * (0.97 + 0.03 * Math.sin(this.time * 3.1))], 0); col.set([1, 0.66, 0.36], 0); i = 1; }      // no lamp of your own yet: a table lamp in the room shines in through the glass
     L.lampBox = [0, 0, 0, 0]; if (i && night > 0.2) { const own = this.torch; if (own || lit.length === 0) { L.source = own ? [lamp[0], lamp[1] * 1.12 + 8, lamp[2]] : [lamp[0], lamp[1] * 1.25, lamp[2]]; L.lampBox = [-this.W * 0.85, -this.D * 1.3, 1 / (this.W * 1.7), 1 / (this.D * 1.3 + 26)]; } }
@@ -4938,7 +5031,7 @@ const tank = {
   /* ---------- One frame ---------- */
   frame(raw, dt) {
     if (this.asleep) return; this.time += dt; this.idle += dt; if (this.finger) this.finger.t += dt; this.setLight(dt); this.moveCamera(dt);
-    this.rocks = room().decor.filter(d => SCULPT[d.k] && !DECOR[d.k].hang && !['through', 'play', 'ride'].includes(DECOR[d.k].use)).map(d => { const { x, z, h, w, deep } = this.spot(d); return { d, x, y: this.floorY(z) + h * 0.42, z, rx: w * 0.40, ry: h * 0.52, rz: deep * 0.75 }; }); if (save.tank.filter !== false) { const f = this.filterSpot(); this.rocks.push({ x: f.x, y: f.y + f.h / 2, z: f.z, rx: f.h * 0.25, ry: f.h * 0.55, rz: f.h * 0.16 }); }      // solid things to swim around
+    solids.gather(this);
     swimming.crowd(this.swim, dt); const lead = {}; for (const id of schoolsIn(save.tank.at)) lead[id] = { who: null, n: 0 };
     for (const s of this.swim) { const L = lead[s.f.id]; if (L && !L.who) { L.who = s; this.moveFish(s, dt); } else if (L) this.moveFish(s, dt, L.who, L.n++); else this.moveFish(s, dt); }
     this.settle(); gravel.step(dt); if ((this.keepIn -= dt) < 0) { this.keepIn = 9; this.keepMarks(); } if (save.tank.filter !== false) this.runFilter(dt); for (const d of room().decor) { const A = DECOR[d.k], at = this.spot(d); this.feel(d, at, dt); this.fizz(d, at, A, dt);
@@ -4953,7 +5046,7 @@ const tank = {
   },
   draw() {
     const things = [], shades = [], sparks = [], people = [], { W, D, top: H, light: L } = this, S = this.T.slope, day = 1 - L.night * 0.55;
-    for (const s of this.swim) { const bed = this.ground(s.x, s.z), up = clamp((s.y - bed) / H, 0, 1), q = s.len * (0.36 + up * 0.24); shades.push([s.x - up * 10, bed + 0.4, s.z - up * 4, q * Math.max(0.4, Math.abs(Math.cos(s.yaw))), q * 0.34 + 3, 0, 0, 0, (stage.ok ? 0.16 : 0.42) * (1 - up) * day, 0, S || 0.001]); things.push(s); s.size = s.len * 0.94; }
+    for (const fish of this.swim) { const s = fish.see || fish, bed = this.ground(s.x, s.z), up = clamp((s.y - bed) / H, 0, 1), q = s.len * (0.36 + up * 0.24); shades.push([s.x - up * 10, bed + 0.4, s.z - up * 4, q * Math.max(0.4, Math.abs(Math.cos(s.yaw))), q * 0.34 + 3, 0, 0, 0, (stage.ok ? 0.16 : 0.42) * (1 - up) * day, 0, S || 0.001]); things.push(s); s.size = s.len * 0.94; }
     for (const d of room().decor) this.addDecor(d, things, shades, sparks);
     if (save.tank.filter !== false && stage.solid('filter')) { const f = this.filterSpot(); things.push({ solid: 'filter', x: f.x, y: f.y, z: f.z, h: f.h, hang: true, tip: 0, warm: 0 }); }
     const N = save.tank.nest; if (N && N.at === save.tank.at) { const { x, z } = this.nestSpot(); things.push({ art: 'nest', paint: () => paintNest(true), x, y: this.floorY(z) + 1, z, h: 32 }); }
@@ -4992,7 +5085,7 @@ const tank = {
   feelOf(d) { let f = this.feels.get(d); if (!f) this.feels.set(d, f = { b: [0, 0, 0, 0], v: [0, 0, 0, 0], tip: 0, tipV: 0, warm: 0, near: new Float32Array(16), sag: 0 }); return f; },
   feel(d, at, dt) {
     const f = this.feelOf(d), A = DECOR[d.k], h = at.h; if (!A.hang) f.sag += (clamp(gravel.under(at.x, at.z, A.plant ? h * 0.12 : at.w * 0.42, A.plant ? h * 0.10 : at.deep * 0.8), -h * 0.14, 3) - f.sag) * Math.min(1, dt * 1.8); const base = A.hang ? this.top : this.floorY(at.z), way = A.hang ? -1 : 1, close = this.closeTo(at.x, base + way * h * 0.5, at.z, h * 0.5 + 12, f.near); f.warm += ((close > 0 ? 1 : 0) - f.warm) * Math.min(1, dt * 2.2);
-    if (A.plant) { for (const [i, k] of [[0, 0.5], [1, 0.95]]) { let U = 0, V = 0; for (const side of [-0.36, 0, 0.36]) { tide.at(at.x + side * at.w, base + way * h * k); U += tide.u / 3; V += tide.v / 3; } const stiff = (i ? 9 : 14) / A.plant ** 0.3, push = clamp(U / 26, -1.6, 1.6) * (i ? 2.0 : 1.15) * (0.5 + 0.5 * A.plant); f.v[i] += (push * 2.2 - f.b[i] * stiff - f.v[i] * 1.9) * dt; f.b[i] = clamp(f.b[i] + f.v[i] * dt, -0.55, 0.55); const lift = clamp(V / 40, -1, 1) * (i ? 0.8 : 0.4); f.v[i + 2] += (lift - f.b[i + 2] * stiff - f.v[i + 2] * 2.3) * dt; f.b[i + 2] = clamp(f.b[i + 2] + f.v[i + 2] * dt, -0.3, 0.3); } return; }
+    if (A.plant) { for (const [i, k] of [[0, 0.5], [1, 0.95]]) { let U = 0, V = 0; for (const side of [-0.36, 0, 0.36]) { tide.at(at.x + side * at.w, base + way * h * k); U += tide.u / 3; V += tide.v / 3; } const stiff = (i ? 18 : 28) / A.plant ** 0.3, push = clamp(U / 26, -1.6, 1.6) * (i ? 2.0 : 1.15) * (0.5 + 0.5 * A.plant); f.v[i] += (push * 4.2 - f.b[i] * stiff - f.v[i] * 3.0) * dt; f.b[i] = clamp(f.b[i] + f.v[i] * dt, -0.55, 0.55); const lift = clamp(V / 40, -1, 1) * (i ? 0.8 : 0.4); f.v[i + 2] += (lift - f.b[i + 2] * stiff - f.v[i + 2] * 2.3) * dt; f.b[i + 2] = clamp(f.b[i + 2] + f.v[i + 2] * dt, -0.3, 0.3); } return; }
     const light = { ball: 0, diver: 1, amphora: 0.35, mossball: 0.8, duck: 1.6, mushrooms: 0.25, chest: 0.15, airstone: 0, lantern: 0.12 }[d.k] || 0; if (light) { const slope = d.k === 'duck' ? (tide.level(at.x + 7, at.z) - tide.level(at.x - 7, at.z)) / 14 * 1.5 : 0; tide.at(at.x, base + way * h * 0.7); f.tipV += (-clamp(tide.u / 60, -1, 1) * light * 1.7 - (f.tip - slope) * 34 - f.tipV * 2.6) * dt; f.tip = clamp(f.tip + f.tipV * dt, -0.28, 0.28); }
     if (d.k === 'ball') f.tip = -(d.ox || 0) / (h * 0.5);
   },
