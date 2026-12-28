@@ -43,6 +43,7 @@ Sharks near the surface cut it with their back fin and leave a wake (`finCut`, `
 
 Mouths: `JAWS` says for each build where the mouth is, how far it opens and how open it rests; `OWN_JAWS` holds the exceptions. The lower jaw is a
 piece of its own on a hinge. `HEADS` are head outlines from above, `WHISKERS` the threads of the catfishes, `JOINED` the fish with one back fin in two parts.
+Field marks that keep lookalike species apart sit in `PLANS`: `tone` (whole body), `wash` (a band of colour on the back, side or belly), `marks` and `scaled`.
 The skins are painted over: soft brush shapes, no photo grain, and the photographed fins taken off, because the game adds its own moving ones.
 In the aquarium all fish of a tank share one scale (`tankScale`, `tankSmallest` in `CONFIG`).
 Rare colour forms, their odds and their worth are in `FORMS`.
