@@ -33,7 +33,10 @@ and two salt water tanks with coral.
 Fish on the lake are the same lit 3D bodies as in the aquarium, drawn from above (section 9b). Foam and mud are a small
 moving picture of their own, laid over the ripples.
 
-How each species looks (outline, fins, markings, shine) is in `LOOKS` and `BODIES`.
+How each species looks (fins, markings, shine) is in `LOOKS`. The outlines are measured on photos of the real fish and stand in
+`PLANS`: seventeen points along the back, seventeen along the belly, then every fin. `SKINS` holds the skins made from photos,
+and `CREDITS` says whose photos they are.
+The angler is a jointed figure (`FIGURE`, `moveAngler`, `drawAngler`), and the boat rides the waves (`hull`, `moveHull`).
 Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
@@ -76,3 +79,69 @@ stones, bubbles, foam and drops. `tank.runFilter` is the filter and its current.
 
 The ground in each tank is a heap of small solid stones, described in `GROUNDS` (how many, how large,
 how angular, which colours).
+
+## Photo credits
+
+The fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+or CC0. Each photo was cut out, straightened and recoloured for the game. The same list is in the Journal, under "Photo credits".
+
+* rainbow: [Joshua Smith](https://www.inaturalist.org/photos/10406632), CC0
+* brown: [Robert Taylor](https://www.inaturalist.org/photos/15924446), CC BY 4.0
+* brook: [Ron Burkert](https://www.inaturalist.org/photos/12356650), CC BY 4.0
+* pike: [aarongunnar](https://www.inaturalist.org/photos/10108838), CC BY 4.0
+* bass: [Kristiina Hurme](https://www.inaturalist.org/photos/1942518), CC BY 4.0
+* bluegill: [Annika Lindqvist](https://www.inaturalist.org/photos/1966866), CC BY 4.0
+* clown: [Dan Schofield](https://www.inaturalist.org/photos/83877717), CC BY 4.0
+* yellowtang: [Will Sides](https://www.inaturalist.org/photos/167690701), CC BY 4.0
+* bluetang: [Pauline Walsh Jacobson](https://www.inaturalist.org/photos/268161720), CC BY 4.0
+* sergeant: [Steve DeGrace](https://www.inaturalist.org/photos/7828796), CC BY 4.0
+* raccoon: [Roger Rittmaster](https://www.inaturalist.org/photos/32923189), CC BY 4.0
+* parrot: [Jay Brasher](https://www.inaturalist.org/photos/150739439), CC BY 4.0
+* perch: [Owen Strickland](https://www.inaturalist.org/photos/36091740), CC BY 4.0
+* carp: [Duarte Frade](https://www.inaturalist.org/photos/4274110), CC BY 4.0
+* channel: [Eric Knight](https://www.inaturalist.org/photos/594102), CC BY 4.0
+* smallmouth: [moxostoma](https://www.inaturalist.org/photos/28382163), CC BY 4.0
+* queen: [desertnaturalist](https://www.inaturalist.org/photos/100570488), CC BY 4.0
+* emperor: [Robert Taylor](https://www.inaturalist.org/photos/18654079), CC BY 4.0
+* trigger: [Jean-Paul Boerekamps](https://www.inaturalist.org/photos/336121772), CC0
+* puffer: [Thomas Mesaglio](https://www.inaturalist.org/photos/25688307), CC BY 4.0
+* lion: [Natalie Waddell-Rutter](https://www.inaturalist.org/photos/41141612), CC BY 4.0
+* walleye: [Joseph D Kurtz](https://www.inaturalist.org/photos/4203115), CC BY 4.0
+* salmon: [Rob Foster](https://www.inaturalist.org/photos/30933160), CC BY 4.0
+* laker: [Charlie Pavlisich](https://www.inaturalist.org/photos/18358496), CC BY 4.0
+* char: [Alison Copeland](https://www.inaturalist.org/photos/311639131), CC BY 4.0
+* bonefish: [Pedro Silva](https://www.inaturalist.org/photos/89617889), CC BY 4.0
+* grayling: [Johannes Schlagbauer](https://www.inaturalist.org/photos/315159620), CC BY 4.0
+* pumpkinseed: [Owen Strickland](https://www.inaturalist.org/photos/23722849), CC BY 4.0
+* longear: [Seth](https://www.inaturalist.org/photos/331997421), CC BY 4.0
+* reefshark: [desertnaturalist](https://www.inaturalist.org/photos/45796287), CC BY 4.0
+* crappie: [Hamilton Turner](https://www.inaturalist.org/photos/26260098), CC0
+* shiner: [Rose Zappa](https://www.inaturalist.org/photos/5789342), CC BY 4.0
+* grouper: [Don Loarie](https://www.inaturalist.org/photos/59899971), CC BY 4.0
+* goliath: [Dan Schofield](https://www.inaturalist.org/photos/465630335), CC BY 4.0
+* barracuda: [Armin G. Fabritzek](https://www.inaturalist.org/photos/26709565), CC BY 4.0
+* trevally: [Rohit Naniwadekar](https://www.inaturalist.org/photos/61705917), CC BY 4.0
+* roach: [Olly Morgan](https://www.inaturalist.org/photos/139899281), CC0
+* tench: [Andrea Battisti](https://www.inaturalist.org/photos/182544532), CC BY 4.0
+* bullhead: [moxostoma](https://www.inaturalist.org/photos/115657310), CC BY 4.0
+* bluecat: [Luke Padon](https://www.inaturalist.org/photos/470201806), CC BY 4.0
+* wels: [ognevit](https://www.inaturalist.org/photos/390174299), CC BY 4.0
+* drum: [Nick Loveland](https://www.inaturalist.org/photos/57428078), CC0
+* striper: [Michael Pirrello](https://www.inaturalist.org/photos/100309325), CC BY 4.0
+* bowfin: [Brian Gratwicke](https://www.inaturalist.org/photos/106386), CC BY 4.0
+* burbot: [Kungsbäck Viewer](https://www.inaturalist.org/photos/304105183), CC0
+* rshiner: [skitterbug](https://www.inaturalist.org/photos/202939023), CC BY 4.0
+* flying: [Steve Taylor](https://www.inaturalist.org/photos/403671903), CC BY 4.0
+* mackerel: [Tom Kennedy](https://www.inaturalist.org/photos/175962687), CC BY 4.0
+* mahi: [Alberto Alcalá](https://www.inaturalist.org/photos/235507555), CC BY 4.0
+* yellowfin: [Bobby McCabe](https://www.inaturalist.org/photos/302883168), CC BY 4.0
+* bluefin: [Kyle Van Houtan](https://www.inaturalist.org/photos/223323636), CC BY 4.0
+* stickle: [Ken-ichi Ueda](https://www.inaturalist.org/photos/449001), CC BY 4.0
+* darter: [moxostoma](https://www.inaturalist.org/photos/28382152), CC BY 4.0
+* dace: [Dean Hester](https://www.inaturalist.org/photos/488560698), CC BY 4.0
+* killi: [Tom Kennedy](https://www.inaturalist.org/photos/172007653), CC BY 4.0
+* pygmy: [Tom Kennedy](https://www.inaturalist.org/photos/175916299), CC BY 4.0
+* musky: [Nancy Tulloch](https://www.inaturalist.org/photos/335900496), CC BY 4.0
+* sturgeon: [Josh](https://www.inaturalist.org/photos/22806098), CC0
+* alligator: [Eamon Corbett](https://www.inaturalist.org/photos/92372214), CC BY 4.0
+* goldfish: [Lee Cain](https://www.inaturalist.org/photos/29205501), CC BY 4.0
