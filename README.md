@@ -40,6 +40,11 @@ and `CREDITS` says whose photos they are.
 The angler is a jointed figure (`FIGURE`, `moveAngler`, `drawAngler`), and the boat rides the waves (`hull`, `moveHull`).
 `boatMotion` in `CONFIG` sets how much the boat moves (0 = not at all, 0.35 = calm, 1 = lively). How every rod, reel and line looks is in `ROD_LOOK`, `REEL_LOOK` and `LINE_LOOK`.
 Sharks near the surface cut it with their back fin and leave a wake (`finCut`, `drawFins`).
+
+Mouths: `JAWS` says for each build where the mouth is, how far it opens and how open it rests; `OWN_JAWS` holds the exceptions. The lower jaw is a
+piece of its own on a hinge. `HEADS` are head outlines from above, `WHISKERS` the threads of the catfishes, `JOINED` the fish with one back fin in two parts.
+The skins are painted over: soft brush shapes, no photo grain, and the photographed fins taken off, because the game adds its own moving ones.
+In the aquarium all fish of a tank share one scale (`tankScale`, `tankSmallest` in `CONFIG`).
 Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
@@ -92,7 +97,7 @@ or CC0. Each photo was cut out, straightened and recoloured for the game. The sa
 * brown: [Robert Taylor](https://www.inaturalist.org/photos/15924446), CC BY 4.0
 * brook: [Ron Burkert](https://www.inaturalist.org/photos/12356650), CC BY 4.0
 * pike: [aarongunnar](https://www.inaturalist.org/photos/10108838), CC BY 4.0
-* bass: [Kristiina Hurme](https://www.inaturalist.org/photos/1942518), CC BY 4.0
+* bass: [Joseph D Kurtz](https://www.inaturalist.org/photos/4202860), CC BY 4.0
 * bluegill: [Annika Lindqvist](https://www.inaturalist.org/photos/1966866), CC BY 4.0
 * clown: [Dan Schofield](https://www.inaturalist.org/photos/83877717), CC BY 4.0
 * yellowtang: [Will Sides](https://www.inaturalist.org/photos/167690701), CC BY 4.0
