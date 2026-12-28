@@ -341,7 +341,7 @@
 
 <script>
 'use strict';
-const VERSION = '2.3.3';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '2.3.4';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -4041,7 +4041,7 @@ const water = (() => {
     }`;
   const SURFACE = HEAD + `
     varying vec2 uv; uniform sampler2D back, under, front, slope, mask, tile, cloud, web, net, fallen, stain;
-    uniform vec4 view_; uniform float stirred, mirror; uniform vec3 fade_, shallow_, abyss_, well, skyLow, skyHigh, moon, bow, swell; uniform vec2 scroll; uniform vec3 sunv; uniform vec2 sharp; uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
+    uniform vec4 view_; uniform float stirred, mirror; uniform vec3 fade_, shallow_, abyss_, well, skyLow, skyHigh, moon, swell; uniform vec2 scroll; uniform vec3 sunv; uniform vec2 sharp; uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
     void main(){
       vec2 p = uv*size+scroll; mediump vec4 m = texture2D(mask, uv); mediump float wet = smoothstep(.35,.65,m.r);      // red = water, green = depth, blue = near the bank, alpha = river
       mediump float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;        // patches of wind crossing the lake
@@ -4115,11 +4115,6 @@ const water = (() => {
           mediump float seen = tree.a*smoothstep(.02,.30,m.b); sky = mix(sky, tree.rgb*.85, seen); glaze = mix(glaze, .24*mirror*(1.-.6*flow)*(1.-smoothstep(.55,1.,m.b))*(.35+.65*sun), seen);
         }
         lit = lit*(1.-glaze)+sky*glaze;
-        if(bow.z > .01){                                                                                    // after rain the rainbow stands in the mirror, wider than the lake, and every wave breaks it
-          vec2 q = p-scroll+tip*22.-bow.xy; mediump float r = length(q*vec2(1.,1.12)), k = (r-size.x*.585)/(size.x*.115), k2 = (size.x*.83-r)/(size.x*.13);
-          mediump vec3 one = clamp(1.15-abs(vec3(k-.90,k-.56,k-.24))*vec3(1.9,2.3,2.5),0.,1.)+vec3(.42,0.,.30)*clamp(1.-abs(k-.04)*5.,0.,1.), two = clamp(1.15-abs(vec3(k2-.90,k2-.56,k2-.24))*vec3(1.9,2.3,2.5),0.,1.); mediump float on = smoothstep(-.02,.30,k)*(1.-smoothstep(.78,1.08,k)), on2 = smoothstep(.0,.3,k2)*(1.-smoothstep(.78,1.08,k2));
-          mediump float a = bow.z*(1.-.45*white_)*(1.-swim.a*.5)*(.30+.70*sun); lit = mix(lit, one*.86+.10, on*a*.40); lit = mix(lit, two*.8+.1, on2*a*.11);
-        }
         if(moon.z > .01){                                                                                   // the moon and the stars lie on the water too
           vec2 q = p-scroll+tip*vec2(20.,36.); mediump float r = length(q-moon.xy), disc = 1.-smoothstep(15.,17.5,r), dark_ = 1.-.75*white_; lit += (vec3(1.45,1.40,1.18)*disc*(.86+.14*texture2D(cloud,(q-moon.xy)/60.).r) + vec3(.62,.70,.95)*(exp(-r/26.)*.50+exp(-r/95.)*.16))*moon.z*dark_;
           vec2 k = p+tip*46., cell = floor(k/31.), rnd = fract(sin(vec2(dot(cell,vec2(12.98,78.23)), dot(cell,vec2(39.34,11.13))))*43758.54); mediump float st = 1.-smoothstep(.3,1.9,length(k-(cell+.2+.6*rnd)*31.)); lit += vec3(1.1,1.15,1.35)*st*step(.52,rnd.x)*(.55+.45*sin(time*2.+rnd.y*40.))*moon.z*dark_*smoothstep(.10,.32,m.g);
@@ -4354,7 +4349,7 @@ const water = (() => {
   /** The colours of this place's water, and where the moon stands in it tonight. */
   function watersNow(sky) {
     const w = WATERS[locale().water] || WATERS.lake, t = save.time, high = smooth(0.70, 0.78, t) * (1 - smooth(0.93, 0.985, t)), k = clamp((t - 0.72) / 0.25, 0, 1);
-    return { swell: [w.swell * (0.75 + 0.5 * weather.wind), w.caps * weather.storm, atSea() && save.place === 'lagoon' ? 1 : 0], well: [lerp(dock.x, lake.cx, 0.4) + SUN.x * 60, lerp(dock.y, lake.cy, 0.72) + SUN.y * 40, atSea() && save.place !== 'lagoon' ? 1 : 0], scroll: [0, -game.sailed], fade_: w.fade, shallow_: w.shallow, abyss_: w.abyss, skyLow: w.skyLow, skyHigh: w.skyHigh, mirror: w.mirror, bow: [lake.cx + lake.rx * 0.06, lake.cy + lake.ry * 0.62, Math.min(1, weather.rainbow * 3) * (1 - weather.rain), 0].slice(0, 3), moon: [lake.cx + lake.rx * lerp(-0.52, 0.5, k), lake.cy - lake.ry * (0.12 + 0.34 * Math.sin(k * Math.PI)), high * (1 - weather.storm) * (1 - weather.fog * 0.9) * (1 - weather.rain * 0.6)] };
+    return { swell: [w.swell * (0.75 + 0.5 * weather.wind), w.caps * weather.storm, atSea() && save.place === 'lagoon' ? 1 : 0], well: [lerp(dock.x, lake.cx, 0.4) + SUN.x * 60, lerp(dock.y, lake.cy, 0.72) + SUN.y * 40, atSea() && save.place !== 'lagoon' ? 1 : 0], scroll: [0, -game.sailed], fade_: w.fade, shallow_: w.shallow, abyss_: w.abyss, skyLow: w.skyLow, skyHigh: w.skyHigh, mirror: w.mirror, moon: [lake.cx + lake.rx * lerp(-0.52, 0.5, k), lake.cy - lake.ry * (0.12 + 0.34 * Math.sin(k * Math.PI)), high * (1 - weather.storm) * (1 - weather.fog * 0.9) * (1 - weather.rain * 0.6)] };
   }
   me.render = (now, dt, sky, items) => {
     const size = [view.W, view.H], cell = [1 / slope.w, 1 / slope.h];
@@ -4408,7 +4403,7 @@ const SKIES = {
 const SKY_ODDS = { spring: { clear:4, windy:2, rain:4, storm:1, fog:2 }, summer: { clear:6, windy:2, rain:2, storm:2.5, fog:1 }, autumn: { clear:3, windy:4, rain:3, storm:1.5, fog:3 }, winter: { clear:4, windy:2, rain:5, storm:0.6, fog:3 } };
 const SEA_NOTES = { windy: 'The wind is up. White tops on the waves.', rain: 'Warm rain on the sea.', storm: 'A squall is coming in.', fog: 'Sea fog rolls over the water.' };
 const SKY_NOTES = { windy: 'The wind is picking up.', rain: 'Rain on the water.', storm: 'A storm is rolling in. The catfish are stirring.', fog: 'Fog drifts over the pond.' };
-const weather = { kind: 'clear', next: rand(35, 60), rain: 0, storm: 0, fog: 0, wind: 0.6, flash: 0, boltIn: 6, rainbow: 0 };
+const weather = { kind: 'clear', next: rand(35, 60), rain: 0, storm: 0, fog: 0, wind: 0.6, flash: 0, boltIn: 6 };
 /** Fish that bite more in certain conditions (all count double). */
 const LIKES = { bluegill:['summer'], roach:['spring'], perch:['autumn'], tench:['spring','rain'], bass:['summer','windy'], rainbow:['winter','rain'], walleye:['autumn','fog'], carp:['spring','summer'], channel:['summer','storm'],
   pike:['autumn','windy'], laker:['winter'], koi:['spring'], musky:['autumn','fog'], wels:['summer','storm'], sturgeon:['winter'], moonkoi:['fog'], elder:['storm'],
@@ -4417,7 +4412,6 @@ const LIKES = { bluegill:['summer'], roach:['spring'], perch:['autumn'], tench:[
   char:['winter'], bowfin:['summer','storm'], gar:['summer'], mirror:['spring'], salmon:['autumn'], butterfly:['spring'], paddlefish:['spring','rain'], alligator:['summer','storm'], blossom:['rain'], ember:['storm'], maple:['windy'], frost:['fog'] };
 const likesNow = sp => (LIKES[sp.id] || []).filter(k => k === seasonNow() || k === weather.kind).length;
 function setSky(kind) {
-  if (kind === 'clear' && weather.rain > 0.4 && !isNight() && seasonNow() !== 'winter') weather.rainbow = 1;
   weather.kind = kind; weather.next = rand(...SKIES[kind].last);
   const winter = seasonNow() === 'winter' && !atSea(); if (atSea()) { if (game.state !== 'hooked' && SEA_NOTES[kind]) toast(SEA_NOTES[kind]); return; }
   if (SKY_NOTES[kind] && game.state !== 'hooked') toast(winter && kind === 'rain' ? 'Snow is falling.' : winter && kind === 'storm' ? 'A blizzard is blowing in.' : SKY_NOTES[kind]);
@@ -4432,7 +4426,7 @@ function updateWeather(dt) {
   }
   const to = SKIES[w.kind], k = Math.min(1, dt * 0.28); for (const dial of ['rain', 'storm', 'fog']) w[dial] += (to[dial] - w[dial]) * k;
   w.wind += (to.wind * (0.85 + 0.3 * Math.sin(clock * 0.31)) - w.wind) * k;
-  w.rainbow = Math.max(0, w.rainbow - dt / 45); w.flash *= Math.exp(-7 * dt);
+  w.flash *= Math.exp(-7 * dt);
   if (w.storm > 0.6 && seasonNow() !== 'winter' && (w.boltIn -= dt) <= 0) { w.boltIn = rand(6, 15); w.flash = 1; w.again = 0.16; sound.thunder(rand(0.5, 2)); }
   if (w.again > 0 && (w.again -= dt) <= 0) w.flash = 0.7;       // lightning flickers twice
 }
@@ -4503,7 +4497,7 @@ function buildVisitorArt(sheet, r) {
   let c, g;
   [art.petal, c] = sheet(14, 9, 7); g = c.createLinearGradient(-5, 0, 5, 0); g.addColorStop(0, '#f7c3d0'); g.addColorStop(1, '#fff0f2'); c.fillStyle = g; c.beginPath(); c.moveTo(4.4, 0); c.quadraticCurveTo(1, -4.2, -4.4, 0); c.quadraticCurveTo(1, 4.2, 4.4, 0); c.fill();
 }
-/** Snowfall, wind streaks and, without the live water, the rainbow lying on the lake. */
+/** Snowfall and wind streaks. */
 function drawSky(c, now) {
   const w = weather, mix = seasonMix(), W = view.W, H = view.H;
   if (w.rain > 0.03 && mix.winter > 0.05) {
@@ -4511,7 +4505,6 @@ function drawSky(c, now) {
     for (const [part, size, a] of [[0, 1.3, 0.6], [1, 2.1, 0.85]]) { c.globalAlpha = a; c.beginPath(); for (let i = part; i < n; i += 2) { const v = 16 + hash2(i, 4) * 26, x = ((hash2(i, 1) * W + now * w.wind * 34 + Math.sin(now * 0.9 + i) * 15) % (W + 20)) - 10, y = ((hash2(i, 2) * H + now * v) % (H + 20)) - 10, q = size * (0.6 + hash2(i, 9) * 0.8); c.moveTo(x + q, y); c.arc(x, y, q, 0, TAU); } c.fill(); }
   }
   if (w.wind > 1) { c.strokeStyle = ink(242, 250, 246); c.lineCap = 'round'; c.lineWidth = 1.1; for (let i = 0; i < 9; i++) { const k = (now * 0.42 + i * 0.137) % 1, cyc = Math.floor(now * 0.42 + i * 0.137), y = hash2(i, cyc % 61) * H, x = -160 + k * (W + 320); c.globalAlpha = 0.24 * (w.wind - 1) * 1.6 * Math.sin(k * Math.PI); c.beginPath(); c.moveTo(x - 85, y); c.bezierCurveTo(x - 40, y - 10, x, y + 11, x + 48, y - 2); c.stroke(); } }
-  if (!water.ok && w.rainbow > 0.02 && w.rain < 0.5) { const a = 0.17 * Math.min(1, w.rainbow * 3) * (1 - w.rain); c.save(); lakePath(c, -3); c.clip(); c.globalCompositeOperation = 'screen'; c.lineWidth = 9; [[226, 88, 74], [235, 154, 69], [240, 220, 98], [118, 192, 105], [90, 167, 214], [122, 105, 196]].forEach((col, i) => { c.globalAlpha = a; c.strokeStyle = ink(...col); c.beginPath(); c.arc(lake.cx, lake.cy + lake.ry * 1.15, Math.max(lake.rx, lake.ry) * 1.22 - i * 8.4, Math.PI * 1.13, Math.PI * 1.87); c.stroke(); }); c.restore(); }
   c.globalAlpha = 1;
 }
 

@@ -13,7 +13,7 @@ fish's mood changes the way it fights, `DUELS` what each legend does to the lake
 
 Water colours: `WATERS` (section 1). Light fades with depth, red first and blue last, and the water's own colour takes its
 place, so sand turns to turquoise and then to navy by itself. The surface mirrors the sky: clouds, the reeds and trees along
-the bank, the rainbow after rain, and the moon and stars at night. The waves bend all of it.
+the bank, and the moon and stars at night. The waves bend all of it.
 
 Winning a fight takes one thing: hold to reel, let go while the ring is red. The rod leans the right way by itself
 (`assist` in `FIGHT`), and steering makes it quicker. The words "Hold!" and "Let go!" can be switched off in the Journal.
