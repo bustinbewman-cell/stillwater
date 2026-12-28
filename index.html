@@ -333,10 +333,20 @@
 
 <script>
 'use strict';
-const VERSION = '2.0';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '2.1';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
+const WATERS = {                  // colours from 0 (none) to 1 (full): red, green, blue
+  lake: {
+    fade:    [3.9, 1.22, 1.04],     // how fast red, green and blue light fade with depth. Higher = murkier
+    shallow: [0.150, 0.500, 0.470], // the water's own colour where it is shallow ...
+    abyss:   [0.014, 0.115, 0.225], // ... and in the deep
+    skyLow:  [0.46, 0.66, 0.80],    // the sky in the mirror over the shallows, and over the deep
+    skyHigh: [0.20, 0.43, 0.70],
+    mirror:  1,                     // strength of the reflections, 0 to 1.5
+  },
+};
 const CONFIG = {
   saveKey: 'stillwater-save-v2',  // change this to start a separate save
   dayLength: 480,                 // seconds for a full dawn-to-dawn cycle
@@ -1109,7 +1119,7 @@ function moveSun(t, sun) {
 }
 function bedShadow(x, y, z = 0) {
   const deep = plunge(x, y), rise = 7 + 86 * deep * (1 - z * 0.94);
-  return { x: x + rise * SUN.x, y: y + rise * SUN.y, soft: smooth(16, 78, rise), size: 1.04 + rise * 0.0042, alpha: (0.94 - 0.2 * smooth(10, 90, rise)) * lerp(1, 0.8, deep) };
+  return { x: x + rise * SUN.x, y: y + rise * SUN.y, soft: smooth(16, 78, rise), size: 1.04 + rise * 0.0042, alpha: (0.94 - 0.2 * smooth(10, 90, rise)) * (water.ok ? lerp(1, 0.16, smooth(0.22, 0.78, deep)) : lerp(1, 0.8, deep)) };
 }
 /** The lake bed in its own colours, shaded like a landscape by the sun, and the water that lies over it. */
 function buildWater() {
@@ -1355,7 +1365,7 @@ function buildLayers() {
   // Boulders and sunken trunks further out, each with its shadow. The water laid over them does the fading.
   const deepRnd = seeded(515);
   for (let i = 0; i < 34; i++) {
-    const a = deepRnd() * TAU, t = 0.22 + Math.sqrt(deepRnd()) * 0.62, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, s = 6 + deepRnd() * deepRnd() * 25, tone = 34 + deepRnd() * 20, hue = 38 + deepRnd() * 50;
+    const a = deepRnd() * TAU, t = 0.22 + Math.sqrt(deepRnd()) * 0.62, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, s = 6 + deepRnd() * deepRnd() * 25, tone = (water.ok ? 15 : 34) + deepRnd() * (water.ok ? 13 : 20), hue = 38 + deepRnd() * 50;
     b.fillStyle = 'rgba(8,16,14,.17)'; for (const k of [0.75, 0.6, 0.45, 0.3]) { b.beginPath(); blob(b, x + s * k, y + s * k * 1.45, s * 1.05, s * 0.86, seeded(i + 700)); b.fill(); }
     const g = b.createRadialGradient(x - s * 0.4, y - s * 0.5, s * 0.1, x, y, s * 1.2); g.addColorStop(0, `hsl(${hue},11%,${tone + 22}%)`); g.addColorStop(0.5, `hsl(${hue},10%,${tone}%)`); g.addColorStop(1, `hsl(${hue + 30},14%,${tone * 0.36}%)`);
     b.fillStyle = g; b.beginPath(); blob(b, x, y, s, s * 0.82, seeded(i + 700)); b.fill();
@@ -1370,7 +1380,7 @@ function buildLayers() {
     b.lineWidth = 0.8; b.strokeStyle = 'rgba(30,18,10,.5)'; for (let i = -2; i < 3; i++) { b.beginPath(); b.moveTo(-len * 0.46, i * thick * 0.17); b.quadraticCurveTo(0, thick * 0.5 + i * thick * 0.17, len * 0.46, i * thick * 0.17); b.stroke(); }
     b.restore();
   }
-  b.globalAlpha = 1; b.drawImage(water2.volume, 0, 0, W, H);      // the body of water over everything on the bed
+  b.globalAlpha = 1; if (!water.ok) b.drawImage(water2.volume, 0, 0, W, H);      // the body of water over everything on the bed
   for (let o = -20; o < 60; o += 9) fan(stream.mouth + o, 25 + o * 0.2, 'rgba(30,92,88,1)', 0.2 * (1 - Math.max(0, o) / 66)); b.globalAlpha = 1;
   const open2 = c => { c.beginPath(); c.rect(-200, -200, W + 400, H + 400); c.arc(stream.p2.x, stream.p2.y, stream.p2.hw + 9, 0, TAU); c.clip('evenodd'); };   // nothing of the shoreline crosses the river mouth
   b.save(); open2(b);
@@ -1443,7 +1453,7 @@ function buildLayers() {
   const [high, tg] = [makeCanvas(layers.mask.width * 2, layers.mask.height * 2)].map(c => [c, c.getContext('2d')])[0], tone = h => `rgb(${Math.round(clamp(h / HIGHEST, 0, 1) * 255)},0,0)`; layers.high = high; tg.fillStyle = tone(9); tg.fillRect(0, 0, high.width, high.height);      // the land stands a little above the water
   tg.setTransform(high.width / W, 0, 0, high.height / H, 0, 0); tg.fillStyle = '#000'; lakePath(tg, -1); tg.fill(); riverPath(tg, 1, stream.mouth + 14); tg.fill();
   rocks.forEach(([x, y, s], i) => { if (nearDock(x, y, 120) || i < 26 && onRiver(x, y, 4)) return; const g = tg.createRadialGradient(x, y, 0, x, y, s * 1.05); g.addColorStop(0, tone(9 + s * 0.8)); g.addColorStop(0.75, tone(8 + s * 0.4)); g.addColorStop(1, tone(4)); tg.fillStyle = g; tg.beginPath(); tg.ellipse(x, y, s * 1.05, s * 0.76, 0, 0, TAU); tg.fill(); });
-  tg.fillStyle = tone(13); tg.fillRect(dock.x - 36, dock.y - 2, 72, H); { const o = boatPos(); tg.beginPath(); tg.ellipse(o.x, o.y, 21, 50, 0.07, 0, TAU); tg.fillStyle = tone(10); tg.fill(); }
+  tg.fillStyle = tone(13); tg.fillRect(dock.x - 36, dock.y - 2, 72, H);
   { const reeds = makeCanvas(high.width, high.height), rg = reeds.getContext('2d'); rg.drawImage(front, 0, 0, high.width, high.height); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = tone(19); rg.fillRect(0, 0, high.width, high.height);      // reeds and grasses along the bank
     tg.save(); tg.beginPath(); tg.rect(-9, -9, W + 18, H + 18); for (let i = 0; i <= 90; i++) { const a = -i / 90 * TAU, k = shoreWobble(a); tg[i ? 'lineTo' : 'moveTo'](lake.cx + Math.cos(a) * (lake.rx * k - 24), lake.cy + Math.sin(a) * (lake.ry * k - 24)); } tg.closePath(); tg.clip('evenodd'); tg.globalCompositeOperation = 'lighten'; tg.drawImage(reeds, 0, 0, W, H); tg.restore(); reeds.width = 0; }
   const crown = makeCanvas(128, 128), cg = crown.getContext('2d');
@@ -2931,14 +2941,14 @@ const water = (() => {
     }`;
   const SURFACE = HEAD + `
     varying vec2 uv; uniform sampler2D back, under, front, slope, mask, tile, cloud, web, fallen, stain;
-    uniform vec4 view_; uniform float stirred; uniform vec3 sunv; uniform vec2 sharp; uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
+    uniform vec4 view_; uniform float stirred, mirror; uniform vec3 fade_, shallow_, abyss_, skyLow, skyHigh, moon, bow; uniform vec3 sunv; uniform vec2 sharp; uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
     void main(){
       vec2 p = uv*size; mediump vec4 m = texture2D(mask, uv); mediump float wet = smoothstep(.35,.65,m.r);      // red = water, green = depth, blue = near the bank, alpha = river
       mediump float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;        // patches of wind crossing the lake
       mediump float shade = smoothstep(.47,.71, texture2D(cloud, (p+vec2(150.,210.))/1180.+time*vec2(.0062,.0024)).r)*sun;      // cloud shadows sliding over everything
       mediump vec3 col = vec3(0.); vec2 s = vec2(0.);
       if(wet > .001){                                                                                      // only water pays for water
-        vec2 w1 = texture2D(tile, p/230.+time*vec2(.013,.009)).rg-.5, w2 = texture2D(tile, p/117.+time*vec2(-.019,.014)).rg-.5, w3 = texture2D(tile, p/51.+time*vec2(.031,-.022)).rg-.5; vec3 wave = texture2D(slope, vec2(uv.x,1.-uv.y)).rgb-.5; vec2 live = wave.rg; mediump float lens = wave.b*2., foamy = 0.;
+        vec2 w1 = texture2D(tile, p/230.+time*vec2(.013,.009)).rg-.5, w2 = texture2D(tile, p/117.+time*vec2(-.019,.014)).rg-.5, w3 = texture2D(tile, p/51.+time*vec2(.031,-.022)).rg-.5; vec3 wave = texture2D(slope, vec2(uv.x,1.-uv.y)).rgb-.5; vec2 live = wave.rg; mediump float lens = wave.b*2., foamy = 0., mud = 0.; mediump vec3 murk = vec3(0.);
         s = (w1*.75+w2*.5+w3*.24*(.3+gust))*(.26+.42*gust+.12*rain) + live*1.25;
         // The river: find the nearest point on its line, then move everything along that line
         float flow = 0., white = 0.; vec2 push = vec2(0.);
@@ -2964,25 +2974,45 @@ const water = (() => {
           }
         }
         s = mix(s, push*.8 + live*.6, flow);
-        // Look down through the moving surface
+        // Look down through the moving surface, at the bottom in its own light
         vec2 bent = uv - s*(3.+8.*m.g)/size; if(m.b > .01 || m.a > .02) bent = mix(uv, bent, smoothstep(.3,.75,texture2D(mask,bent).r)*wet);
-        mediump vec4 swim = texture2D(under, (mix(uv,bent,.30)-view_.xy)/view_.zw); mediump vec3 bed = texture2D(back, bent).rgb*(1.-swim.a)+swim.rgb;
+        mediump vec4 swim = texture2D(under, (mix(uv,bent,.30)-view_.xy)/view_.zw); mediump vec3 bed = texture2D(back, bent).rgb;
         if(stirred > .5){                                                                                 // foam on top, clouds of mud below
           mediump vec2 st = texture2D(stain, vec2(uv.x,1.-uv.y)).rg; if(st.r+st.g > .012){ mediump float a1 = texture2D(cloud, p/41.+s*.5+time*vec2(.010,-.006)).r, a2 = texture2D(cloud, p/12.7-s*.7).r, lace = texture2D(web, p/52.+s*.7).a;
-          bed = mix(bed, vec3(.44,.35,.21)*(.62+.55*a1)*(1.-.35*m.g), clamp(st.g*(.35+1.25*a1),0.,.94));
+          mud = clamp(st.g*(.35+1.25*a1),0.,.94); murk = vec3(.44,.35,.21)*(.62+.55*a1)*(1.-.35*m.g);
           mediump float body_ = a1*.42+a2*.34+lace*.42; foamy = smoothstep(.98-st.r*.72, 1.10-st.r*.42, body_)*smoothstep(.03,.22,st.r); foamy += st.r*.10; foamy *= .62+.38*smoothstep(.2,.7,a2); }
         }
         vec2 cp = p + s*26.; mediump float c = min(texture2D(web, cp/125.+time*vec2(.016,.010)).a, texture2D(web, cp/163.-time*vec2(.014,.007)).a)*(1.-.8*flow);
-        mediump float gone = texture2D(fallen, vec2(bent.x,1.-bent.y)).r*sharp.x; c *= 1.-.85*gone; bed *= mix(vec3(1.), vec3(.50,.60,.70), gone*.8);      // shadows of trees and bank bend with the water
-        mediump vec3 lit = bed*(1. + c*1.35*sun*(1.-.86*m.g)) + vec3(.09,.10,.07)*c*sun*(1.-m.g)*smoothstep(.10,.42,dot(bed,vec3(.34)));
-        lit *= 1.+clamp(lens*2.1,-.42,1.15)*(.25+.75*sun)*(1.-.80*m.g)*(1.-.8*gone);                       // every ring on the water runs over the bottom as a ring of light
-        lit *= 1. + clamp(dot(s, normalize(mix(vec2(-.62,-.78), sunv.xy, .3))),-.8,.9)*.8;
-        vec2 broad = w1*.55+w2*.22+live*.5; mediump float cl = texture2D(cloud, (p+broad*150.)/1250.+time*vec2(.0060,.0021)).r; mediump vec3 sky = mix(vec3(.42,.58,.64), vec3(.93,.95,.93), smoothstep(.40,.72,cl));
-        lit = mix(lit, sky, clamp(.05+.10*m.g+.30*length(broad)*(.4+m.g),0.,.42)*(.25+.75*sun)*(.50+.62*smoothstep(.36,.76,cl)));
+        mediump float gone = texture2D(fallen, vec2(bent.x,1.-bent.y)).r*sharp.x; c *= 1.-.85*gone; bed *= mix(vec3(1.), vec3(.46,.56,.66), gone*.85);      // shadows of trees and bank bend with the water
+        mediump float ring = clamp(lens*2.1,-.42,1.15)*(.25+.75*sun)*(1.-.8*gone);                        // every ring on the water runs over the bottom as a ring of light
+        bed *= (1.06+c*1.75*sun)*(1.+ring); bed += vec3(.10,.10,.06)*c*sun*smoothstep(.10,.42,dot(bed,vec3(.34)));
+        // The water in between: red light fades first, blue last, and the water's own colour takes their place
+        mediump float down = m.g*mix(.30,1.,smoothstep(.06,.44,m.g)); mediump vec3 stay = exp(-fade_*down), own = mix(shallow_, abyss_, smoothstep(.20,.80,m.g+w1.x*.10))*(.40+.60*sun)*(1.+ring*.35); mediump vec3 lit = bed*stay + own*(1.-stay);
         if(m.g > .22 && sun > .3){                                                                          // shafts of sunlight slanting down into the deep
           vec2 al = vec2(dot(p, vec2(.80,-.60)), dot(p, vec2(.60,.80)));
           mediump float shaft = smoothstep(.50,.80, texture2D(cloud, vec2(al.x/170.+time*.006, al.y/2100.-time*.003)+s*.05).r)*smoothstep(.30,.62, texture2D(cloud, p/900.+time*.004).r);
-          lit += vec3(.20,.42,.40)*shaft*smoothstep(.22,.7,m.g)*sun*.24*(1.-storm);
+          lit += (own*1.1+vec3(.01,.03,.03))*shaft*smoothstep(.22,.7,m.g)*sun*(1.-storm);
+        }
+        lit = lit*(1.-swim.a) + swim.rgb*(1.+(c*.60+ring*.5)*sun); lit = mix(lit, murk, mud);
+        lit *= 1. + clamp(dot(s, normalize(mix(vec2(-.62,-.78), sunv.xy, .3))),-.8,.9)*.52;
+        /* The mirror. Straight down you see the sky overhead: blue, with the clouds sailing through it. Every wave tips the mirror a little,
+           so the clouds stretch and break, and near the bank the reeds and trees lean into it. */
+        vec2 tip = w1*.62+w2*.26+w3*.07*(.3+gust)+live*.9; vec2 up = p+tip*78.; mediump float c1 = texture2D(cloud, up/1150.+time*vec2(.0060,.0021)).r;
+        mediump float puff = .50+(c1-.50)*1.12+.10*storm+.05*rain, white_ = smoothstep(.50,.70,puff), heart = smoothstep(.60,.80,puff); mediump vec3 sky = mix(mix(skyLow, skyHigh, smoothstep(.0,.55,m.g)), mix(vec3(.74,.80,.86), vec3(1.,.99,.96), heart), white_); mediump float lean = dot(tip,tip);
+        mediump float glaze = clamp(.050+.045*smoothstep(.1,.7,m.g)+white_*(.060+.110*smoothstep(.15,.75,m.g))+lean*.55,0.,.40)*(.22+.78*sun)*mirror*(1.-.55*flow);
+        if(m.b > .02){                                                                                      // the bank in the mirror
+          vec2 e = vec2(9.,0.), g = vec2(texture2D(mask,uv+e.xy/size).b, texture2D(mask,uv+e.yx/size).b)-m.b; mediump vec4 tree = texture2D(front, uv+(normalize(g+1e-5)*(30.+58.*(1.-m.b))+tip*150.)/size);
+          mediump float seen = tree.a*smoothstep(.02,.30,m.b); sky = mix(sky, tree.rgb*.85, seen); glaze = mix(glaze, .24*mirror*(1.-.6*flow)*(1.-smoothstep(.55,1.,m.b))*(.35+.65*sun), seen);
+        }
+        lit = lit*(1.-glaze)+sky*glaze;
+        if(bow.z > .01){                                                                                    // after rain the rainbow stands in the mirror, wider than the lake, and every wave breaks it
+          vec2 q = p+tip*22.-bow.xy; mediump float r = length(q*vec2(1.,1.12)), k = (r-size.x*.585)/(size.x*.115), k2 = (size.x*.83-r)/(size.x*.13);
+          mediump vec3 one = clamp(1.15-abs(vec3(k-.90,k-.56,k-.24))*vec3(1.9,2.3,2.5),0.,1.)+vec3(.42,0.,.30)*clamp(1.-abs(k-.04)*5.,0.,1.), two = clamp(1.15-abs(vec3(k2-.90,k2-.56,k2-.24))*vec3(1.9,2.3,2.5),0.,1.); mediump float on = smoothstep(-.02,.30,k)*(1.-smoothstep(.78,1.08,k)), on2 = smoothstep(.0,.3,k2)*(1.-smoothstep(.78,1.08,k2));
+          mediump float a = bow.z*(1.-.45*white_)*(1.-swim.a*.5)*(.30+.70*sun); lit = mix(lit, one*.86+.10, on*a*.40); lit = mix(lit, two*.8+.1, on2*a*.11);
+        }
+        if(moon.z > .01){                                                                                   // the moon and the stars lie on the water too
+          vec2 q = p+tip*vec2(20.,36.); mediump float r = length(q-moon.xy), disc = 1.-smoothstep(15.,17.5,r), dark_ = 1.-.75*white_; lit += (vec3(1.45,1.40,1.18)*disc*(.86+.14*texture2D(cloud,(q-moon.xy)/60.).r) + vec3(.62,.70,.95)*(exp(-r/26.)*.50+exp(-r/95.)*.16))*moon.z*dark_;
+          vec2 k = p+tip*46., cell = floor(k/31.), rnd = fract(sin(vec2(dot(cell,vec2(12.98,78.23)), dot(cell,vec2(39.34,11.13))))*43758.54); mediump float st = 1.-smoothstep(.3,1.9,length(k-(cell+.2+.6*rnd)*31.)); lit += vec3(1.1,1.15,1.35)*st*step(.52,rnd.x)*(.55+.45*sin(time*2.+rnd.y*40.))*moon.z*dark_*smoothstep(.10,.32,m.g);
         }
         vec3 n = normalize(vec3(-s*1.25,1.)); mediump float face = max(dot(n, normalize(vec3(sunv.xy*.45,.8944))),0.), g = pow(face, 520.);
         lit += (vec3(1.,.96,.84)*g*(.2+1.*sun)*.75 + vec3(1.,.62,.34)*pow(face, 70.)*smoothstep(.1,.34,length(s))*sharp.y*.55)*(1.-.6*rain)*(1.-.8*gone);      // glitter, and a warm path of light when the sun is low
@@ -3205,6 +3235,11 @@ const water = (() => {
       fullScreen(prog.sim);
     }
   };
+  /** The colours of this place's water, and where the moon stands in it tonight. */
+  function watersNow(sky) {
+    const w = WATERS.lake, t = save.time, high = smooth(0.70, 0.78, t) * (1 - smooth(0.93, 0.985, t)), k = clamp((t - 0.72) / 0.25, 0, 1);
+    return { fade_: w.fade, shallow_: w.shallow, abyss_: w.abyss, skyLow: w.skyLow, skyHigh: w.skyHigh, mirror: w.mirror, bow: [lake.cx + lake.rx * 0.06, lake.cy + lake.ry * 0.62, Math.min(1, weather.rainbow * 3) * (1 - weather.rain), 0].slice(0, 3), moon: [lake.cx + lake.rx * lerp(-0.52, 0.5, k), lake.cy - lake.ry * (0.12 + 0.34 * Math.sin(k * Math.PI)), high * (1 - weather.storm) * (1 - weather.fog * 0.9) * (1 - weather.rain * 0.6)] };
+  }
   me.render = (now, dt, sky, items) => {
     const size = [view.W, view.H], cell = [1 / slope.w, 1 / slope.h];
     if (me.due > 0) { me.step(); use(prog.slope, slope, { state: sims[flip].tex }, { px: cell }); fullScreen(prog.slope); if (me.beatNo % 2) stirWater(); }
@@ -3215,7 +3250,7 @@ const water = (() => {
     dressLand([mix.spring, mix.autumn, mix.winter], now);
     if (castTurn !== SUN.turn) { castTurn = SUN.turn; use(prog.shade, cast, { high: me.tex.high, cloud: me.tex.cloud }, { size, sun: [SUN.x, SUN.y] }); fullScreen(prog.shade); }      // only when the sun has moved on
     use(prog.surface, null, { back: dressed.back.tex, under: under.tex, front: dressed.front.tex, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web, fallen: cast.tex, stain: stir[stirFlip].tex },
-      { size, stirred: stirred > 0 ? 1 : 0, sunv: [-SUN.x / Math.hypot(SUN.x, SUN.y), -SUN.y / Math.hypot(SUN.x, SUN.y), 0], sharp: [SUN.sharp, smooth(0.9, 0.5, sky.sun) * smooth(0.2, 0.42, sky.sun) * SUN.sharp], time: now * CONFIG.waterSpeed % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
+      { size, stirred: stirred > 0 ? 1 : 0, ...watersNow(sky), sunv: [-SUN.x / Math.hypot(SUN.x, SUN.y), -SUN.y / Math.hypot(SUN.x, SUN.y), 0], sharp: [SUN.sharp, smooth(0.9, 0.5, sky.sun) * smooth(0.2, 0.42, sky.sun) * SUN.sharp], time: now * CONFIG.waterSpeed % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
     const u = prog.surface.u, pts = stream.pts; if (me.riverOf !== pts) {
       me.riverOf = pts; me.riverData = new Float32Array(RIVER * 4); for (let i = 0; i < RIVER; i++) { const p = pts[Math.min(i, pts.length - 1)], more = i >= pts.length ? i - pts.length + 1 : 0; me.riverData.set([p.x - more, p.y + more, p.hw, p.s + more], i * 4); }
 
@@ -3379,7 +3414,7 @@ function buildVisitorArt(sheet, r) {
   c.fillStyle = '#c9a987'; c.beginPath(); c.ellipse(17.4, 0, 3.4, 3, 0, 0, TAU); c.fill(); c.fillStyle = '#17100b'; c.beginPath(); c.arc(20.4, 0, 1.3, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.arc(16, s * 2.8, 0.8, 0, TAU); c.fill(); c.fillStyle = '#50361f'; c.beginPath(); c.arc(10.8, s * 5, 1.6, 0, TAU); c.fill(); c.fillStyle = '#17100b'; c.strokeStyle = 'rgba(240,230,210,.6)'; c.lineWidth = 0.3; for (const q of [2, 3.4]) { c.beginPath(); c.moveTo(18.5, s * 1.4); c.lineTo(21, s * q * 1.7); c.stroke(); } }
   [art.petal, c] = sheet(14, 9, 7); g = c.createLinearGradient(-5, 0, 5, 0); g.addColorStop(0, '#f7c3d0'); g.addColorStop(1, '#fff0f2'); c.fillStyle = g; c.beginPath(); c.moveTo(4.4, 0); c.quadraticCurveTo(1, -4.2, -4.4, 0); c.quadraticCurveTo(1, 4.2, 4.4, 0); c.fill();
 }
-/** Snowfall, wind streaks and the rainbow. */
+/** Snowfall, wind streaks and, without the live water, the rainbow lying on the lake. */
 function drawSky(c, now) {
   const w = weather, mix = seasonMix(), W = view.W, H = view.H;
   if (w.rain > 0.03 && mix.winter > 0.05) {
@@ -3387,7 +3422,7 @@ function drawSky(c, now) {
     for (const [part, size, a] of [[0, 1.3, 0.6], [1, 2.1, 0.85]]) { c.globalAlpha = a; c.beginPath(); for (let i = part; i < n; i += 2) { const v = 16 + hash2(i, 4) * 26, x = ((hash2(i, 1) * W + now * w.wind * 34 + Math.sin(now * 0.9 + i) * 15) % (W + 20)) - 10, y = ((hash2(i, 2) * H + now * v) % (H + 20)) - 10, q = size * (0.6 + hash2(i, 9) * 0.8); c.moveTo(x + q, y); c.arc(x, y, q, 0, TAU); } c.fill(); }
   }
   if (w.wind > 1) { c.strokeStyle = ink(242, 250, 246); c.lineCap = 'round'; c.lineWidth = 1.1; for (let i = 0; i < 9; i++) { const k = (now * 0.42 + i * 0.137) % 1, cyc = Math.floor(now * 0.42 + i * 0.137), y = hash2(i, cyc % 61) * H, x = -160 + k * (W + 320); c.globalAlpha = 0.24 * (w.wind - 1) * 1.6 * Math.sin(k * Math.PI); c.beginPath(); c.moveTo(x - 85, y); c.bezierCurveTo(x - 40, y - 10, x, y + 11, x + 48, y - 2); c.stroke(); } }
-  if (w.rainbow > 0.02 && w.rain < 0.5) { const a = 0.17 * Math.min(1, w.rainbow * 3) * (1 - w.rain); c.globalCompositeOperation = water.ok ? 'source-over' : 'screen'; c.lineWidth = 9; [[226, 88, 74], [235, 154, 69], [240, 220, 98], [118, 192, 105], [90, 167, 214], [122, 105, 196]].forEach((col, i) => { c.globalAlpha = a; c.strokeStyle = ink(...col); c.beginPath(); c.arc(lake.cx, lake.cy + lake.ry * 1.15, Math.max(lake.rx, lake.ry) * 1.22 - i * 8.4, Math.PI * 1.13, Math.PI * 1.87); c.stroke(); }); c.globalCompositeOperation = 'source-over'; }
+  if (!water.ok && w.rainbow > 0.02 && w.rain < 0.5) { const a = 0.17 * Math.min(1, w.rainbow * 3) * (1 - w.rain); c.save(); lakePath(c, -3); c.clip(); c.globalCompositeOperation = 'screen'; c.lineWidth = 9; [[226, 88, 74], [235, 154, 69], [240, 220, 98], [118, 192, 105], [90, 167, 214], [122, 105, 196]].forEach((col, i) => { c.globalAlpha = a; c.strokeStyle = ink(...col); c.beginPath(); c.arc(lake.cx, lake.cy + lake.ry * 1.15, Math.max(lake.rx, lake.ry) * 1.22 - i * 8.4, Math.PI * 1.13, Math.PI * 1.87); c.stroke(); }); c.restore(); }
   c.globalAlpha = 1;
 }
 
@@ -3472,7 +3507,6 @@ function paintRiverStones(b) {
   }
   for (const o of stream.boulders) { const p = riverAt(o.s, o.t); drawRock(b, p.x, p.y, o.r, r); }
 }
-const boatPos = () => ({ x: dock.x + 78, y: dock.y + 66 });
 
 function buildLifeArt() {
   const sheet = (w, h, k = 6) => { const cv = makeCanvas(w * k, h * k), c = cv.getContext('2d'); c.scale(k, k); c.translate(w / 2, h / 2); c.lineCap = c.lineJoin = 'round'; return [cv, c]; }, r = seeded(61);
@@ -3509,12 +3543,6 @@ function buildLifeArt() {
   buildVisitorArt(sheet, r);
   // Leaves
   art.leaves = ['#c5872f', '#a9532a', '#8b9440', '#d0a83e'].map(col => { const [cv, d] = sheet(14, 9, 7); d.fillStyle = col; d.beginPath(); d.moveTo(6, 0); d.quadraticCurveTo(1, -4.4, -5, 0); d.quadraticCurveTo(1, 4.4, 6, 0); d.fill(); d.strokeStyle = tint(col, 0, 0, -18, 0.8); d.lineWidth = 0.45; d.beginPath(); d.moveTo(6, 0); d.lineTo(-6.4, 0.4); for (const x of [-2, 0.5, 3]) { d.moveTo(x, 0); d.lineTo(x + 1.6, -1.7); d.moveTo(x, 0); d.lineTo(x + 1.6, 1.7); } d.stroke(); return cv; });
-  // Rowing boat, moored at the dock
-  [art.boat, c] = sheet(50, 104, 5); const hull = k2 => { c.beginPath(); c.moveTo(0, -48 * k2); c.bezierCurveTo(16 * k2, -34 * k2, 21 * k2, -6 * k2, 17 * k2, 40 * k2); c.quadraticCurveTo(0, 46 * k2, -17 * k2, 40 * k2); c.bezierCurveTo(-21 * k2, -6 * k2, -16 * k2, -34 * k2, 0, -48 * k2); c.closePath(); };
-  hull(1); c.fillStyle = '#e2d6b8'; c.fill(); hull(0.95); c.fillStyle = '#2f6a63'; c.fill(); hull(0.86); c.save(); c.clip(); c.save(); c.rotate(Math.PI / 2); for (let i = 0; i < 7; i++) c.drawImage(i % 2 ? art.wood : art.darkWood, i * 30, i * 12, 260, 30, -50, -20 + i * 6, 100, 5.7); c.restore();
-  g = c.createLinearGradient(-18, 0, 18, 0); g.addColorStop(0, 'rgba(12,8,4,.72)'); g.addColorStop(0.35, 'rgba(12,8,4,.1)'); g.addColorStop(1, 'rgba(12,8,4,.22)'); c.fillStyle = g; c.fillRect(-25, -52, 50, 104); c.strokeStyle = 'rgba(40,24,12,.75)'; c.lineWidth = 1.6; for (const y of [-26, -10, 8, 26]) { c.beginPath(); c.moveTo(-20, y); c.quadraticCurveTo(0, y + 5, 20, y); c.stroke(); } c.restore();
-  for (const [y, w] of [[-18, 15], [6, 18.5], [30, 17.5]]) { c.fillStyle = 'rgba(10,6,2,.4)'; c.fillRect(-w + 1, y + 2.4, w * 2, 7); c.drawImage(art.wood, 40, 20, 180, 32, -w, y, w * 2, 7); c.fillStyle = 'rgba(255,240,205,.2)'; c.fillRect(-w, y, w * 2, 0.9); }
-  for (const s of [-1, 1]) { c.strokeStyle = 'rgba(10,6,2,.35)'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(s * 7 + 1.5, -30); c.lineTo(s * 4 + 1.5, 36); c.stroke(); c.strokeStyle = '#c99f64'; c.lineWidth = 2; c.beginPath(); c.moveTo(s * 7, -32); c.lineTo(s * 4, 36); c.stroke(); c.fillStyle = '#b98b50'; c.beginPath(); c.ellipse(s * 7.3, -34, 2.7, 7, s * -0.05, 0, TAU); c.fill(); }
 }
 /** Put the animals in place. Runs whenever the lake changes shape. */
 function populate() {
@@ -3600,7 +3628,6 @@ function updateLife(dt) {
     for (const f of l.foam) { f.t += f.v * dt; if (f.t > 1.12) f.t = 0; }
     for (const f of l.raft) { const p = riverAt(Math.max(0, f.s)); f.s += dt * (f.s > stream.mouth ? lerp(31, 7, smooth(0, 150, f.s - stream.mouth)) : 31 * (17 / p.hw)); f.angle += f.spin * dt; if (f.s > stream.mouth + 150) Object.assign(f, { s: -rand(10, 260), o: [-0.62, -0.08, 0.1, 0.66][Math.floor(rand(0, 4))], petal: Math.random() < show.spring * 0.8, kind: Math.floor(rand(0, 4)) }); }
   }
-  const bp = boatPos(); if (Math.random() < dt * 3) water.drop(bp.x + rand(-20, 20), bp.y + rand(-40, 40), 6, -0.018);
 }
 /** Fish, minnows and the turtle, handed to the graphics chip to draw under the surface. */
 /** Shadows that lily pads, ducks, the boat and leaves drop on the bed far below them. */
@@ -3609,7 +3636,6 @@ function floatingShadows() {
   const leafy = 1 - seasonMix().winter; if (leafy > 0.03) for (const p of pads) cast(p.x, p.y, p.r * 2.7, p.r * 2.6, 0, 1.15 * leafy);
   for (const d of life.ducks) { const small = d.art === 'duckling'; cast(d.x, d.y, small ? 23 : 42, small ? 13 : 24, d.angle, 1.2); }
   for (const f of life.leaves) if (!f.h && !f.off) cast(f.x, f.y, 15 * f.size, 11 * f.size, f.angle, 0.8);
-  const b = boatPos(); for (const o of [-26, 0, 26]) cast(b.x - o * 0.07, b.y + o, 62, 66, 0, 0.85);
   if (visit.kind === 'otter' && visit.z < 0.9) cast(visit.x, visit.y, 58, 25, visit.angle, 1.2);
   if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
   return out;
@@ -3625,7 +3651,6 @@ function swimmers() {
   }
   for (const d of life.ducks) { const small = d.art === 'duckling'; cast(d.x, d.y, small ? 23 : 42, small ? 13 : 24, d.angle, 1.2); }
   for (const f of life.leaves) if (!f.h && !f.off) cast(f.x, f.y, 15 * f.size, 11 * f.size, f.angle, 0.8);
-  const b = boatPos(); for (let o = -26; o <= 26; o += 26) cast(b.x - o * 0.07, b.y + o, 62, 66, 0, 0.85);
   if (visit.kind === 'otter' && visit.z < 0.9) cast(visit.x, visit.y, 58, 25, visit.angle, 1.2);
   if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
 
@@ -3678,10 +3703,6 @@ function drawAfloat(c, now) {
   const warm = seasonMix().winter < 0.4;
   for (const f of l.raft) if (f.s > 0) { const p0 = riverAt(f.s), p = riverAt(f.s, f.o * p0.hw), k = 1 - smooth(stream.mouth + 95, stream.mouth + 150, f.s); c.globalAlpha = 0.16 * k; c.drawImage(cloudDot, p.x - 5, p.y - 3, 15, 13); c.globalAlpha = k; put(c, f.petal ? art.petal : art.leaves[f.kind], p.x, p.y, f.angle, 12 * f.size, 7.8 * f.size); } c.globalAlpha = 1;
   if (warm) for (const f of l.frogs) { let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; c.drawImage(cloudDot, x - 4, y + (k - 1) * 26 - 3, 17, 15); c.globalAlpha = 1; } put(c, art.frog, x, y - (k - 1) * 18, f.angle, 14 * k, 12.3 * k); }
-  const b = boatPos(), rock = Math.sin(now * 0.9) * 0.022, dx = Math.sin(now * 0.6) * 1.3, dy = Math.cos(now * 0.75) * 1.1;
-  c.globalAlpha = 0.36; c.save(); c.translate(b.x + SUN.x * 11, b.y + SUN.y * 9); c.rotate(0.07 + rock); c.drawImage(cloudDot, -36, -66, 72, 134); c.restore(); c.globalAlpha = 1;
-  c.strokeStyle = '#c9b184'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(dock.x + 41, dock.y + 6); c.quadraticCurveTo(dock.x + 58, dock.y + 25 + dy * 2, b.x - 3 + dx, b.y - 45 + dy); c.stroke();
-  put(c, art.boat, b.x + dx, b.y + dy, 0.07 + rock, 50, 104);
   for (const d of l.ducks) { const small = d.art === 'duckling', wob = Math.sin(d.p) * 0.05; c.globalAlpha = 0.36; c.drawImage(cloudDot, d.x - (small ? 10 : 18) + SUN.x * 7, d.y - (small ? 9 : 15) + SUN.y * 6, small ? 20 : 36, small ? 18 : 31); c.globalAlpha = 1; put(c, art[d.art], d.x, d.y, d.angle + wob, 40, 26); }
 }
 /** Things in the air. */

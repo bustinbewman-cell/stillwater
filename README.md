@@ -11,6 +11,10 @@ pairs of [easiest fish, hardest fish]. `MOVES` says how long each move can be se
 `ACTS` (section 7) what the fish does in it. `FIGHTERS` lists the signature moves of every species, `CHARACTER` how a
 fish's mood changes the way it fights, `DUELS` what each legend does to the lake, and `CAMERA` how far the view moves in.
 
+Water colours: `WATERS` (section 1). Light fades with depth, red first and blue last, and the water's own colour takes its
+place, so sand turns to turquoise and then to navy by itself. The surface mirrors the sky: clouds, the reeds and trees along
+the bank, the rainbow after rain, and the moon and stars at night. The waves bend all of it.
+
 Fish on the lake are the same lit 3D bodies as in the aquarium, drawn from above (section 9b). Foam and mud are a small
 moving picture of their own, laid over the ripples.
 
