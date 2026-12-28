@@ -33,8 +33,9 @@ and two salt water tanks with coral.
 Fish on the lake are the same lit 3D bodies as in the aquarium, drawn from above (section 9b). Foam and mud are a small
 moving picture of their own, laid over the ripples.
 
-How each species looks (fins, markings, shine) is in `LOOKS`. The outlines are measured on photos of the real fish and stand in
-`PLANS`: seventeen points along the back, seventeen along the belly, then every fin. `SKINS` holds the skins made from photos,
+How each species looks (fins, markings, shine) is in `LOOKS`. The outlines stand in `PLANS`:
+seventeen points along the back, seventeen along the belly, then every fin. For 73 species they come from outlines measured on
+photos of real fish, for 33 they were set by eye, and the four rays keep their own flat bodies. `SKINS` holds the skins made from photos,
 and `CREDITS` says whose photos they are.
 The angler is a jointed figure (`FIGURE`, `moveAngler`, `drawAngler`), and the boat rides the waves (`hull`, `moveHull`).
 Rare colour forms, their odds and their worth are in `FORMS`.
@@ -82,7 +83,7 @@ how angular, which colours).
 
 ## Photo credits
 
-The fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+79 of the 110 fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 or CC0. Each photo was cut out, straightened and recoloured for the game. The same list is in the Journal, under "Photo credits".
 
 * rainbow: [Joshua Smith](https://www.inaturalist.org/photos/10406632), CC0
