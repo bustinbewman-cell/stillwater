@@ -18,6 +18,18 @@ the bank, the rainbow after rain, and the moon and stars at night. The waves ben
 Winning a fight takes one thing: hold to reel, let go while the ring is red. The rod leans the right way by itself
 (`assist` in `FIGHT`), and steering makes it quicker. The words "Hold!" and "Let go!" can be switched off in the Journal.
 
+## The sea
+
+The compass button opens the map. A bay boat (coins, or nine finished missions) takes you to the Coral Lagoon, and new parts for it
+open the Reef Edge, the Open Sea and the Trench. There is no steering: every place has its own spot, and while trolling the boat
+sails by itself. There are 49 sea species, three ways to fish (cast where the birds dive, let a line down deep, troll), sea missions
+and two salt water tanks with coral.
+
+* `PLACES` and `BOAT`: the places, what they need and what the boat parts do.
+* `WATERS`: colours, swell and white tops for every place.
+* `gloomAt` and `updateVeil`: over deep water a fish is only a shadow and gets clearer the closer you bring it to the boat.
+* The animal studio (`solid`, `animal`, `openStudio`): paints every animal feather by feather and lights it from where the sun stands.
+
 Fish on the lake are the same lit 3D bodies as in the aquarium, drawn from above (section 9b). Foam and mud are a small
 moving picture of their own, laid over the ripples.
 
