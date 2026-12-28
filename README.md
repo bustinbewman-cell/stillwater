@@ -2,8 +2,17 @@
 
 A calm top-down fishing game in one HTML file, with no libraries.
 
-All game balance (fish, prices, tackle, tanks, missions, the reeling minigame) is in the
-"TWEAK ME" section of `index.html`. Reeling difficulty is in `REEL_GAME` and `FIGHT_STYLES`.
+All game balance (fish, prices, tackle, tanks, missions, the fights) is in the
+"TWEAK ME" section of `index.html`.
+
+Fights: section 7. Hold to reel, slide to lean the rod, let go to give line. The fish swims where its nose points and
+the line pulls its head round, so you steer a fish instead of chasing a gauge. `FIGHT` sets how hard fights are, as
+pairs of [easiest fish, hardest fish]. `MOVES` says how long each move can be seen coming and how long it lasts, and
+`ACTS` (section 7) what the fish does in it. `FIGHTERS` lists the signature moves of every species, `CHARACTER` how a
+fish's mood changes the way it fights, `DUELS` what each legend does to the lake, and `CAMERA` how far the view moves in.
+
+Fish on the lake are the same lit 3D bodies as in the aquarium, drawn from above (section 9b). Foam and mud are a small
+moving picture of their own, laid over the ripples.
 
 How each species looks (outline, fins, markings, shine) is in `LOOKS` and `BODIES`.
 Rare colour forms, their odds and their worth are in `FORMS`.
