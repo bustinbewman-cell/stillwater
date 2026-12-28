@@ -34,10 +34,12 @@ Fish on the lake are the same lit 3D bodies as in the aquarium, drawn from above
 moving picture of their own, laid over the ripples.
 
 How each species looks (fins, markings, shine) is in `LOOKS`. The outlines stand in `PLANS`:
-seventeen points along the back, seventeen along the belly, then every fin. For 73 species they come from outlines measured on
-photos of real fish, for 33 they were set by eye, and the four rays keep their own flat bodies. `SKINS` holds the skins made from photos,
+seventeen points along the back, seventeen along the belly, then every fin. For 70 species they come from outlines measured on
+photos of real fish, for 36 they were set by eye, and the four rays keep their own flat bodies. `SKINS` holds the skins made from photos,
 and `CREDITS` says whose photos they are.
 The angler is a jointed figure (`FIGURE`, `moveAngler`, `drawAngler`), and the boat rides the waves (`hull`, `moveHull`).
+`boatMotion` in `CONFIG` sets how much the boat moves. How every rod, reel and line looks is in `ROD_LOOK`, `REEL_LOOK` and `LINE_LOOK`.
+Sharks near the surface cut it with their back fin and leave a wake (`finCut`, `drawFins`).
 Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
@@ -83,7 +85,7 @@ how angular, which colours).
 
 ## Photo credits
 
-79 of the 110 fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+78 of the 110 fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 or CC0. Each photo was cut out, straightened and recoloured for the game. The same list is in the Journal, under "Photo credits".
 
 * rainbow: [Joshua Smith](https://www.inaturalist.org/photos/10406632), CC0
@@ -115,7 +117,6 @@ or CC0. Each photo was cut out, straightened and recoloured for the game. The sa
 * grayling: [Johannes Schlagbauer](https://www.inaturalist.org/photos/315159620), CC BY 4.0
 * pumpkinseed: [Owen Strickland](https://www.inaturalist.org/photos/23722849), CC BY 4.0
 * longear: [Seth](https://www.inaturalist.org/photos/331997421), CC BY 4.0
-* reefshark: [desertnaturalist](https://www.inaturalist.org/photos/45796287), CC BY 4.0
 * crappie: [Hamilton Turner](https://www.inaturalist.org/photos/26260098), CC0
 * shiner: [Rose Zappa](https://www.inaturalist.org/photos/5789342), CC BY 4.0
 * grouper: [Don Loarie](https://www.inaturalist.org/photos/59899971), CC BY 4.0
