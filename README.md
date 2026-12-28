@@ -38,7 +38,7 @@ seventeen points along the back, seventeen along the belly, then every fin. For 
 photos of real fish, for 36 they were set by eye, and the four rays keep their own flat bodies. `SKINS` holds the skins made from photos,
 and `CREDITS` says whose photos they are.
 The angler is a jointed figure (`FIGURE`, `moveAngler`, `drawAngler`), and the boat rides the waves (`hull`, `moveHull`).
-`boatMotion` in `CONFIG` sets how much the boat moves. How every rod, reel and line looks is in `ROD_LOOK`, `REEL_LOOK` and `LINE_LOOK`.
+`boatMotion` in `CONFIG` sets how much the boat moves (0 = not at all, 0.35 = calm, 1 = lively). How every rod, reel and line looks is in `ROD_LOOK`, `REEL_LOOK` and `LINE_LOOK`.
 Sharks near the surface cut it with their back fin and leave a wake (`finCut`, `drawFins`).
 Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
