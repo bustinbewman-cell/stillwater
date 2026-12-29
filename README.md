@@ -46,6 +46,9 @@ piece of its own on a hinge. `HEADS` are head outlines from above, `WHISKERS` th
 Field marks that keep lookalike species apart sit in `PLANS`: `tone` (whole body), `wash` (a band of colour on the back, side or belly), `marks` and `scaled`.
 The skins are painted over: soft brush shapes, no photo grain, and the photographed fins taken off, because the game adds its own moving ones.
 In the aquarium all fish of a tank share one scale (`tankScale`, `tankSmallest` in `CONFIG`).
+Real length comes from weight and from how stout each kind is (`STOUT`), so a shark is far longer than a tuna of the
+same weight. The giants of the sea have their true weight; `help` in `SPECIES` says how much of it the boat carries,
+so your rod can still land them.
 Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
@@ -60,8 +63,14 @@ Rods, reels, lines, hooks, floats and charms are in `RODS`, `REELS`, `LINES`, `H
 
 The aquarium lives in sections 9d (graphics: fish as lit 3D bodies, water, light), 9e (how the fish
 behave, camera, visitors, nest) and 9f (sand and decorations, painted in code). Tanks are in `TANKS`,
-decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
-Missions are in `MISSIONS`; each one says when it appears, what counts and what it unlocks.
+the rocks, ledges and plants that belong to a tank in `SCAPES`, decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
+Fish of `giant` cm and more are big fish: `giants` in `CONFIG` says how many fit in a normal tank and in a great hall.
+The halls (`giants: true` in `TANKS`) are opened by a mission and then bought for their `price`. Tap the surface to feed.
+The little visitors in front of the glass are switched off for now (`tankVisitors`).
+
+Missions are in `MISSIONS`; each one says when it appears, what counts and what it unlocks. Below the list are the
+stories in parts (`needs`), notes with a choice (`choice`), what people write back (`says`, `SAYS`) and the small
+favours made up on the spot (`JOBS`).
 
 Light and shadow: on the lake, `SUN` and `moveSun` steer the sun, and every tree, rock, reed and the dock
 throws its shadow from a painted height map. In the aquarium the fish and decorations are drawn once more
