@@ -344,7 +344,7 @@
 
 <script>
 'use strict';
-const VERSION = '2.4.1';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '2.5';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -369,6 +369,7 @@ const CONFIG = {
   dayLength: 480,                 // seconds for a full dawn-to-dawn cycle
   fishLife: [35, 100],            // seconds a fish stays up before sinking back to the bottom
   seasonDays: 1.25,               // game days in each season
+  animals: { gap: [9, 20], most: 2 },            // seconds between animals that come by the lake, and how many at once
   hotSpots: { gap: [55, 120], life: [32, 48] },   // seconds between hot spots, and how long each lasts
   giant: 120,                     // fish this long (cm) or longer count as big fish
   giants: [2, 8],                 // how many big fish may live in a normal tank, and in a hall made for them
@@ -1052,6 +1053,11 @@ MISSIONS.push(
   { id:'wind',     after:6,  who:'Marta the baker',  title:'Bad weather bread',     text:'I bake best when it storms. Go out in the rain, bring in three fish, whatever bites, and I will have something warm ready.', goal:3, on:{ land:e => e.rain }, get:{ coins:260 }, says:'You are dripping on my floor. Sit. Eat. The fish can wait, the bread cannot.' },
   { id:'neighbours', after:8, who:'Postmaster Bo',   title:'New neighbours',        text:'Someone moved into the blue house and knows nobody. Neither does anything you have never caught. Bring me two new kinds, and we will call it a welcome.', goal:2, on:{ land:e => e.first },
     choice:[{ label:'Bring them a fish', get:{ coins:300 }, says:'They cried a little. Then they showed me a wall of drawings, all of them fish. I think they will fit in fine.' }, { label:'Bring them soup', get:{ gift:1 }, says:'Turns out they make better soup than the inn. Do not tell the inn. They sent this back in the pot.' }] },
+  // The neighbours
+  { id:'bread',    after:2,  who:'Juno, age seven',  title:'Breakfast for five',    text:'The ducks looked at me. ALL of them. I had no bread! Can you go? Tap the water near them, and do not let the big one take everything.', goal:1, on:{ bread:() => 1 }, get:{ coins:70 }, says:'Did the smallest one get some? Good. It always looks like it will not, and then it does.' },
+  { id:'visitors', after:4,  who:'The village school', title:'Who else lives here?', text:'We want to know who comes by when it is quiet. Three different animals, please. You do not have to do anything. That is the hard part.', goal:3, each:true, on:{ meet:() => 1 }, get:{ gift:1 }, says:'Now the whole class sits very still at the window. It is the quietest Tuesday we ever had.' },
+  { id:'hide',     after:7,  who:'Marta the baker',  title:'The otter cheats',      text:'It hides behind my rowing boat and thinks I cannot count to three. Find it three times in a row, and teach it some manners.', goal:1, on:{ seek:() => 1 }, get:{ coins:220 }, says:'It came by this morning and put a pebble on my step. I think that was an apology. Or an order for buns.' },
+  { id:'company',  after:9,  who:'Old Finn',         title:'Good company',          text:'The best fishing is when somebody sits beside you and says nothing. Catch a fish while a heron, a deer, anybody at all is still there.', goal:1, on:{ land:e => e.company }, get:{ gift:1 }, says:'They do not judge, you know. Well. The heron does.' },
   // The empty hall
   { id:'lodge',    after:10, who:'Captain Wren',     title:'The empty boathouse',   text:() => `My grandfather built the old boathouse to hold back a flood. Those walls could hold a lake, too. Land three fish as long as a person is tall, near enough: ${fmtLength(CONFIG.giant)} or more. Then I will sell it to you.`, goal:3, on:{ land:e => !e.sea && e.cm >= CONFIG.giant }, get:{ deed:'lodge' }, says:'I put in rock, and a whole drowned oak. You put in the glass and the giants. The deed is waiting under Tanks in your aquarium.' },
   // At sea
@@ -1256,7 +1262,7 @@ function freshSave() {
            last: null, muted: false, units: 'kg', time: 0.1, year: 0.3, sawSpot: false, bait: 'worm', baits: ['worm'], casts: 0, baitOf: { lake: 'worm', sea: 'shrimp' }, fights: 0, helper: true, rev: 0, sizes: 2, place: 'lake', boat: { own: false, motor: 0, winch: 0, finder: 0, rigger: 0 },
            line: 0, hook: 0, float: 0, charm: 0, own: { rod: [0], reel: [0], line: [0], hook: [0], float: [0], charm: [0] }, live: null, baitWas: 'worm',
            tank: { at: 'cottage', own: ['cottage'], decor: Object.keys(DECOR).filter(k => DECOR[k].free), rooms: {}, deeds: [], light: 'cycle', music: true, tour: true, jar: { coins: 0, t: Date.now() }, nest: null, sets: [], dyes: [], hatched: 0, uid: 0, pick: 0 },
-           quests: { board: [], active: [], done: [], skip: [], count: 0, chose: {}, letter: null } };
+           quests: { board: [], active: [], done: [], skip: [], count: 0, chose: {}, letter: null }, met: [] };
 }
 /** Read the save, ignoring anything missing or damaged. */
 function loadSave() {
@@ -1292,7 +1298,7 @@ function readSave(text) {
         const r = raw.records[id];
         if (speciesById[id] && r) s.records[id] = { count: num(r.count, 1), best: grown(id, num(r.best, 0)), small: grown(id, num(r.small, 0)), mini: !!r.mini, seed: seedOf({ kg: num(r.best, 1), seed: r.seed }), forms: Array.isArray(r.forms) ? r.forms.filter(k => FORMS[k]) : [] };
       }
-    if (fishOk(raw.last)) s.last = cleanFish(raw.last);
+    if (fishOk(raw.last)) s.last = cleanFish(raw.last); s.met = pick(raw.met, k => typeof k === 'string' && k.length < 14).slice(0, 20);
     s.muted = !!raw.muted;
     s.units = raw.units === 'lb' ? 'lb' : 'kg';
     s.time = num(raw.time, 0.1) % 1;
@@ -1529,34 +1535,6 @@ function buildSurfaceTile() {
     return s > 0 ? [226, 244, 240, 235 * Math.min(1, s * s * s * 0.3)] : [5, 44, 54, 105 * Math.min(1, s * s * 0.3)];
   });
 }
-/** Trees seen from above: hundreds of leaves, brighter towards the sun. */
-function buildTree(seed, conifer) {
-  const N = 210, c = makeCanvas(N, N), g = c.getContext('2d'), r = seeded(seed), hue = conifer ? 98 + r() * 20 : 78 + r() * 38, R = N * 0.44;
-  g.translate(N / 2, N / 2); g.lineCap = 'round';
-  if (conifer) {
-    for (let layer = 0; layer < 7; layer++) {
-      const k = R * (1 - layer * 0.135), n = 17 - layer;
-      for (let i = 0; i < n; i++) {
-        const a = i / n * TAU + layer * 0.7 + r() * 0.2, len = k * (0.82 + r() * 0.22), sun = 0.5 - 0.5 * Math.cos(a - 0.8), ca = Math.cos(a), sa = Math.sin(a), off = -layer * 1.7;
-        for (let j = 0; j < 9; j++) for (const s of [-1, 1]) {
-          const q = len * (0.25 + j * 0.085), n2 = (len - q) * 0.34 + 3, b = a + s * 0.7;
-          g.strokeStyle = `hsl(${hue + r() * 10},${24 + r() * 10}%,${13 + layer * 3.3 + sun * 10 + r() * 7}%)`; g.lineWidth = 2.1;
-          g.beginPath(); g.moveTo(off + ca * q, off + sa * q); g.lineTo(off + ca * q + Math.cos(b) * n2, off + sa * q + Math.sin(b) * n2); g.stroke();
-        }
-      }
-    }
-    return c;
-  }
-  const lumps = []; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + r(), d = R * (0.35 + r() * 0.3); lumps.push([Math.cos(a) * d, Math.sin(a) * d, R * (0.34 + r() * 0.16)]); }
-  lumps.push([0, 0, R * 0.55], [-R * 0.16, -R * 0.16, R * 0.4]);
-  g.fillStyle = `hsl(${hue},30%,11%)`; for (const l of lumps) { g.beginPath(); g.arc(l[0], l[1], l[2] * 0.94, 0, TAU); g.fill(); }
-  for (const l of lumps) for (let i = 0; i < 150; i++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * l[2] * 1.06, x = Math.cos(a) * d, y = Math.sin(a) * d, facing = clamp(0.5 - (x + y) / l[2] * 0.42, 0, 1), depth = i / 150;
-    g.fillStyle = `hsl(${hue - facing * 12 + r() * 14 - 7},${27 + r() * 15}%,${14 + facing * depth * 30 + depth * 7 + r() * 6}%)`;
-    g.beginPath(); g.ellipse(l[0] + x, l[1] + y, 2 + r() * 2.8, 1.2 + r() * 1.5, r() * TAU, 0, TAU); g.fill();
-  }
-  return c;
-}
 function buildArt() {
   art.wood = buildWood(420, 130, [152, 112, 74], 3);
   art.darkWood = buildWood(420, 130, [98, 66, 42], 17);
@@ -1567,7 +1545,6 @@ function buildArt() {
   });
   art.sand = strokeTile(256, '#a18f68', 3600, (g, x, y, r) => { g.fillStyle = `hsla(${32 + r() * 16},${14 + r() * 18}%,${34 + r() * 42}%,.5)`; g.beginPath(); g.ellipse(x, y, 0.5 + r() * (r() < 0.06 ? 4 : 1.2), 0.5 + r() * 1.1, r() * 3, 0, TAU); g.fill(); });
   art.surface = buildSurfaceTile();
-  art.trees = [1, 2, 3, 4, 5, 6].map(i => buildTree(i * 37)).concat([7, 8, 9].map(i => buildTree(i * 37, true)));
   buildAnglerArt(); buildBobberArt(); buildBaitArt(); buildLifeArt();
   // The same wood and parchment dress the menus
   const paper = strokeTile(256, '#e6d8b8', 2600, (g, x, y, r) => { g.strokeStyle = `hsla(${32 + r() * 12},${30 + r() * 20}%,${r() < 0.5 ? 58 : 90}%,.16)`; g.lineWidth = 0.6 + r(); const a = r() * TAU, l = 2 + r() * 11; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); });
@@ -1577,10 +1554,153 @@ function buildArt() {
   css.setProperty('--paper', `url(${paper.toDataURL('image/jpeg', 0.85)})`);
 }
 
-function drawTree(c, x, y, r, rnd) {
+/* ---------- The forest ----------
+   Every tree is grown from clumps of leaves that sit at different heights. The heights are kept, so the sun can cast the shadow of one
+   branch onto the next, and the crowns look as deep as they are. kinds: oak, birch, willow, pine, spruce, bush */
+function growTree(seed, kind) {
+  const N = 256, G = 84, r = seeded(seed), sheets = Array.from({ length: kind === 'bush' ? 1 : 4 }, () => makeCanvas(N, N)), pens = sheets.map(q => q.getContext('2d')), R = N * 0.45, clumps = [], ring = (n, d0, d1, s0, s1, h, turn = r() * TAU) => { for (let i = 0; i < n; i++) { const a = turn + (i + (r() - 0.5) * 0.7) / n * TAU, d = R * lerp(d0, d1, r()); clumps.push([Math.cos(a) * d, Math.sin(a) * d, R * lerp(s0, s1, r()), h + (r() - 0.5) * 0.10]); } };
+  const conifer = kind === 'pine' || kind === 'spruce', wide = 0.80 + r() * 0.2, lean = r() * TAU, cl = Math.cos(lean), sl = Math.sin(lean);
+  if (kind === 'oak') { ring(11 + Math.floor(r() * 3), 0.58, 0.74, 0.21, 0.31, 0.40); ring(7, 0.30, 0.50, 0.24, 0.34, 0.66); ring(4, 0.06, 0.24, 0.26, 0.34, 0.90); }
+  else if (kind === 'birch') { ring(12, 0.48, 0.72, 0.15, 0.22, 0.42); ring(8, 0.22, 0.44, 0.16, 0.24, 0.68); ring(3, 0, 0.14, 0.18, 0.24, 0.94); }
+  else if (kind === 'bush') { const long = r() * TAU; for (let i = 0; i < 9; i++) { const q = (r() - 0.5) * 1.3, w = (r() - 0.5) * 0.8; clumps.push([(Math.cos(long) * q - Math.sin(long) * w) * R, (Math.sin(long) * q + Math.cos(long) * w) * R, R * (0.22 + r() * 0.16), 0.5 + r() * 0.45]); } }
+  else if (kind === 'willow') { ring(9, 0.42, 0.62, 0.26, 0.34, 0.44); ring(5, 0.10, 0.26, 0.30, 0.38, 0.84); }
+  else if (kind === 'pine') { ring(10, 0.52, 0.72, 0.16, 0.24, 0.46); ring(7, 0.24, 0.42, 0.18, 0.26, 0.72); ring(3, 0, 0.14, 0.20, 0.26, 0.96); }
+  // heights: every clump is a dome
+  const hi = new Float32Array(G * G), at = (x, y) => { const i = clamp(Math.round((x / N + 0.5) * (G - 1)), 0, G - 1), j = clamp(Math.round((y / N + 0.5) * (G - 1)), 0, G - 1); return hi[j * G + i]; };
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    let x = (i / (G - 1) - 0.5) * N, y = (j / (G - 1) - 0.5) * N, h = 0;
+    if (kind === 'spruce') { const d = Math.hypot(x, y) / R, a = Math.atan2(y, x), rays = 0.10 * Math.cos(a * 9 + seed) + 0.07 * Math.cos(a * 14 + seed * 2); h = Math.max(0, 1 - d * (1.02 - rays * 0.9)) * 0.96 + (d < 0.98 + rays ? 0.05 : 0); }
+    else { const u = (x * cl + y * sl), v = (-x * sl + y * cl) / wide; for (const q of clumps) { const dx = u - q[0], dy = v - q[1], d = (dx * dx + dy * dy) / (q[2] * q[2]); if (d < 1) h = Math.max(h, q[3] - (1 - Math.sqrt(1 - d)) * q[2] / R * 0.85); } h += h > 0 ? (noise(x / 9 + seed, y / 9) - 0.5) * 0.10 : 0; }
+    hi[j * G + i] = Math.max(0, h);
+  }
+  // how open to the sky each place is: deep gaps between the clumps stay dark
+  const open = (x, y, h) => { let s = 0; for (const [dx, dy] of [[14, 0], [-14, 0], [0, 14], [0, -14], [10, 10], [-10, -10], [10, -10], [-10, 10]]) s += clamp(at(x + dx, y + dy) - h, -0.2, 0.35); return clamp(0.62 - s * 0.55, 0, 1); };
+  const facing = (x, y) => clamp(0.5 + ((at(x + 5, y) - at(x - 5, y)) + (at(x, y + 5) - at(x, y - 5))) * 0.9, 0, 1);
+  const tone = { oak: [82 + r() * 18, 30, 19, 34], birch: [70 + r() * 12, 34, 26, 35], bush: [74 + r() * 26, 29, 23, 30], willow: [66 + r() * 8, 31, 25, 34], pine: [112, 17, 20, 30], spruce: [118, 19, 19, 27] }[kind], ink = (l, dh = 0, a = 1) => `hsla(${tone[0] + dh},${tone[1]}%,${l}%,${a})`;
+  for (const q of pens) { q.translate(N / 2, N / 2); q.lineCap = 'round'; } let g = pens[0]; const level = h => { g = pens[clamp(Math.floor((h - 0.18) * 1.25 * pens.length), 0, pens.length - 1)]; };
+  // branches and dark underside
+  if (!conifer) { g.strokeStyle = 'rgba(38,30,22,.9)'; for (const q of clumps) { const x = q[0] * cl - q[1] * wide * sl, y = q[0] * sl + q[1] * wide * cl; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(x * 0.5 + (r() - 0.5) * 12, y * 0.5 + (r() - 0.5) * 12, x, y); g.stroke(); } }
+  const spots = []; const want = { oak: 2100, birch: 1450, bush: 520, willow: 700, pine: 620, spruce: 0 }[kind]; for (let i = 0; i < want * 1.7 && spots.length < want; i++) { const a = r() * TAU, d = Math.sqrt(r()) * N * 0.49, x = Math.cos(a) * d, y = Math.sin(a) * d, h = at(x, y) + (r() - 0.5) * 0.10; if (h > 0.06) spots.push([x, y, h]); }
+  spots.sort((p, q) => p[2] - q[2]);
+  if (kind === 'oak' || kind === 'birch' || kind === 'bush') {
+    for (const [x, y, h] of spots) if (r() < 0.42) { level(h); g.fillStyle = ink(tone[2] * (kind === 'bush' ? 0.74 : 0.62), 6, kind === 'birch' ? 0.7 : 0.95); g.beginPath(); g.ellipse(x + 1.5, y + 2, 6 + r() * 4, 4 + r() * 3, r() * TAU, 0, TAU); g.fill(); }
+    for (const [x, y, h] of spots) { level(h); const o = open(x, y, h), f = facing(x, y), l = tone[2] * 0.66 + tone[3] * (0.16 + 0.52 * o * (0.45 + 0.55 * h) + 0.34 * f * o) + (r() - 0.5) * 7, s = kind === 'birch' ? 0.8 : kind === 'bush' ? 2.1 : 1; g.fillStyle = ink(l, -f * 9 + r() * 12 - 6); g.beginPath(); g.ellipse(x, y, (1.9 + r() * 2.0) * s, (1.1 + r() * 1.1) * s, r() * TAU, 0, TAU); g.fill(); }
+  } else if (kind === 'willow') {
+    for (const [x, y, h] of spots) if (r() < 0.5) { level(h * 0.8); g.fillStyle = ink(tone[2] * 0.55, 8, 0.85); g.beginPath(); g.ellipse(x, y, 8, 5, r() * TAU, 0, TAU); g.fill(); }
+    for (let i = 0; i < 230; i++) { const a = r() * TAU, d0 = R * (0.04 + r() * 0.62), len = R * (0.26 + r() * 0.36), bend = (r() - 0.5) * 0.5; let x = Math.cos(a) * d0, y = Math.sin(a) * d0; level(1.05 - d0 / R); const o = open(x, y, at(x, y)), base = tone[2] * 0.8 + tone[3] * (0.25 + 0.6 * o * facing(x, y)); for (let q = 0; q < 9; q++) { const b = a + bend * q / 9, st = len / 9; const X = x + Math.cos(b) * st, Y = y + Math.sin(b) * st; g.strokeStyle = ink(base + (r() - 0.5) * 8 - q * 0.6, -4 + r() * 8, 0.9); g.lineWidth = 1.5; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b + s * 0.45) * 5.5, y + Math.sin(b + s * 0.45) * 5.5); g.stroke(); } x = X; y = Y; } }
+  } else if (kind === 'pine') {
+    for (const [x, y, h] of spots) { level(h); g.fillStyle = ink(tone[2] * 0.55, 0, 0.9); g.beginPath(); g.ellipse(x + 2, y + 3, 9, 7, 0, 0, TAU); g.fill(); }
+    for (const [x, y, h] of spots) { level(h); const o = open(x, y, h), f = facing(x, y), l = tone[2] * 0.7 + tone[3] * (0.10 + 0.55 * o * (0.4 + 0.6 * h) + 0.32 * f * o); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + r() * 0.5, q = 4.5 + r() * 4; g.strokeStyle = ink(l + (r() - 0.5) * 8, r() * 14 - 7); g.lineWidth = 0.95; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); g.stroke(); } }
+  } else {
+    // spruce: whorls of branches, each a feather of needles, shorter towards the top
+    for (let w = 0; w < 9; w++) { level(0.18 + w * 0.09); const k = R * (1.0 - w * 0.105), n = 15 - w, turn = w * 0.61 + r(); for (let i = 0; i < n; i++) { const a = turn + (i + (r() - 0.5) * 0.35) / n * TAU, len = k * (0.86 + r() * 0.16), ca = Math.cos(a), sa = Math.sin(a), sun = 0.5 - 0.5 * Math.cos(a - 0.8); g.strokeStyle = ink(tone[2] * 0.5, 0, 0.42); g.lineWidth = len * 0.13; g.beginPath(); g.moveTo(ca * len * 0.3 + 2, sa * len * 0.3 + 3); g.lineTo(ca * len * 0.86 + 2, sa * len * 0.86 + 3); g.stroke(); for (let q = 0.18; q < 1; q += 0.075) for (const s of [-1, 1]) { const x = ca * len * q, y = sa * len * q, b = a + s * (0.85 - q * 0.35), m = (1 - q * 0.8) * len * 0.21 + 2.5; g.strokeStyle = ink(tone[2] * 0.7 + w * 1.75 + sun * 5 + q * 3 + r() * 5, r() * 12 - 6); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * m, y + Math.sin(b) * m); g.stroke(); } } }
+  }
+  // the heights as a small grey picture, for the shadow map
+  const small = makeCanvas(G, G), sg = small.getContext('2d'), im = sg.createImageData(G, G); for (let i = 0; i < G * G; i++) { const v = clamp(hi[i], 0, 1); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v * 255; im.data[i * 4 + 3] = v > 0.03 ? 255 : 0; } sg.putImageData(im, 0, 0); return { kind, sheets, high: small };
+}
+const FOREST = [['oak', 5], ['birch', 3], ['willow', 2], ['pine', 3], ['spruce', 3], ['bush', 4]];
+function plantForest() { const t = {}; let s = 11; for (const [k, n] of FOREST) t[k] = Array.from({ length: n }, () => growTree(s += 37, k)); return t; }
+/** Where trees stand: tall ones further back, in groves of a kind, willows by the water, bushes in the gaps. */
+function layForest(rnd, free) {
+  const { W, H } = view, out = [], near = Math.min(lake.rx, lake.ry), fits = (x, y, r, k) => free(x, y, r) && !out.some(t => Math.hypot(t.x - x, t.y - y) < (t.r + r) * k);
+  for (let i = 0; i < 60 && out.filter(t => t.kind === 'willow').length < 3; i++) { const a = rnd() * TAU, r = 44 + rnd() * 12, k = shoreWobble(a), x = lake.cx + Math.cos(a) * (lake.rx * k + r * 0.62), y = lake.cy + Math.sin(a) * (lake.ry * k + r * 0.62); if (x > 30 && x < W - 30 && y > 40 && y < H - 40 && fits(x, y, r * 0.55, 0.9) && !out.some(t => Math.hypot(t.x - x, t.y - y) < 260)) out.push({ x, y, r, kind: 'willow' }); }
+  for (let i = 0; i < 900 && out.length < 62; i++) { const x = -20 + rnd() * (W + 40), y = -20 + rnd() * (H + 40), grove = noise(x / 170 + 5, y / 170 + 9), kind = grove < 0.40 ? (rnd() < 0.6 ? 'spruce' : 'pine') : grove < 0.52 ? 'birch' : 'oak', r = { oak: 40 + rnd() * 30, birch: 30 + rnd() * 16, pine: 34 + rnd() * 20, spruce: 28 + rnd() * 22 }[kind]; if (shoreT(x, y) < 1.06 + r * 1.02 / near) continue; if (fits(x, y, r, 0.60)) out.push({ x, y, r, kind }); }
+  const tall = out.slice(), open = (x, y, r) => free(x, y, r) && shoreT(x, y) > 1.03 + r / near && x > -20 && x < W + 20 && y > -20 && y < H + 20;      // undergrowth: thickets at the feet of the trees, thinning out into the meadow
+  for (let i = 0; i < 260 && out.length < 150; i++) { const t = tall[Math.floor(rnd() * tall.length)], a = rnd() * TAU, d = t.r * (0.86 + rnd() * 0.34), n = 2 + Math.floor(rnd() * 3); let x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d; for (let j = 0; j < n; j++) { const r = 13 + rnd() * 12 - j * 2; if (open(x, y, r) && !out.some(q => q.kind === 'bush' && Math.hypot(q.x - x, q.y - y) < (q.r + r) * 0.42)) out.push({ x, y, r, kind: 'bush' }); x += Math.cos(a + (rnd() - 0.5) * 2) * r * 1.1; y += Math.sin(a + (rnd() - 0.5) * 2) * r * 1.1; } }
+  return out;
+}
+
+
+/* ---------- The bank ----------
+   Not an even ring: the shore changes along the way from grass that hangs over the water, through mud with reeds, to open beach. */
+const bankKind = a => noise(Math.cos(a) * 2.3 + 11, Math.sin(a) * 2.3 + 4) + 0.34 * Math.exp(-Math.pow(angleDiff(a, 1.98) / 0.24, 2)), beachy = a => smooth(0.46, 0.68, bankKind(a));      // 0 = grass to the edge, 1 = beach. There is always one where the old boat lies
+const bankWide = a => 5 + 36 * beachy(a) + 8 * noise(Math.cos(a) * 9 + 3, Math.sin(a) * 9);
+const shorePoint = (a, out) => { const k = shoreWobble(a); return [lake.cx + Math.cos(a) * (lake.rx * k + out), lake.cy + Math.sin(a) * (lake.ry * k + out)]; };
+function bankPath(c, t, more = 0) { c.beginPath(); for (let i = 0; i <= 180; i++) { const a = i / 180 * TAU, [x, y] = shorePoint(a, t * bankWide(a) + more); c.lineTo(x, y); } c.closePath(); }
+const LOG = { a: 3.32, len: 128, wide: 15 }, LODGE = { a: 0.66, r: 33 }, SKIFF = { a: 1.98 };
+/** Where the fallen trunk lies: from its roots on the bank out over the water. t = 0 at the roots, 1 at the tip */
+function logPoint(t, side = 0) { const [x, y] = shorePoint(LOG.a, 16), a = LOG.a + Math.PI + 0.62, bend = Math.sin(t * Math.PI) * 5; return [x + Math.cos(a) * LOG.len * t - Math.sin(a) * (side + bend), y + Math.sin(a) * LOG.len * t + Math.cos(a) * (side + bend), a]; }
+/** true when a circle keeps clear of the trunk, the lodge and the skiff */
+function offProps(x, y, r) { const [lx, ly] = shorePoint(LODGE.a, -9), [sx, sy] = shorePoint(SKIFF.a, 21); if (Math.hypot(lx - x, ly - y) < LODGE.r + r || Math.hypot(sx - x, sy - y) < 36 + r) return false; for (let t = -0.1; t <= 1; t += 0.1) { const [px, py] = logPoint(t); if (Math.hypot(px - x, py - y) < 9 + r) return false; } return true; }
+function paintBank(b, sand) {
+  const r = seeded(808);
+  for (let t = 1; t > 0; t -= 0.075) { b.globalAlpha = 0.17; b.fillStyle = sand; bankPath(b, t * (0.88 + 0.12 * Math.sin(t * 40))); b.fill(); }
+  for (let o = 8; o > 0; o -= 1.5) { b.globalAlpha = 0.11; b.fillStyle = '#3d3222'; bankPath(b, 0.10, o); b.fill(); } b.globalAlpha = 1;
+  for (let i = 0; i < 700; i++) {                    // pebbles, driftwood crumbs and shells, most of them on the beaches
+    const a = r() * TAU, w = beachy(a); if (r() > 0.24 + 0.76 * w) continue; const [x, y] = shorePoint(a, r() * (bankWide(a) + 4) - 4), s = 0.6 + r() * r() * (2.4 + 2.6 * w);
+    b.fillStyle = 'rgba(20,18,10,.36)'; b.beginPath(); b.ellipse(x + s * 0.3, y + s * 0.4, s, s * 0.75, 0, 0, TAU); b.fill(); b.fillStyle = r() < 0.08 ? '#7a5c3c' : `hsl(${30 + r() * 40},${5 + r() * 12}%,${40 + r() * 30}%)`; b.beginPath(); b.ellipse(x, y, s, s * (0.5 + r() * 0.3), r() * 3, 0, TAU); b.fill();
+  }
+}
+/** Meadow: worn earth, tufts that catch the light, flowers in drifts, ferns in the shade. */
+function paintMeadow(b, trees) {
+  const r = seeded(919), { W, H } = view, land = (x, y) => shoreT(x, y) > 1.05 && !onRiver(x, y, 6) && Math.abs(x - dock.x) > 46;
+  b.lineCap = 'round';
+  for (let i = 0; i < 1500; i++) { const x = r() * W, y = r() * H; if (!land(x, y)) continue; const n = noise(x / 46, y / 46), k = 3 + Math.floor(r() * 4), l = 3 + r() * 6 * (0.5 + n); for (let j = 0; j < k; j++) { const a = -1.57 + (r() - 0.5) * 1.9; b.strokeStyle = `hsla(${70 + r() * 26},${26 + r() * 16}%,${22 + n * 26 + r() * 10}%,.8)`; b.lineWidth = 0.6 + r() * 0.7; b.beginPath(); b.moveTo(x + j * 0.8, y); b.quadraticCurveTo(x + j * 0.8 + Math.cos(a) * l * 0.3, y + Math.sin(a) * l * 0.7, x + j * 0.8 + Math.cos(a) * l, y + Math.sin(a) * l); b.stroke(); } }
+  for (let i = 0; i < 90; i++) {                     // flowers grow in drifts of one kind
+    const x = r() * W, y = r() * H; if (!land(x, y) || trees.some(t => Math.hypot(t.x - x, t.y - y) < t.r * 0.8)) continue; const kind = Math.floor(noise(x / 120 + 7, y / 120) * 4), n = 5 + Math.floor(r() * 12);
+    for (let j = 0; j < n; j++) { const px = x + (r() - 0.5) * 46, py = y + (r() - 0.5) * 32, s = 0.9 + r() * 0.8; if (!land(px, py)) continue; b.fillStyle = 'rgba(16,26,10,.35)'; b.beginPath(); b.arc(px + 0.8, py + 1.1, s * 1.1, 0, TAU); b.fill(); if (kind === 1) { b.fillStyle = '#e2c64e'; b.beginPath(); b.arc(px, py, s * 0.85, 0, TAU); b.fill(); } else if (kind === 3) { b.fillStyle = r() < 0.5 ? '#8d78b8' : '#a18cc4'; for (let q = 0; q < 3; q++) { b.beginPath(); b.arc(px + (r() - 0.5) * 1.6, py - q * 1.1, s * 0.6, 0, TAU); b.fill(); } } else { b.fillStyle = '#ece9dc'; for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; b.beginPath(); b.ellipse(px + Math.cos(a) * s * 0.75, py + Math.sin(a) * s * 0.75, s * 0.55, s * 0.32, a, 0, TAU); b.fill(); } b.fillStyle = '#d9a93c'; b.beginPath(); b.arc(px, py, s * 0.42, 0, TAU); b.fill(); } }
+  }
+  for (const t of trees) if (t.kind !== 'bush') for (let i = 0; i < 3; i++) { const a = r() * TAU, x = t.x + Math.cos(a) * t.r * 1.05, y = t.y + Math.sin(a) * t.r * 1.05; if (land(x, y) && r() < 0.6) paintFern(b, x, y, 7 + r() * 6, r); }
+}
+function paintFern(c, x, y, R, r) { const n = 7, a0 = r() * TAU; for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU, L = R * (0.8 + r() * 0.35), sun = 0.5 - 0.5 * Math.cos(a - 0.8); for (let q = 0.15; q < 1; q += 0.13) for (const s of [-1, 1]) { const px = x + Math.cos(a) * L * q, py = y + Math.sin(a) * L * q, m = (1 - q) * R * 0.34 + 0.8, b = a + s * 1.15; c.strokeStyle = `hsl(${86 + r() * 14},${32}%,${22 + sun * 14 + r() * 6}%)`; c.lineWidth = 0.9; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(b) * m, py + Math.sin(b) * m); c.stroke(); } } }
+/** Darker, weedy stretches of shallows below grass and reeds, so the pale rim is not the same all round. */
+function paintShallows(b) {
+  const r = seeded(717); for (let i = 0; i < 260; i++) { const a = r() * TAU, w = 1 - beachy(a); if (r() > w) continue; const [x, y] = shorePoint(a, -2 - r() * 44), s = 16 + r() * 26; b.globalAlpha = 0.26 + 0.24 * w; b.drawImage(cloudDot, x - s, y - s * 0.7, s * 2, s * 1.4); } b.lineCap = 'round';
+  for (let i = 0; i < 420; i++) { const a = r() * TAU, w = 1 - beachy(a); if (r() > w) continue; const [x, y] = shorePoint(a, -3 - r() * 52), l = 5 + r() * 13; b.globalAlpha = 0.5; b.strokeStyle = `hsl(${78 + r() * 34},${26 + r() * 14}%,${14 + r() * 16}%)`; b.lineWidth = 0.8 + r(); b.beginPath(); b.moveTo(x, y); b.quadraticCurveTo(x + l * 0.4, y - l * 0.2, x + l, y - l * 0.35 + (r() - 0.5) * 6); b.stroke(); } b.globalAlpha = 1;
+}
+/** Tufts that hang over the edge, and beds of reeds as you see them from above: sprays of blades with brown heads. */
+function plantEdge(f, nearDock) {
+  const r = seeded(515151); f.lineCap = 'round';
+  for (let i = 0; i < 760; i++) {
+    const a = r() * TAU, w = beachy(a); if (r() < w * 0.92) continue; const [x, y] = shorePoint(a, -3 + r() * r() * 26); if (nearDock(x, y, 48) || onRiver(x, y, 3)) continue; const n = 4 + r() * 6, inward = a + Math.PI;
+    for (let j = 0; j < n; j++) { const b = (r() < 0.5 ? inward : -1.57) + (r() - 0.5) * 1.9, q = 4 + r() * 9; f.lineWidth = 0.7 + r() * 0.8; f.strokeStyle = `hsl(${68 + r() * 30},${26 + r() * 18}%,${21 + r() * 26}%)`; f.beginPath(); f.moveTo(x + j * 0.7, y); f.quadraticCurveTo(x + j * 0.7 + Math.cos(b) * q * 0.4, y + Math.sin(b) * q * 0.6 - 1, x + j * 0.7 + Math.cos(b) * q, y + Math.sin(b) * q); f.stroke(); }
+  }
+  const beds = []; for (let i = 0; i < 90 && beds.length < 9; i++) { const a = r() * TAU, k = beachy(a); if (k > 0.35 || beds.some(q => Math.abs(angleDiff(q, a)) < 0.42) || [LOG.a, LODGE.a, SKIFF.a].some(q => Math.abs(angleDiff(q, a)) < 0.30)) continue; const [x, y] = shorePoint(a, -6); if (nearDock(x, y, 120) || onRiver(x, y, 40)) continue; beds.push(a); }
+  for (const a0 of beds) {
+    const span = 42 + r() * 34, stems = 90; { const [x, y] = shorePoint(a0, -30); snags.push({ x, y, r: 27, kind: 'reeds' }); } const S = [];
+    for (let i = 0; i < stems; i++) { const u = (r() + r() - 1), a = a0 + u * span / Math.hypot(lake.rx * Math.sin(a0), lake.ry * Math.cos(a0)), [x, y] = shorePoint(a, 9 - r() * 36 * (1 - Math.abs(u) * 0.6)); if (!onRiver(x, y, 8)) S.push([x, y, u]); }
+    S.sort((p, q) => p[1] - q[1]);
+    f.strokeStyle = 'rgba(8,24,20,.26)'; f.lineWidth = 1.6; for (const [x, y] of S) { f.beginPath(); f.moveTo(x, y); f.lineTo(x + 7, y + 6); f.stroke(); }
+    for (const [x, y, u] of S) { const lean = -1.15 + u * 0.9 + (r() - 0.5) * 1.1, blades = 3 + Math.floor(r() * 3); for (let j = 0; j < blades; j++) { const b = lean + (j / blades - 0.5) * 2.1 + (r() - 0.5) * 0.5, q = 9 + r() * 10, l = 27 + r() * 20; f.lineWidth = 0.9 + r() * 0.6; f.strokeStyle = `hsl(${62 + r() * 26},${27 + r() * 13}%,${l}%)`; f.beginPath(); f.moveTo(x, y); f.quadraticCurveTo(x + Math.cos(b) * q * 0.55, y + Math.sin(b) * q * 0.55 - 2, x + Math.cos(b) * q, y + Math.sin(b) * q); f.stroke(); } if (r() < 0.26) { const b = lean, X = x + Math.cos(b) * 13, Y = y + Math.sin(b) * 13; f.strokeStyle = '#6f6540'; f.lineWidth = 0.8; f.beginPath(); f.moveTo(x, y); f.lineTo(X, Y); f.stroke(); f.strokeStyle = '#3f2817'; f.lineWidth = 2.5; f.beginPath(); f.moveTo(X, Y); f.lineTo(X + Math.cos(b) * 3.6, Y + Math.sin(b) * 3.6); f.stroke(); f.strokeStyle = '#7a5232'; f.lineWidth = 0.8; f.beginPath(); f.moveTo(X - 0.5, Y - 0.6); f.lineTo(X + Math.cos(b) * 3 - 0.5, Y + Math.sin(b) * 3 - 0.6); f.stroke(); } }
+  }
+}
+/** The fallen trunk, the beaver's lodge and the old rowing boat. m = the water mask, h = the heights, tone(v) = a height as a colour */
+function paintProps(b, m, h, tone) {
+  const r = seeded(3131);
+  { // trunk: roots on the bank, tip dipping under
+    const P = Array.from({ length: 25 }, (_, i) => logPoint(i / 24)), half = t => LOG.wide / 2 * (1 - 0.42 * t), line = (o, k, t0 = 0, t1 = 1) => { b.beginPath(); for (let i = Math.round(t0 * 24); i <= t1 * 24; i++) { const [x, y] = logPoint(i / 24, o * half(i / 24)); b.lineTo(x + k, y + k * 1.2); } };
+    b.lineCap = 'round'; b.lineJoin = 'round'; for (const k of [9, 6, 3]) { b.strokeStyle = 'rgba(6,18,16,.16)'; b.lineWidth = LOG.wide * 0.95; line(0, k); b.stroke(); }
+    const [rx, ry, ra] = logPoint(0); for (let i = 0; i < 11; i++) { const a = ra + Math.PI + (r() - 0.5) * 2.4, l = 9 + r() * 14; b.strokeStyle = i % 2 ? '#4d3a28' : '#6a5038'; b.lineWidth = 2.6 - r(); b.beginPath(); b.moveTo(rx, ry); b.quadraticCurveTo(rx + Math.cos(a) * l * 0.6, ry + Math.sin(a) * l * 0.6 + (r() - 0.5) * 5, rx + Math.cos(a + 0.3) * l, ry + Math.sin(a + 0.3) * l); b.stroke(); }
+    for (const [lo, hi, col] of [[-1, 1, '#3b2c1e'], [-0.96, 0.62, '#594430'], [-0.92, 0.28, '#735a3e'], [-0.84, -0.04, '#8b7151'], [-0.72, -0.34, '#a48a63']]) { b.fillStyle = col; b.beginPath(); for (let i = 0; i <= 24; i++) { const [x, y] = logPoint(i / 24, lo * half(i / 24) + Math.sin(i * 1.7 + lo * 9) * 0.45); b.lineTo(x, y); } for (let i = 24; i >= 0; i--) { const [x, y] = logPoint(i / 24, hi * half(i / 24) + Math.sin(i * 1.3 + hi * 9) * 0.45); b.lineTo(x, y); } b.closePath(); b.fill(); }
+    b.lineWidth = 0.6; for (let i = 0; i < 70; i++) { const t = r() * 0.86, o = (r() - 0.5) * 1.7; b.strokeStyle = r() < 0.6 ? 'rgba(28,18,10,.55)' : 'rgba(214,190,146,.35)'; const t1 = Math.min(1, t + 0.06 + r() * 0.12); line(o, 0, t, t1); b.stroke(); }
+    for (const [t, s, l] of [[0.34, 1, 15], [0.55, -1, 19], [0.74, 1, 11]]) { const [x, y, a] = logPoint(t, s * half(t) * 0.6), d = a + s * 0.9; b.strokeStyle = '#4a3826'; b.lineWidth = 4; b.beginPath(); b.moveTo(x, y); b.lineTo(x + Math.cos(d) * l, y + Math.sin(d) * l); b.stroke(); b.strokeStyle = '#856b4a'; b.lineWidth = 1.6; b.beginPath(); b.moveTo(x - 0.8, y - 1); b.lineTo(x + Math.cos(d) * l - 0.8, y + Math.sin(d) * l - 1); b.stroke(); }
+    for (let i = 0; i < 90; i++) { const t = r() * 0.5, [x, y] = logPoint(t, (r() - 0.8) * half(t)); b.fillStyle = `hsla(${74 + r() * 22},${34 + r() * 12}%,${24 + r() * 16}%,.75)`; b.beginPath(); b.ellipse(x, y, 1 + r() * 2, 0.8 + r(), r() * 3, 0, TAU); b.fill(); }
+    m.lineCap = 'round'; m.strokeStyle = '#000'; for (let i = 2; i < 22; i++) { m.lineWidth = half(i / 24) * 1.7; m.beginPath(); m.moveTo(P[i][0], P[i][1]); m.lineTo(P[i + 1][0], P[i + 1][1]); m.stroke(); }
+    if (h) { h.lineCap = 'round'; for (let i = 0; i < 23; i++) { h.strokeStyle = tone(17 - i * 0.35); h.lineWidth = half(i / 24) * 1.8; h.beginPath(); h.moveTo(P[i][0], P[i][1]); h.lineTo(P[i + 1][0], P[i + 1][1]); h.stroke(); } }
+  }
+  { // lodge: a dome of gnawed sticks and mud, half in the water
+    const [x, y] = shorePoint(LODGE.a, -9), R = LODGE.r; b.fillStyle = 'rgba(6,18,16,.13)'; for (const k of [15, 10, 6]) { b.beginPath(); blob(b, x + k * 0.8, y + k, R * 1.02, R * 0.86, seeded(5)); b.fill(); } const g = b.createRadialGradient(x - R * 0.3, y - R * 0.35, R * 0.1, x, y, R * 1.1); g.addColorStop(0, '#7d6748'); g.addColorStop(0.7, '#4f3d2a'); g.addColorStop(1, '#2c2117'); b.fillStyle = g; b.beginPath(); blob(b, x, y, R, R * 0.84, seeded(5)); b.fill(); b.lineCap = 'round';
+    for (let i = 0; i < 230; i++) { const a = r() * TAU, d = Math.sqrt(r()) * R * 1.02, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.84, l = 6 + r() * 15, t = a + 1.57 + (r() - 0.5) * 1.7, up = 1 - d / R, f = clamp(0.5 - (Math.cos(a) + Math.sin(a)) * 0.35 * d / R, 0, 1); b.strokeStyle = 'rgba(18,12,8,.45)'; b.lineWidth = 2; b.beginPath(); b.moveTo(px - Math.cos(t) * l / 2 + 0.8, py - Math.sin(t) * l / 2 + 1); b.lineTo(px + Math.cos(t) * l / 2 + 0.8, py + Math.sin(t) * l / 2 + 1); b.stroke(); b.strokeStyle = r() < 0.16 ? `hsl(38,34%,${58 + r() * 12}%)` : `hsl(${26 + r() * 14},${16 + r() * 16}%,${24 + f * 22 + up * 8 + r() * 10}%)`; b.lineWidth = 1 + r() * 1.1; b.beginPath(); b.moveTo(px - Math.cos(t) * l / 2, py - Math.sin(t) * l / 2); b.lineTo(px + Math.cos(t) * l / 2, py + Math.sin(t) * l / 2); b.stroke(); }
+    m.fillStyle = '#000'; m.beginPath(); m.ellipse(x, y, R * 0.94, R * 0.78, 0, 0, TAU); m.fill(); if (h) { const q = h.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, tone(34)); q.addColorStop(0.6, tone(26)); q.addColorStop(1, tone(9)); h.fillStyle = q; h.beginPath(); h.ellipse(x, y, R, R * 0.84, 0, 0, TAU); h.fill(); }
+  }
+  { // the skiff, drawn up on the beach long ago
+    const [x, y] = shorePoint(SKIFF.a, 21), a = SKIFF.a + Math.PI + 0.42, L = 39, wd = 14.5, hull = (k, o = 0) => { b.beginPath(); b.moveTo(L * k, 0); b.bezierCurveTo(L * 0.5 * k, -wd * 1.15 * k, -L * 0.55 * k, -wd * 1.12 * k, -L * 0.94 * k, -wd * 0.62 * k); b.lineTo(-L * 0.94 * k, wd * 0.62 * k); b.bezierCurveTo(-L * 0.55 * k, wd * 1.12 * k, L * 0.5 * k, wd * 1.15 * k, L * k, 0); b.closePath(); };
+    b.save(); b.translate(x, y); for (const k of [7, 4.5, 2]) { b.save(); b.translate(k, k * 1.2); b.rotate(a); b.fillStyle = 'rgba(12,16,10,.20)'; hull(1.02); b.fill(); b.restore(); } b.rotate(a);
+    hull(1); b.fillStyle = '#4c6a66'; b.fill(); b.strokeStyle = '#26302c'; b.lineWidth = 1; b.stroke(); hull(0.93); b.fillStyle = '#c4ad84'; b.fill(); hull(0.86); const g = b.createLinearGradient(0, -wd, 0, wd); g.addColorStop(0, '#3a2c1e'); g.addColorStop(0.45, '#7a6143'); g.addColorStop(1, '#5a442e'); b.fillStyle = g; b.fill();
+    b.save(); hull(0.86); b.clip(); b.strokeStyle = 'rgba(30,20,12,.55)'; b.lineWidth = 0.7; for (let i = -3; i <= 3; i++) { b.beginPath(); b.moveTo(-L, i * 3.6); b.quadraticCurveTo(0, i * 4.2, L, 0); b.stroke(); } b.strokeStyle = '#8d7350'; b.lineWidth = 1.2; for (let i = -4; i < 5; i++) { b.beginPath(); b.moveTo(i * 7.4, -wd); b.lineTo(i * 7.4, wd); b.stroke(); } b.globalAlpha = 0.6; for (let i = 0; i < 26; i++) { b.fillStyle = i % 3 ? '#a4763a' : '#6f7a3e'; b.beginPath(); b.ellipse(-L * 0.6 + r() * L * 0.8, (r() - 0.5) * wd, 1.7, 0.9, r() * 3, 0, TAU); b.fill(); } b.globalAlpha = 1; b.restore();      // old leaves in the bilge
+    for (const px of [-L * 0.62, -L * 0.08, L * 0.42]) { const w = wd * (px > 0 ? 0.72 : 0.94); b.fillStyle = '#2b2015'; b.fillRect(px - 2.6, -w + 1, 6.6, w * 2 - 1); b.fillStyle = '#a58c64'; b.fillRect(px - 3.2, -w, 6.2, w * 2); b.fillStyle = 'rgba(255,240,206,.28)'; b.fillRect(px - 3.2, -w, 1.4, w * 2); } b.strokeStyle = '#8a7048'; b.lineWidth = 2; b.beginPath(); b.moveTo(-L * 0.7, wd * 0.3); b.lineTo(L * 0.55, wd * 0.1); b.stroke(); b.fillStyle = '#8a7048'; b.beginPath(); b.ellipse(L * 0.60, wd * 0.09, 6, 2.3, 0, 0, TAU); b.fill(); b.restore();
+    if (h) { h.save(); h.translate(x, y); h.rotate(a); h.fillStyle = tone(17); h.beginPath(); h.ellipse(0, 0, L, wd, 0, 0, TAU); h.fill(); h.restore(); } m.save(); m.translate(x, y); m.rotate(a); m.fillStyle = '#000'; m.beginPath(); m.ellipse(0, 0, L * 0.98, wd * 0.9, 0, 0, TAU); m.fill(); m.restore();
+  }
+}
+
+const TALL = { oak: 1.32, birch: 1.5, willow: 1.05, pine: 1.62, spruce: 1.75, bush: 0.75 };
+/** Looking straight down, everything tall leans away from the middle of the picture. That is what gives the forest its depth. */
+function leanOf(x, y, r, kind) { const k = kind === 'bush' ? 0 : Math.min(HIGHEST, 12 + r * TALL[kind || 'oak']) * 0.36; return [(x - view.W / 2) / (view.W / 2) * k, (y - view.H / 2) / (view.H / 2) * k]; }
+function drawTree(c, x, y, r, rnd, kind) {
   if (water.ok) { c.globalAlpha = 0.34; c.drawImage(cloudDot, x - r * 1.25, y - r * 1.2, r * 2.6, r * 2.6); } else { c.globalAlpha = 0.62; c.drawImage(cloudDot, x - r * 0.95, y - r * 0.85, r * 2.9, r * 2.8); } c.globalAlpha = 1;
-  const s = art.trees[Math.floor(rnd() * art.trees.length)], k = r * 1.16;
-  c.drawImage(s, x - k, y - k, k * 2, k * 2); return s;
+  const all = art.forest[kind || 'oak'], s = all[Math.floor(rnd() * all.length)], k = r * 1.12, [lx, ly] = leanOf(x, y, r, kind), n = s.sheets.length;
+  if (n > 1 && Math.hypot(lx, ly) > 3) { c.lineCap = 'round'; for (const [col, w, o] of [['#2a2119', 0.15, 0], ['#5b4a38', 0.09, -0.02], ['#7d6a52', 0.035, -0.045]]) { c.strokeStyle = col; c.lineWidth = Math.max(1.5, r * w); c.beginPath(); c.moveTo(x + r * o, y + r * o); c.lineTo(x + lx * 0.6 + r * o, y + ly * 0.6 + r * o); c.stroke(); } }      // the trunk
+  s.sheets.forEach((q, i) => { const t = n > 1 ? 0.45 + 0.55 * i / (n - 1) : 0; c.drawImage(q, x + lx * t - k, y + ly * t - k, k * 2, k * 2); }); return s;
 }
 function drawRock(c, x, y, r, rnd) {
   const wide = r * (1 + rnd() * 0.35), tall = r * (0.72 + rnd() * 0.2), hue = 40 + rnd() * 60, turn = (rnd() - 0.5) * 0.8;
@@ -1818,20 +1938,13 @@ function buildLayers() {
   }
   b.globalAlpha = 1;
   const sand = b.createPattern(art.sand, 'repeat');  // the bank fades from grass to damp sand
-  for (let grow = 34; grow > 0; grow -= 2.5) { b.globalAlpha = 0.17; b.fillStyle = sand; lakePath(b, grow * (0.75 + 0.25 * Math.sin(grow))); b.fill(); }
-  for (let grow = 9; grow > 0; grow -= 1.5) { b.globalAlpha = 0.13; b.fillStyle = '#3d3222'; lakePath(b, grow); b.fill(); }
-  b.globalAlpha = 1;
+  paintBank(b, sand);
   // A brook joining the lake on the right
   const mouth = -0.36, mk = shoreWobble(mouth), mx = lake.cx + Math.cos(mouth) * lake.rx * mk, my = lake.cy + Math.sin(mouth) * lake.ry * mk;
   layRiver();
   for (let i = 0; i < 46 * 8; i++) rnd();           // (keeps the rest of the scenery exactly where it was)
   paintBanks(b, sand);
   b.globalAlpha = 1;
-  for (let i = 0; i < 520; i++) {                   // pebbles along the bank
-    const a = rnd() * TAU, k2 = shoreWobble(a), o = rnd() * 17 - 5, x = lake.cx + Math.cos(a) * (lake.rx * k2 + o), y = lake.cy + Math.sin(a) * (lake.ry * k2 + o), s = 0.8 + rnd() * rnd() * 4.4;
-    b.fillStyle = 'rgba(20,18,10,.4)'; b.beginPath(); b.ellipse(x + s * 0.3, y + s * 0.4, s, s * 0.75, 0, 0, TAU); b.fill();
-    b.fillStyle = `hsl(${30 + rnd() * 40},${5 + rnd() * 12}%,${36 + rnd() * 32}%)`; b.beginPath(); b.ellipse(x, y, s, s * 0.74, rnd() * 3, 0, TAU); b.fill();
-  }
   b.save();
   lakePath(b); b.clip();
   b.imageSmoothingQuality = 'high';
@@ -1861,6 +1974,7 @@ function buildLayers() {
   for (const [o, size] of [[120, 96], [96, 78]]) fan(stream.mouth + o, size, 'rgba(206,186,136,1)', 0.62);
   for (let o = -18; o < 70; o += 9) fan(stream.mouth + o, 27 + o * 0.16, 'rgba(98,100,78,1)', 0.34 * (1 - o / 80));
   b.globalAlpha = 1;
+  paintShallows(b);
   const logs = [];
   // Boulders and sunken trunks further out, each with its shadow. The water laid over them does the fading.
   const deepRnd = seeded(515);
@@ -1910,28 +2024,11 @@ function buildLayers() {
     const a = rnd() * TAU, t = 0.8 + rnd() * 0.08, x = lake.cx + Math.cos(a) * lake.rx * t, y = lake.cy + Math.sin(a) * lake.ry * t, n = 3 + rnd() * 4, had = pads.length;
     for (let j = 0; j < n; j++) {
       const px = x + (rnd() - 0.5) * 100, py = y + (rnd() - 0.5) * 74, r = 9 + rnd() * 10, ang = rnd() * TAU, fl = rnd() < 0.24;
-      if (!nearDock(px, py, 150) && shoreT(px, py) < 0.96 && !onRiver(px, py, r + 4)) { drawLily(f, px, py, r, ang, fl); pads.push({ x: px, y: py, r }); }
+      if (!nearDock(px, py, 150) && shoreT(px, py) < 0.96 && !onRiver(px, py, r + 4) && offProps(px, py, r) && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([ox, oy]) => depthAt(px + ox, py + oy) < 0.66)) { drawLily(f, px, py, r, ang, fl); pads.push({ x: px, y: py, r }); }
     }
     if (pads.length - had > 1) { const own = pads.slice(had); snags.push({ x: own.reduce((q, p) => q + p.x, 0) / own.length, y: own.reduce((q, p) => q + p.y, 0) / own.length, r: 34, kind: 'lily' }); }
   }
-  for (let i = 0; i < 520; i++) {                   // grass hanging over the edge of the bank
-    const a = rnd() * TAU, o = 5 + rnd() * 24, k2 = shoreWobble(a), x = lake.cx + Math.cos(a) * (lake.rx * k2 + o), y = lake.cy + Math.sin(a) * (lake.ry * k2 + o), n = 4 + rnd() * 5;
-    if (nearDock(x, y, 48)) continue;
-    f.globalAlpha = onRiver(x, y, 3) ? 0 : 1;
-    for (let j = 0; j < n; j++) { const b2 = -1.57 + (rnd() - 0.5) * 2.4, q = 4 + rnd() * 9; f.lineCap = 'round'; f.lineWidth = 0.7 + rnd() * 0.8; f.strokeStyle = `hsl(${68 + rnd() * 34},${26 + rnd() * 18}%,${19 + rnd() * 27}%)`; f.beginPath(); f.moveTo(x + j, y); f.quadraticCurveTo(x + j + Math.cos(b2) * q * 0.3, y + Math.sin(b2) * q * 0.7, x + j + Math.cos(b2) * q, y + Math.sin(b2) * q); f.stroke(); }
-  }
-  for (let i = 0; i < 60; i++) {                    // reeds
-    const a = rnd() * TAU, k2 = shoreWobble(a) * (0.99 + rnd() * 0.03), x = lake.cx + Math.cos(a) * lake.rx * k2, y = lake.cy + Math.sin(a) * lake.ry * k2;
-    const n = 5 + rnd() * 6; f.globalAlpha = onRiver(x, y, 6) ? 0 : 1; if (i % 3 === 0 && !nearDock(x, y, 130) && !onRiver(x, y, 30)) { const k = 0.9 / Math.max(0.9, shoreT(x, y)); snags.push({ x: lake.cx + (x - lake.cx) * k, y: lake.cy + (y - lake.cy) * k, r: 26, kind: 'reeds' }); }
-    for (let j = 0; j < n; j++) {
-      const ox = (rnd() - 0.5) * 20, oy = (rnd() - 0.5) * 14, lx = (rnd() - 0.3) * 15, ly = -9 - rnd() * 16, tone = 27 + rnd() * 19;
-      if (nearDock(x, y, 80)) continue;
-      f.lineCap = 'round'; f.lineWidth = 1.7;
-      f.strokeStyle = 'rgba(10,34,30,.2)'; f.beginPath(); f.moveTo(x + ox, y + oy); f.lineTo(x + ox - ly * 0.6, y + oy - ly * 0.45); f.stroke();
-      f.lineWidth = 0.9 + rnd(); f.strokeStyle = `hsl(${64 + rnd() * 30},${26 + rnd() * 14}%,${tone}%)`; f.beginPath(); f.moveTo(x + ox, y + oy); f.quadraticCurveTo(x + ox, y + oy + ly * 0.6, x + ox + lx, y + oy + ly); f.stroke();
-      if (rnd() < 0.13) { f.strokeStyle = '#4b301b'; f.lineWidth = 3; f.beginPath(); f.moveTo(x + ox + lx * 0.7, y + oy + ly * 0.75); f.lineTo(x + ox + lx, y + oy + ly); f.stroke(); f.strokeStyle = 'rgba(190,140,90,.5)'; f.lineWidth = 0.8; f.stroke(); }
-    }
-  }
+  plantEdge(f, nearDock);
   f.globalAlpha = 1;
   const fr = seeded(4242);                          // grass and ferns leaning over the river
   for (let i = 0; i < 190; i++) {
@@ -1943,13 +2040,7 @@ function buildLayers() {
   const dg = layers.dock.getContext('2d'); dg.setTransform(k, 0, 0, k, -box.x * k, -box.y * k); drawDock(dg);
   layers.dockSnow = makeCanvas(layers.dock.width, layers.dock.height); const sg = layers.dockSnow.getContext('2d'), sr = seeded(12); sg.setTransform(k, 0, 0, k, -box.x * k, -box.y * k);
   for (let i = 0; i < 420; i++) { const x = dock.x + (sr() - 0.5) * 78, y = dock.y - 5 + sr() * (H - dock.y + 10), side = Math.abs(x - dock.x) / 39; if (sr() > 0.25 + side * 0.75) continue; sg.fillStyle = `rgba(${236 + sr() * 16},${242 + sr() * 10},250,${0.55 + sr() * 0.4})`; sg.beginPath(); blob(sg, x, y, 2 + sr() * 6 * (0.4 + side), 1.6 + sr() * 3.4, sr); sg.fill(); }
-  const trees = [];                                 // trees fill the land around the lake
-  for (let i = 0; i < 700 && trees.length < 90; i++) {
-    const x = rnd() * W, y = rnd() * H, r = 26 + rnd() * 36;
-    if (shoreT(x, y) < 1.03 + r / Math.min(lake.rx, lake.ry) || nearDock(x, y, 100) || onRiver(x, y, r * 0.92 + 5)) continue;
-    if (trees.some(t => Math.hypot(t.x - x, t.y - y) < (t.r + r) * 0.72)) continue;
-    trees.push({ x, y, r });
-  }
+  art.forest = plantForest(); const trees = life.trees = layForest(rnd, (x, y, r) => !nearDock(x, y, 74 + r) && !onRiver(x, y, r * 0.86 + 5) && offProps(x, y, r));
   const [high, tg] = [makeCanvas(layers.mask.width * 2, layers.mask.height * 2)].map(c => [c, c.getContext('2d')])[0], tone = h => `rgb(${Math.round(clamp(h / HIGHEST, 0, 1) * 255)},0,0)`; layers.high = high; tg.fillStyle = tone(9); tg.fillRect(0, 0, high.width, high.height);      // the land stands a little above the water
   tg.setTransform(high.width / W, 0, 0, high.height / H, 0, 0); tg.fillStyle = '#000'; lakePath(tg, -1); tg.fill(); riverPath(tg, 1, stream.mouth + 14); tg.fill();
   rocks.forEach(([x, y, s], i) => { if (nearDock(x, y, 120) || i < 26 && onRiver(x, y, 4)) return; const g = tg.createRadialGradient(x, y, 0, x, y, s * 1.05); g.addColorStop(0, tone(9 + s * 0.8)); g.addColorStop(0.75, tone(8 + s * 0.4)); g.addColorStop(1, tone(4)); tg.fillStyle = g; tg.beginPath(); tg.ellipse(x, y, s * 1.05, s * 0.76, 0, 0, TAU); tg.fill(); });
@@ -1957,10 +2048,11 @@ function buildLayers() {
   { const reeds = makeCanvas(high.width, high.height), rg = reeds.getContext('2d'); rg.drawImage(front, 0, 0, high.width, high.height); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = tone(19); rg.fillRect(0, 0, high.width, high.height);      // reeds and grasses along the bank
     tg.save(); tg.beginPath(); tg.rect(-9, -9, W + 18, H + 18); for (let i = 0; i <= 90; i++) { const a = -i / 90 * TAU, k = shoreWobble(a); tg[i ? 'lineTo' : 'moveTo'](lake.cx + Math.cos(a) * (lake.rx * k - 24), lake.cy + Math.sin(a) * (lake.ry * k - 24)); } tg.closePath(); tg.clip('evenodd'); tg.globalCompositeOperation = 'lighten'; tg.drawImage(reeds, 0, 0, W, H); tg.restore(); reeds.width = 0; }
   const crown = makeCanvas(128, 128), cg = crown.getContext('2d');
-  trees.sort((p, q) => p.y - q.y).forEach(t => {
-    t.pic = drawTree(f, t.x, t.y, t.r, rnd); const top = Math.min(HIGHEST, 16 + t.r * 1.25), k = t.r * 1.16, g = cg.createRadialGradient(64, 64, 4, 64, 64, 60);      // the crown's own ragged outline, domed
-    g.addColorStop(0, tone(top)); g.addColorStop(0.6, tone(top * 0.86)); g.addColorStop(1, tone(top * 0.42)); cg.globalCompositeOperation = 'copy'; cg.drawImage(t.pic, 0, 0, 128, 128); cg.globalCompositeOperation = 'source-in'; cg.fillStyle = g; cg.fillRect(0, 0, 128, 128); tg.drawImage(crown, t.x - k, t.y - k, k * 2, k * 2);
+  trees.sort((p, q) => p.r * TALL[p.kind] - q.r * TALL[q.kind]).forEach(t => {      // low ones first: tall crowns reach over them
+    const pic = drawTree(f, t.x, t.y, t.r, rnd, t.kind), top = Math.min(HIGHEST, 12 + t.r * TALL[t.kind]), k = t.r * 1.12, [lx, ly] = leanOf(t.x, t.y, t.r, t.kind); cg.globalCompositeOperation = 'copy'; cg.drawImage(pic.high, 0, 0, 128, 128); cg.globalCompositeOperation = 'multiply'; cg.fillStyle = tone(top); cg.fillRect(0, 0, 128, 128); cg.globalCompositeOperation = 'destination-in'; cg.drawImage(pic.high, 0, 0, 128, 128); tg.drawImage(crown, t.x + lx * 0.75 - k, t.y + ly * 0.75 - k, k * 2, k * 2);
   });
+  for (const k in art.forest) for (const q of art.forest[k]) for (const c2 of [...q.sheets, q.high]) c2.width = c2.height = 0; art.forest = null;      // grown again when the screen changes: phones are short of picture memory
+  paintProps(b, mg, tg, tone); paintMeadow(b, trees);
   layers.front = front;
 
   /* Vignette, painted into both layers here so it costs nothing per frame */
@@ -2010,6 +2102,7 @@ function resize() {
       const fi = game.fight, h = headOf(game.fish), loose = fi.slack; fi.dist = Math.hypot(h.x - dock.x, h.y - dock.y + 8) / dock.m; fi.line = fi.dist + loose; fi.angle = Math.atan2(h.y - dock.y, h.x - dock.x); fi.ex = fi.px = undefined; fi.tangle = null; if (['snag', 'cover'].includes(fi.act.kind)) begin(fi, game.fish, 'rest');      // the reeds are somewhere else now
     }
   }
+  wild.clear(); if (life.turtle) Object.assign(life.turtle, { mode: 'swim', out: false });
   buildLayers();
   causticFrame = 0;
   buildSurface();
@@ -2619,7 +2712,7 @@ function updateWaiting(dt) {
   if (!updateLure(dt)) return;
   const b = game.bobber, w = game.work, bait = game.bait;
   if (!game.fish) {
-    game.wait -= dt * (bait.float ? 1 : 0.3 + 1.05 * w.q);
+    game.wait -= dt * (bait.float ? 1 : 0.3 + 1.05 * w.q) * wild.bite(b.x, b.y);
     if (game.wait <= 0) attractFish();
     return;
   }
@@ -2727,7 +2820,7 @@ function calmDuel(dt) {
   for (let i = N.floes.length - 1; i >= 0; i--) { const o = N.floes[i]; o.grow = clamp(o.grow + (D ? dt * 0.8 : -dt * 0.6), 0, 1); if (!D && o.grow <= 0) { N.floes.splice(i, 1); const j = snags.indexOf(o); if (j >= 0) snags.splice(j, 1); } }
 }
 function land() {
-  forgetFish(game.fish); splash(game.bobber.x, game.bobber.y, 0.8);
+  wild.alarm(game.bobber.x, game.bobber.y, clamp(0.25 + 0.16 * Math.log10(1 + game.fish.kg * 3), 0.25, 0.7)); forgetFish(game.fish); splash(game.bobber.x, game.bobber.y, 0.8);
   const f = game.fish, rec = save.records[f.id], isFirst = !rec, isBest = !!rec && f.kg > rec.best;
   fishes.splice(fishes.indexOf(f), 1);
   const fight = game.fight, tiny = f.kg < f.sp.kg[0], firstMini = tiny && !(rec && rec.mini);
@@ -2745,7 +2838,7 @@ function land() {
   game.fish = null; game.fight = null; game.holding = false;
   setState('caught');
   showCard(save.last, [form && `Rare colour form, worth ${FORMS[form].worth} times as much`, bonus && `${bonus.name}, worth ${Math.round(bonus.extra * 100)}% more`, trophy && `Tiny trophy: a true miniature! +${trophy} coins`, isFirst ? 'First of its kind in your journal' : isBest && 'New personal best', `It was ${fight.ways.said}`].filter(Boolean));
-  save.fights++; missions.on('land', { id: f.id, kg: f.kg, rarity: f.sp.rarity, form, bait: game.bait.id, bonus: bonus ? bonus.extra : 0, strain: fight.peak, dist: fight.startDist, sea: !!f.sp.home, place: save.place, down: fight.down0 || 0, trolled: game.astern, hot: game.hot, rod: save.rod, mini: tiny, giant: f.kg > f.sp.kg[1], first: isFirst, time: fight.time, cm: lengthCm(f), night: isNight(), rain: weather.rain > 0.2 || weather.storm > 0.3 });
+  save.fights++; missions.on('land', { id: f.id, kg: f.kg, rarity: f.sp.rarity, form, bait: game.bait.id, bonus: bonus ? bonus.extra : 0, strain: fight.peak, dist: fight.startDist, sea: !!f.sp.home, place: save.place, down: fight.down0 || 0, trolled: game.astern, hot: game.hot, rod: save.rod, mini: tiny, giant: f.kg > f.sp.kg[1], first: isFirst, company: !atSea() && wild.list.some(a => a.kind !== 'shadow' && !['out', 'bolt', 'leave', 'bye', 'fly'].includes(a.state)), time: fight.time, cm: lengthCm(f), night: isNight(), rain: weather.rain > 0.2 || weather.storm > 0.3 });
   persist(); refreshHud();
 }
 /** Close the catch card. to = 'sell', 'basket' or 'tank' */
@@ -2761,7 +2854,7 @@ function escape() {
   if (game.state === 'hooked' && game.fight && game.fight.started) missions.on('lost', { sea: atSea() });
   const f = game.fish, snapped = game.fight.lost === 'line', b = game.bobber;
   toast(snapped ? `The line snapped! The ${f.sp.name} is gone.` : `The ${f.sp.name} threw the hook!`); f.roll = f.air = f.flare = f.back = 0; f.hidden = false; save.fights++; game.steer = 0;
-  if (snapped) sound.snap(); else sound.slip();
+  if (snapped) sound.snap(); else sound.slip(); wild.alarm(b.x, b.y, snapped ? 0.5 : 0.3);
   buzz(45); splash(b.x, b.y, 0.7);
   sendAway(f); f.speed = 110; game.fish = null; game.fight = null; game.holding = false;
   retrieve();
@@ -2816,7 +2909,7 @@ function update(dt) {
     if (p <= 0) { b.x = tip.x; b.y = tip.y; Object.assign(game.from, { x: tip.x, y: tip.y }); }
     else { const e = 1 - Math.pow(1 - p, 1.7); b.x = lerp(game.from.x, game.aim.x, e) + game.drift.x * p * p; b.y = lerp(game.from.y, game.aim.y, e) + game.drift.y * p * p; }
     b.height = Math.sin(p * Math.PI) * 62;
-    if (p >= 1) { b.height = 0; b.dip = 0.9; const soft = game.clean > 0.85; addRipple(b.x, b.y, soft ? 40 : 62, soft ? 0.45 : 0.75); sound.plop(); missions.on('cast', { clean: soft }); splash(b.x, b.y, soft ? 0.05 : 0.32, soft ? 0.4 : 0.8); scare(b.x, b.y, soft ? 45 : 95); startWaiting(); }
+    if (p >= 1) { b.height = 0; b.dip = 0.9; const soft = game.clean > 0.85; addRipple(b.x, b.y, soft ? 40 : 62, soft ? 0.45 : 0.75); sound.plop(); wild.alarm(b.x, b.y, soft ? 0.16 : 0.5); missions.on('cast', { clean: soft }); splash(b.x, b.y, soft ? 0.05 : 0.32, soft ? 0.4 : 0.8); scare(b.x, b.y, soft ? 45 : 95); startWaiting(); }
   } else if (game.state === 'deep') { if (!game.panel) updateDrop(dt); }
   else if (game.state === 'trolling') { if (!game.panel) updateTroll(dt); }
   else if (game.state === 'waiting') {
@@ -4211,7 +4304,7 @@ const water = (() => {
       return mix(c, vec3(.89,.93,.98)*(a*.66+l*.85), season.z*smoothstep(.34,.66, n2*.62+l*1.15/max(a,.2))*.9);
     }
     void main(){
-      vec2 p = uv*size; float wet = smoothstep(.35,.65,texture2D(mask,uv).r); vec4 c = texture2D(src,uv);
+      vec2 p = uv*size; vec4 m_ = texture2D(mask,uv); float wet = smoothstep(.35,.65,m_.r); if(tree > .5) wet *= 1.-smoothstep(.62,.80,m_.b); vec4 c = texture2D(src,uv);
       c.rgb = mix(dress(c.rgb, p, c.a, tree), c.rgb, wet); if(tree > .5) c *= 1.-season.z*wet;                          // lily pads die back in winter
       gl_FragColor = c;
     }`;
@@ -4224,11 +4317,11 @@ const water = (() => {
       for(int i=1;i<=26;i++){ float up = float(i)*(1.2+float(i)*.105), need = me0+up; vec2 q = p-sun*up; float over = at(q)+(texture2D(cloud, q/46.).r-.5)*8.-need; dark = max(dark, smoothstep(-1., 3.5+up*.17, over)); }
       vec2 e = vec2(4.5,0.); float gx = at(p+e.xy)-at(p-e.xy)+(texture2D(cloud,(p+e.xy)/17.).r-texture2D(cloud,(p-e.xy)/17.).r)*7., gy = at(p+e.yx)-at(p-e.yx)+(texture2D(cloud,(p+e.yx)/17.).r-texture2D(cloud,(p-e.yx)/17.).r)*7.;
       float lit = own > 12. ? clamp(.5+dot(vec2(gx,gy), normalize(sun))*.030, 0., 1.) : .5, near_ = 0.; for(int i=0;i<10;i++){ float a = float(i)*.6283; near_ += clamp((at(p+vec2(cos(a),sin(a))*(mod(float(i),2.) < .5 ? 9. : 18.))-own-4.)/40., 0., 1.); }
-      gl_FragColor = vec4(dark, lit, near_*.1, 1.);
+      gl_FragColor = vec4(dark, lit, near_*.1, own/${HIGHEST}.);                                       // alpha = how high it stands
     }`;
   const SURFACE = HEAD + `
     varying vec2 uv; uniform sampler2D back, under, front, slope, mask, tile, cloud, web, net, fallen, stain;
-    uniform vec4 view_; uniform float stirred, mirror; uniform vec3 fade_, shallow_, abyss_, well, skyLow, skyHigh, moon, swell; uniform vec2 scroll; uniform vec3 sunv; uniform vec2 sharp; uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
+    uniform vec4 view_; uniform float stirred, mirror; uniform vec3 fade_, shallow_, abyss_, well, skyLow, skyHigh, moon, swell; uniform vec2 scroll; uniform vec3 sunv; uniform vec2 sharp; uniform vec2 size; uniform float time, sun, rain, wind, fog, storm, flash; uniform vec3 tint, lamp, season; uniform vec2 haze; uniform vec4 river[${RIVER}]; uniform vec3 boulders[4]; uniform vec2 falls; uniform float mouth;
     void main(){
       vec2 p = uv*size+scroll; mediump vec4 m = texture2D(mask, uv); mediump float wet = smoothstep(.35,.65,m.r);      // red = water, green = depth, blue = near the bank, alpha = river
       mediump float gust = smoothstep(.42,.72, texture2D(cloud, p/820.-time*vec2(.021,.010)).r)*wind;        // patches of wind crossing the lake
@@ -4318,12 +4411,16 @@ const water = (() => {
       }
       if(wet < .999) col = mix(texture2D(back, uv).rgb, col, wet);
       vec2 sway = vec2(sin(time*1.25+p.x*.011+p.y*.017), cos(time*1.05+p.x*.019))*(.35+1.5*gust+.5*wind) + vec2(sin(time*3.3+p.y*.09+p.x*.06), cos(time*2.9+p.x*.08))*.75*gust;
+      mediump vec4 k = wet < .999 || haze.x+fog > .004 ? texture2D(fallen, vec2(uv.x,1.-uv.y)) : vec4(0.); sway *= .55+2.7*k.a;                                              // the taller, the further it swings
+      mediump float comb = (texture2D(cloud, p/120.-time*vec2(.30,.14)).r-.5)*(.22+1.5*gust)*(.4+.6*wind);      // gusts combing through grass and leaves
       mediump vec4 f = vec4(0.); if(m.g < .82 || wet < .99) f = texture2D(front, uv + mix(sway, clamp(-s*2.2,-1.6,1.6), wet)/size);
-      if(wet < .999){ mediump vec3 k = texture2D(fallen, vec2(uv.x,1.-uv.y)).rgb; mediump float dark = k.r*sharp.x*(1.-wet); vec3 shut = mix(vec3(1.), vec3(.47,.55,.68), dark*.82)*(1.-.42*k.b*(1.-wet));      // shade is cool, sunlight is warm
-        col *= shut*mix(vec3(1.), vec3(1.10,1.06,.97), (1.-dark)*sharp.x*(1.-wet)); f.rgb *= shut*mix(1., .62+.80*k.g, sharp.x*(1.-wet)); }
-      col = col*(1.-f.a) + f.rgb*(1.+.10*gust*(1.-wet));
+      if(wet < .999){ mediump float dark = k.r*sharp.x*(1.-wet); vec3 shut = mix(vec3(1.), vec3(.47,.55,.68), dark*.82)*(1.-.42*k.b*(1.-wet));      // shade is cool, sunlight is warm
+        col *= shut*mix(vec3(1.), vec3(1.10,1.06,.97), (1.-dark)*sharp.x*(1.-wet))*(1.+comb*.85*(1.-wet)); f.rgb *= shut*mix(1., .62+.80*k.g, sharp.x*(1.-wet)); }
+      col = col*(1.-f.a) + f.rgb*(1.+(.10*gust+comb*.62)*(1.-wet));
       col *= (1.-.27*shade)*(1.-.12*rain)*(1.-.36*storm);
-      if(fog > .004) col = mix(col, vec3(.77,.82,.83), fog*(.42+.58*smoothstep(.32,.68, texture2D(cloud, p/700.+time*vec2(.012,.004)).r*.6+texture2D(cloud, p/330.-time*vec2(.007,.009)).r*.4))*.62);
+      if(fog > .004) col = mix(col, vec3(.77,.82,.83), fog*(.42+.58*smoothstep(.32,.68, texture2D(cloud, p/700.+time*vec2(.012,.004)).r*.6+texture2D(cloud, p/330.-time*vec2(.007,.009)).r*.4))*.62*(1.-.62*k.a));
+      if(haze.x > .004){ mediump float d = texture2D(cloud, p/1500.+time*vec2(.0052,.0016)).r*.55+texture2D(cloud, vec2(p.x/980.,p.y/520.)-time*vec2(.0034,.0021)).r*.33+texture2D(cloud, p/310.+time*vec2(.006,-.003)).r*.12, veil = haze.x*(.10+.62*smoothstep(.36,.68,d))*(1.-smoothstep(.06,.38,k.a))*mix(.50,.78,wet); col = mix(col, vec3(.74,.79,.81), veil); }      // mist lies low: the trees stand out of it
+      if(haze.y > .004){ vec2 al = vec2(dot(p, vec2(-sunv.y,sunv.x)), dot(p, sunv.xy)); mediump float ray = smoothstep(.47,.70, texture2D(cloud, vec2(al.x/260.+time*.0022, al.y/3400.)).r)*smoothstep(.34,.60, texture2D(cloud, p/760.-time*vec2(.008,.003)).r); col += vec3(1.,.82,.56)*ray*haze.y*.13; }      // low sun between the trunks
       col = mix(vec3(dot(col,vec3(.30,.56,.14))), col, .84);
       col *= tint; col += (col*.9+.10)*vec3(.85,.92,1.1)*flash;
       if(lamp.z > .004){ float d = distance(p-scroll, lamp.xy); col += vec3(1.,.66,.30)*lamp.z*(exp(-d*d/15000.)*.34 + exp(-d*d/2500.)*.25) + vec3(1.,.72,.36)*lamp.z*wet*smoothstep(.04,.30,s.y)*exp(-d/120.)*.55; }
@@ -4544,6 +4641,11 @@ const water = (() => {
     const w = WATERS[locale().water] || WATERS.lake, t = save.time, high = smooth(0.70, 0.78, t) * (1 - smooth(0.93, 0.985, t)), k = clamp((t - 0.72) / 0.25, 0, 1);
     return { swell: [w.swell * (0.75 + 0.5 * weather.wind), w.caps * weather.storm, atSea() && save.place === 'lagoon' ? 1 : 0], well: [lerp(dock.x, lake.cx, 0.4) + SUN.x * 60, lerp(dock.y, lake.cy, 0.72) + SUN.y * 40, atSea() && save.place !== 'lagoon' ? 1 : 0], scroll: [0, -game.sailed], fade_: w.fade, shallow_: w.shallow, abyss_: w.abyss, skyLow: w.skyLow, skyHigh: w.skyHigh, mirror: w.mirror, moon: [lake.cx + lake.rx * lerp(-0.52, 0.5, k), lake.cy - lake.ry * (0.12 + 0.34 * Math.sin(k * Math.PI)), high * (1 - weather.storm) * (1 - weather.fog * 0.9) * (1 - weather.rain * 0.6)] };
   }
+  /** Low mist around dawn, thickest in autumn and gone when the wind gets up; and how far the low sun reaches in between the trees. */
+  function hazeNow(sky) {
+    if (atSea()) return [0, 0]; const t = save.time, m = seasonMix(), calm = clamp(1.25 - weather.wind * 0.7, 0, 1) * (1 - weather.rain) * (1 - weather.storm), dawn = t > 0.5 ? smooth(0.90, 0.985, t) : 1 - smooth(0.05, 0.17, t), low = smooth(0.98, 0.55, sky.sun) * smooth(0.2, 0.42, sky.sun);
+    return [0.72 * dawn * calm * (0.62 * m.summer + 0.8 * m.spring + m.autumn + 0.75 * m.winter), low * SUN.sharp * (1 - weather.rain) * (1 - weather.fog)];
+  }
   me.render = (now, dt, sky, items) => {
     const size = [view.W, view.H], cell = [1 / slope.w, 1 / slope.h];
     if (me.due > 0) { me.step(); use(prog.slope, slope, { state: sims[flip].tex }, { px: cell }); fullScreen(prog.slope); if (me.beatNo % 2) stirWater(); }
@@ -4555,7 +4657,7 @@ const water = (() => {
     dressLand([mix.spring, mix.autumn, mix.winter], now);
     if (castTurn !== SUN.turn) { castTurn = SUN.turn; use(prog.shade, cast, { high: me.tex.high, cloud: me.tex.cloud }, { size, sun: [SUN.x, SUN.y] }); fullScreen(prog.shade); }      // only when the sun has moved on
     use(prog.surface, null, { back: dressed.back.tex, under: under.tex, front: dressed.front.tex, slope: slope.tex, mask: me.tex.mask, tile: me.tex.tile, cloud: me.tex.cloud, web: me.tex.web, net: me.tex.net, fallen: cast.tex, stain: stir[stirFlip].tex },
-      { size, stirred: stirred > 0 ? 1 : 0, ...watersNow(sky), sunv: [-SUN.x / Math.hypot(SUN.x, SUN.y), -SUN.y / Math.hypot(SUN.x, SUN.y), 0], sharp: [SUN.sharp, smooth(0.9, 0.5, sky.sun) * smooth(0.2, 0.42, sky.sun) * SUN.sharp], time: now * CONFIG.waterSpeed % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
+      { size, stirred: stirred > 0 ? 1 : 0, ...watersNow(sky), sunv: [-SUN.x / Math.hypot(SUN.x, SUN.y), -SUN.y / Math.hypot(SUN.x, SUN.y), 0], sharp: [SUN.sharp, smooth(0.9, 0.5, sky.sun) * smooth(0.2, 0.42, sky.sun) * SUN.sharp], time: now * CONFIG.waterSpeed % 6000, sun: sky.sun, rain: weather.rain * (1 - mix.winter), wind: weather.wind, fog: weather.fog, haze: hazeNow(sky), storm: weather.storm, flash: weather.flash, season: [mix.spring, mix.autumn, mix.winter], tint: sky.mul.map(v => v / 255), lamp: [l.x, l.y, dark * (0.94 + 0.06 * Math.sin(now * 7))] });
     const u = prog.surface.u, pts = stream.pts; if (me.riverOf !== pts) {
       me.riverOf = pts; me.riverData = new Float32Array(RIVER * 4); for (let i = 0; i < RIVER; i++) { const p = pts[Math.min(i, pts.length - 1)], more = i >= pts.length ? i - pts.length + 1 : 0; me.riverData.set([p.x - more, p.y + more, p.hw, p.s + more], i * 4); }
 
@@ -4647,43 +4749,291 @@ function updateSpots(dt) {
 
 /* Visitors: one at a time, every so often */
 const visit = { kind: '', t: 0, next: 14, last: '' };
-const VISITORS = { heron: 30, otter: 26, deer: 32, shadow: 24 };
-function bankSpot() {                                  // a clear place on the bank, away from the dock and the brook
-  for (let i = 0; i < 40; i++) { const a = rand(-Math.PI, Math.PI), k = shoreWobble(a), x = lake.cx + Math.cos(a) * lake.rx * k, y = lake.cy + Math.sin(a) * lake.ry * k; if (x > 45 && x < view.W - 45 && y > lake.cy - lake.ry * 0.75 && y < dock.y + 20 && Math.abs(x - dock.x) > 130 && !onRiver(x, y, 95) && !pads.some(p => Math.hypot(p.x - x, p.y - y) < 34)) return { x, y, a: Math.atan2(y - lake.cy, x - lake.cx) }; }
-  return null;
-}
+const VISITORS = { shadow: 24 };
 function startVisit(kind) {
   const v = visit; let p = null;
-  if (kind === 'heron' || kind === 'deer') { p = bankSpot(); if (!p) return; Object.assign(v, { x: p.x, y: p.y, a: p.a, strike: 0, strikeIn: 7, step: 0 }); }
   if (kind === 'otter' || kind === 'shadow') { const left = Math.random() < 0.5; p = { x: lake.cx + (left ? -1 : 1) * lake.rx * 0.72, y: lake.cy + rand(-0.35, 0.2) * lake.ry }; Object.assign(v, { x: p.x, y: p.y, angle: left ? 0 : Math.PI, speed: 20, phase: 0, goal: null, z: 1, dive: 5 }); }
   v.kind = v.last = kind; v.t = 0;
-  if (kind === 'shadow') { const sp = speciesById.elder; v.fish = { sp, id: 'elder', kg: 400, seed: 77, len: Math.min(300, lake.rx * 0.62) }; paintFishTop(v.fish); if (game.state === 'idle') toast('Something enormous is moving down there.'); }
+  if (kind === 'shadow') { const sp = speciesById.elder; v.fish = { sp, id: 'elder', kg: 400, seed: 77, len: Math.min(300, lake.rx * 0.62) }; paintFishTop(v.fish); }
 }
 function endVisit() { if (visit.fish) { forgetFish(visit.fish); visit.fish = null; } visit.kind = ''; visit.next = rand(10, 24); }
 function updateVisit(dt) {
   const v = visit;
-  if (!v.kind) { if ((v.next -= dt) <= 0) { const can = Object.keys(VISITORS).filter(k => k !== v.last); v.next = 5; startVisit(can[Math.floor(rand(0, can.length))]); } return; }
+  if (!v.kind) return;
   v.t += dt; const T = VISITORS[v.kind];
   if (v.t > T) return endVisit();
-  if (v.kind === 'heron') {
-    if (v.t > 4 && v.t < T - 4) { if ((v.strikeIn -= dt) <= 0) { v.strikeIn = rand(6, 9); v.strike = 0.001; } if (v.strike) { const was = v.strike; v.strike += dt * 1.7; const q = heronBeak(); if (was < 0.4 && v.strike >= 0.4) { splash(q.x, q.y, 0.25); scare(q.x, q.y, 90); } if (v.strike >= 1) v.strike = 0; } }
-  } else if (v.kind === 'deer') {
-    if (v.t > 9 && v.t < 22 && Math.random() < dt * 1.6) water.drop(v.x - Math.cos(v.a) * 12, v.y - Math.sin(v.a) * 12, 4, -0.05);   // drinking
-  } else if (v.kind === 'otter') {
-    if (!v.goal || Math.hypot(v.goal.x - v.x, v.goal.y - v.y) < 26) v.goal = randomWater(0.74);
-    if (Math.hypot(v.x - game.bobber.x, v.y - game.bobber.y) < 90 && game.state !== 'idle') v.goal = { x: lake.cx + (v.x < lake.cx ? -1 : 1) * lake.rx * 0.6, y: lake.cy - lake.ry * 0.3 };
-    steer(v, v.goal.x, v.goal.y, v.z > 0.5 ? 66 : 42, 1.9, dt);
-    const under = v.t > T - 3 || v.t < 0.4 || v.dive < 0; if ((v.dive -= dt) < -3.2) v.dive = rand(4, 8);
-    const was = v.z; v.z = clamp(v.z + (under ? 1.6 : -1.6) * dt, 0, 1); if ((was < 0.5) !== (v.z < 0.5)) splash(v.x, v.y, 0.3);
-    if (v.z < 0.5) { water.push(v.x + Math.cos(v.angle) * 15, v.y + Math.sin(v.angle) * 15, 7, -0.03); if (Math.random() < dt * 2) scare(v.x, v.y, 80); } else if (Math.random() < dt * 9) bubbles(v.x, v.y, 1);
-  } else if (v.kind === 'shadow') {
+  {
     if (!v.goal || Math.hypot(v.goal.x - v.x, v.goal.y - v.y) < 60) v.goal = { x: lake.cx + rand(-0.6, 0.6) * lake.rx, y: lake.cy + rand(-0.55, 0.2) * lake.ry };
     steer(v, v.goal.x, v.goal.y, 34, 0.35, dt); if (Math.random() < dt * 2) bubbles(v.x + rand(-40, 40), v.y + rand(-20, 20), 1);
     if (Math.random() < dt) scare(v.x, v.y, 150);
   }
 }
-const heronBeak = () => { const v = visit, k = 27 + 12 * Math.sin(clamp(v.strike * 2.4, 0, 1) * Math.PI); return { x: v.x - Math.cos(v.a) * k, y: v.y - Math.sin(v.a) * k }; };
-const drawVisitor = (c, now) => { if (studio.jobs[visit.kind]) need(visit.kind); if (visit.kind === 'heron') drawHeron(c, now); else if (visit.kind === 'deer') drawDeer(c, now); else if (visit.kind === 'otter') drawOtter(c, now); };
+/* ---------- Wild neighbours ----------
+   The animals of the lake keep their own hours, mind what you do, and what they do matters for the fishing:
+   - calm   goes up while you are quiet and down with every loud splash. Shy animals only come when it is calm.
+   - alarm  is called for every noise on the water: power 0.2 = a clean cast, 1 = a great fish landed.
+   - bite   says how much faster (or slower) fish bite near an animal.
+   To add one: write it in WILD. when = its hours, start = where it comes from, step = what it does, low / high = how it is drawn. */
+const wild = { list: [], next: 8, last: '', calm: 0.6, stirs: [], bread: [], breadT: 0, noiseT: 0, nook: null, rest: 0, croakT: 0, tipIn: 40 };
+const warmNow = () => seasonMix().winter < 0.5, stormy = () => weather.storm > 0.4 || weather.rain > 0.7;
+const enter = (a, state) => { a.state = state; a.s = 0; };
+/** Fish near a fright go deep and leave the bait alone for a while. */
+function spook(x, y, r, secs) {
+  for (const f of fishes) if (f !== game.fish && f.mode === 'wander' && !f.jump) { const dx = f.x - x, dy = f.y - y, d = Math.hypot(dx, dy) || 1; if (d < r) { f.shy = Math.max(f.shy, secs * (1 - d / r * 0.5)); f.zGoal = 1; const g = { x: f.x + dx / d * 130, y: f.y + dy / d * 130 }; if (inWater(g.x, g.y, 0.88)) f.goal = g; } } scare(x, y, r);
+}
+/** A picture that swims: cut in slices from tail to nose, each a little turned. */
+function wavy(c, img, x, y, angle, size, bend, n = 14) {
+  let im = img; const [w, h] = img.unit, m = c.getTransform(), px = Math.hypot(m.a, m.b) * w * size; while (px < im.width * 0.56 && im.width > 40) im = im.small || (im.small = halved(im)); touch(x, y, (w + h) * size * 0.5);
+  c.save(); c.translate(x, y); c.rotate(angle); c.scale(size, size); const sw = w / n, iw = im.width / n; for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; c.save(); c.translate(-w / 2 + sw * (i + 0.5), bend(u)); c.rotate(Math.atan((bend(u + 0.02) - bend(u - 0.02)) / (0.04 * w))); c.drawImage(im, i * iw, 0, iw, im.height, -sw / 2 - 0.2, -h / 2, sw + 0.4, h); c.restore(); } c.restore();
+}
+/** A clear place along the bank: away from the dock, the brook, the lilies and everything that lies there. */
+function quietShore(inside, clear = 24) {
+  for (let i = 0; i < 60; i++) { const a = rand(-Math.PI, Math.PI), [x, y] = shorePoint(a, -inside); if (x > 42 && x < view.W - 42 && y > lake.cy - lake.ry * 0.72 && y < dock.y + 24 && Math.abs(x - dock.x) > 120 && !onRiver(x, y, 70) && offProps(x, y, clear) && !pads.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 12)) return a; } return null;
+}
+/** How open the sky is over a spot on land: 0 under a crown, 1 in the open. */
+const underTrees = (x, y) => { let k = 1; for (const t of life.trees || []) { const d = Math.hypot(t.x - x, t.y - y); if (d < t.r * 1.05) k = Math.min(k, smooth(t.r * 0.45, t.r * 0.95, d)); } return k; };
+const softShadow = (c, x, y, w, h, k = 1) => { const a = c.globalAlpha; c.globalAlpha = a * k; c.drawImage(cloudDot, x - w / 2, y - h / 2, w, h); c.globalAlpha = a; };
+const smallFry = (c, x, y, a, len = 9) => { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#4a5c62'; c.beginPath(); c.ellipse(0, 0, len * 0.42, len * 0.15, 0, 0, TAU); c.fill(); c.fillStyle = '#c3d2d2'; c.beginPath(); c.ellipse(0, len * 0.03, len * 0.38, len * 0.08, 0, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-len * 0.36, 0); c.lineTo(-len * 0.62, -len * 0.16); c.lineTo(-len * 0.55, 0); c.lineTo(-len * 0.62, len * 0.16); c.fill(); c.restore(); };
+const FIRST = {
+  heron: 'A heron! Where it stands still, fish are close. A clean cast does not scare it.', deer: 'Someone came to drink. Deer only come when it is quiet.', otter: 'An otter! Tap it, it loves hide and seek. The fish do not.', beaver: 'The beaver is out for branches. Make a noise and it slaps its tail.',
+  fisher: 'A kingfisher. Where it dives, bigger fish soon follow.', osprey: 'An osprey is circling. It sees every fish down there.', geese: 'Geese have stopped to rest on their long way.', shadow: 'Something enormous is moving down there.',
+};
+const WILD = {
+  heron: {
+    odds: 3, calm: 0.3, art: 'heron', when: () => !isNight() && warmNow() && !stormy(),
+    start(a) { a.at = quietShore(9); if (a.at === null) return false; a.dir = Math.random() < 0.5 ? 1 : -1; a.stay = rand(45, 85); a.wait = rand(2, 5); a.side = Math.cos(a.at) >= 0 ? 1 : -1; enter(a, 'in'); this.place(a); },
+    place(a) { [a.x, a.y] = shorePoint(a.at, -9); a.face = Math.atan2(lake.cy - a.y, lake.cx - a.x); },
+    beak(a, k = 27) { return { x: a.x + Math.cos(a.face) * k, y: a.y + Math.sin(a.face) * k }; },
+    step(a, dt) {
+      if (a.state === 'in') { if (a.s > 2.6) { enter(a, 'stand'); water.drop(a.x, a.y, 9, -0.12); } return; } if (a.state === 'out') { if (a.s > 3) a.gone = true; return; }
+      a.stay -= dt; a.wait -= dt; const T = a.state;
+      if (T === 'stand') { if (a.stay < 0 || !this.when()) return enter(a, 'out'); if (a.wait < 0) { a.wait = rand(3, 7); enter(a, Math.random() < 0.5 ? 'stalk' : 'strike'); } }
+      else if (T === 'stalk') { const go = Math.max(0, Math.sin(a.s * 2.6)); const next = a.at + a.dir * go * dt * 9 / lake.rx, [x, y] = shorePoint(next, -9); if (Math.abs(x - dock.x) < 115 || onRiver(x, y, 60) || !offProps(x, y, 20) || pads.some(p => Math.hypot(p.x - x, p.y - y) < p.r + 9)) { a.dir *= -1; enter(a, 'stand'); } else { a.at = next; this.place(a); if (go > 0.9 && Math.random() < dt * 3) water.drop(a.x, a.y, 5, -0.05); } if (a.s > 4.8) enter(a, 'stand'); }
+      else if (T === 'strike') { if (!a.hit && a.s > 0.25) { a.hit = true; const q = this.beak(a, 38); splash(q.x, q.y, 0.2); spook(q.x, q.y, 46, 4); a.fish = Math.random() < 0.5; } if (a.s > 0.75) { a.hit = false; enter(a, a.fish ? 'gulp' : 'stand'); } }
+      else if (T === 'gulp' && a.s > 2) { a.fish = false; enter(a, 'stand'); }
+    },
+    alarm(a, d, power) { if (a.state === 'in' || a.state === 'out') return; const r = 40 + 170 * power; if (d < r) { enter(a, 'out'); a.fish = false; sound.heron(); } else if (d < r * 2) { a.wait = Math.max(a.wait, 3); enter(a, 'stand'); } },
+    bite: (a, d) => a.state !== 'in' && a.state !== 'out' && d < 190 ? 1.4 : 1,
+    high(a, c, now) {
+      const fly = a.state === 'in' ? 1 - smooth(0, 2.6, a.s) : a.state === 'out' ? smooth(0, 3, a.s) : 0, way = a.side * (a.state === 'out' ? 1 : -1), x = a.x + way * fly * 430, y = a.y - fly * 270, ta = Math.atan2(a.state === 'out' ? -270 : 270, a.side * 430), face = fly > 0 ? a.face + angleDiff(a.face, ta) * smooth(0, 0.22, fly) : a.face + (a.state === 'stand' ? Math.sin(now * 0.4) * 0.05 : 0), k = 1 + fly * 0.4, ca = Math.cos(face), sa = Math.sin(face), at = (p, q) => [x + (ca * p - sa * q) * k, y + (sa * p + ca * q) * k]; touch(x, y, 70);
+      c.globalAlpha = 0.5 * (1 - fly * 0.5); softShadow(c, x + 9 + fly * 55, y + 10 + fly * 85, 52, 42); c.globalAlpha = 1; c.lineCap = 'round';
+      if (fly < 0.02 && a.state === 'stalk') { const st = Math.sin(a.s * 2.6); for (const s of [-1, 1]) { const f = st * s * 6; for (const [w, col] of [[1.7, '#4c4327'], [0.8, '#96834c']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...at(1, s * 3)); c.lineTo(...at(7 + f, s * 6)); c.stroke(); } } }
+      if (fly > 0.02) { for (const [w, col] of [[2, '#5a4a2c'], [1.1, '#a88c50']]) { c.strokeStyle = col; c.lineWidth = w * k; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(...at(-14, s * 1.5)); c.lineTo(...at(-32, s * 1.2)); c.stroke(); } } const flap = 0.72 + 0.28 * Math.cos(now * 7); for (const s of [-1, 1]) { const [wx, wy] = at(4, s * 4); animal(c, art.heronWing, wx, wy, face, k * 0.92, s * flap, 6, -22); } }
+      animal(c, art.heron, x, y, face, k * 0.94); const n = a.state === 'strike' ? 13 * Math.sin(clamp(a.s * 3.2, 0, 1) * Math.PI) : a.state === 'gulp' ? -5 + Math.sin(a.s * 9) * 1.5 : a.state === 'stalk' ? Math.sin(a.s * 5.2) * 2.4 : Math.sin(now * 0.9) * 1.2, bend = fly ? 0 : 4.6 - n * 0.32, A = at(9, 0), M = at(14 + n * 0.45, bend * 1.5), B = at(17 + n, 0);
+      for (const [w, col] of [[5.2, '#66757f'], [4.3, '#c3cdd0'], [2.6, '#eef1ec']]) { c.strokeStyle = col; c.lineWidth = w * k; c.beginPath(); c.moveTo(...A); c.quadraticCurveTo(...M, ...B); c.stroke(); } if (a.fish && a.state !== 'strike') smallFry(c, ...at(31 + n, 0), face + 1.5 + Math.sin(a.s * 16) * 0.3 * (a.s < 1.2 ? 1 : 0), 9 * smooth(2, 1.2, a.s)); animal(c, art.heronHead, ...B, face, k, 1, -5);
+    },
+  },
+  deer: {
+    odds: 3, calm: 0.5, art: 'deer', when: () => (save.time < 0.24 || save.time > 0.46 && save.time < 0.8 || save.time > 0.95) && !stormy(),
+    start(a) {
+      let best = null, most = 1.2; for (let i = 0; i < 14; i++) { const at = quietShore(-22, 40); if (at === null) continue; let open = 0; for (const d of [24, 44, 64]) { const [x, y] = shorePoint(at, d); open += underTrees(x, y); } if (open > most) { most = open; best = at; } } if (best === null) return false;
+      a.at = best; a.d = 165; a.stay = rand(26, 46); const s = seasonNow(), cold = s === 'autumn' || s === 'winter', stag = cold && Math.random() < 0.6; a.herd = stag ? [{ coat: 'winter', horns: true }] : [{ coat: cold ? 'winter' : 'summer' }, ...(cold ? Math.random() < 0.5 ? [{ coat: 'winter', side: 1 }] : [] : [{ coat: 'summerFawn', small: 0.66, side: Math.random() < 0.5 ? 1 : -1 }])]; a.face = 0; a.neck = 0; a.sip = 0; enter(a, 'come'); this.place(a);
+    },
+    place(a) { [a.x, a.y] = shorePoint(a.at, a.d); a.in = Math.atan2(lake.cy - a.y, lake.cx - a.x); },
+    step(a, dt) {
+      const E = (v, to, k) => v + (to - v) * Math.min(1, dt * k), T = a.state; let walk = 0; a.stay -= dt;
+      if (T === 'come') { walk = a.d > 95 || Math.sin(a.s * 0.9) > -0.25 ? 1 : 0; a.d -= walk * 17 * dt; if (a.d < 21) { a.d = 21; enter(a, 'drink'); } } else if (T === 'drink') { if (a.s > 1.4 && Math.random() < dt * 1.8) { const [x, y] = shorePoint(a.at, -8); water.drop(x, y, 4, -0.05); } if (a.s > 9) enter(a, a.stay < 0 ? 'go' : 'look'); } else if (T === 'look') { if (a.s > (a.pause || 3)) enter(a, a.stay < 0 || !this.when() ? 'go' : 'drink'); } else if (T === 'go') { walk = a.s > 0.9 ? 1 : 0; a.d += walk * 19 * dt; } else if (T === 'bolt') { walk = 4; a.d += 125 * dt * smooth(0, 0.4, a.s); }
+      if (a.d > 170 && a.s > 2 && T !== 'come') a.gone = true; a.walk = walk; a.sip = E(a.sip, T === 'drink' ? 1 : 0, 2.6); a.turn = E(a.turn || 0, T === 'go' || T === 'bolt' ? 1 : 0, T === 'bolt' ? 7 : 2.4); a.p = (a.p || 0) + dt * walk * 6; const to = Math.atan2(standY() - a.y, dock.x - a.x); a.neck = E(a.neck, T === 'look' ? clamp(angleDiff(a.in, to), -1.1, 1.1) : Math.sin(a.t * 0.5) * 0.10, 4); this.place(a);
+    },
+    alarm(a, d, power) { if (a.state === 'bolt' || a.state === 'go') return; const r = 70 + 270 * power; if (d < r * 0.6 || power > 0.8 && d < r) enter(a, 'bolt'); else if (d < r * 1.6 && a.state !== 'come') { a.pause = rand(2.4, 4); enter(a, 'look'); } },
+    high(a, c, now) {
+      a.herd.forEach((m, i) => {
+        const z = m.small || 1, back = i ? 24 + (a.state === 'drink' || a.state === 'look' ? -8 : 0) : 0, side = i ? m.side * 33 : 0, face = a.in + a.turn * Math.PI * (i ? 1.04 : 1), hop = a.state === 'bolt' ? Math.abs(Math.sin(a.p * 0.55 + i)) : 0, x = a.x - Math.cos(a.in) * back - Math.sin(a.in) * side, y = a.y - Math.sin(a.in) * back + Math.cos(a.in) * side - hop * 9, A = underTrees(x, y) * smooth(168, 140, a.d + back * 0.4); if (A < 0.02) return; touch(x, y, 60);
+        const ca = Math.cos(face), sa = Math.sin(face), at = (p, q) => [x + (ca * p - sa * q) * z, y + (sa * p + ca * q) * z], M = art.deer[m.coat] || art.deer.summer; c.globalAlpha = A * 0.55; softShadow(c, x + SUN.x * (14 + hop * 22), y + SUN.y * (14 + hop * 22), 74 * z, 58 * z); c.globalAlpha = A; c.lineCap = 'round';
+        for (const [lx, s, p] of [[14, -1, 0], [14, 1, 3.1], [-15, -1, 3.1], [-15, 1, 0]]) { const st = a.walk ? Math.sin(a.p + p + i) * (a.state === 'bolt' ? 9 : 4.4) : 0, F = at(lx + st + 2, s * 7.2); for (const [w, col] of [[3.1 * z, m.coat === 'winter' ? '#4a3d2e' : '#6a4122'], [1.9 * z, m.coat === 'winter' ? '#75634c' : '#9a6536']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...at(lx, s * 4)); c.lineTo(...F); c.stroke(); } c.fillStyle = '#1c120b'; c.beginPath(); c.arc(...F, 1.5 * z, 0, TAU); c.fill(); }
+        const own = i ? Math.sin(now * 0.7 + 2) * 0.22 : a.neck, n1 = face + own * 0.55, sip = a.sip * (i ? smooth(0.2, 1, Math.sin(now * 0.21) + 0.9) : 1), J = at(15 + sip * 2, 0), H = [J[0] + Math.cos(n1) * (20 + sip * 3) * z, J[1] + Math.sin(n1) * (20 + sip * 3) * z], h = face + own + (sip > 0.5 ? Math.sin(now * 5) * 0.03 : 0);
+        animal(c, M.back, x, y, face, z); animal(c, M.neck, ...J, n1, z, 1, -11); animal(c, M.head, ...H, h, z, 1, -3); if (m.horns) animal(c, art.antlers, H[0] + Math.cos(h) * 1, H[1] + Math.sin(h) * 1, h, z);
+      }); c.globalAlpha = 1;
+    },
+  },
+  otter: {
+    odds: 2.6, calm: 0.22, art: 'otter', when: () => !stormy(),
+    start(a) { const left = Math.random() < 0.5; Object.assign(a, { x: lake.cx + (left ? -1 : 1) * lake.rx * 0.7, y: lake.cy + rand(-0.35, 0.2) * lake.ry, angle: left ? 0 : Math.PI, speed: 30, phase: 0, z: 1, goal: null, stay: rand(40, 70), dive: rand(5, 9), found: 0, shyBob: rand(8, 16) }); enter(a, 'under'); },
+    step(a, dt) {
+      const b = game.bobber, T = a.state, under = T === 'under' || T === 'bye'; a.stay -= dt; if (!a.goal || Math.hypot(a.goal.x - a.x, a.goal.y - a.y) < 24) a.goal = randomWater(0.74);
+      if (T === 'swim') {
+        a.shyBob -= dt; if (game.state === 'waiting' && game.bait.float && a.shyBob < 0 && wild.calm > 0.35 && !game.fish) { a.goal = { x: b.x, y: b.y }; if (Math.hypot(b.x - a.x, b.y - a.y) < 34) { a.shyBob = rand(35, 60); b.dip = 0.8; addRipple(b.x, b.y, 46, 0.6); sound.nibble(); enter(a, 'peek'); if (!save.met.includes('nudge')) { save.met.push('nudge'); toast('Not a bite. Just the otter, being an otter.'); } } } else if (game.state === 'hooked' && Math.hypot(b.x - a.x, b.y - a.y) < 110) enter(a, 'under');
+        if ((a.dive -= dt) < 0) enter(a, 'under'); else if (Math.random() < dt * 0.05) enter(a, 'peek');
+      } else if (T === 'under') { if (a.s > 0.2 && Math.random() < dt * 9) bubbles(a.x, a.y, 1); if (a.s > (a.hide || 2.6)) { a.hide = 0; a.dive = rand(6, 11); a.fish = !a.sought && Math.random() < 0.4; a.sought = false; splash(a.x, a.y, 0.25); if (a.stay < 0) return enter(a, 'bye'); enter(a, a.fish ? 'eat' : 'swim'); } } else if (T === 'eat') { if (Math.random() < dt * 1.2) water.drop(a.x + Math.cos(a.angle) * 30, a.y + Math.sin(a.angle) * 30, 4, -0.05); if (a.s > 6) { a.fish = false; enter(a, 'swim'); } } else if (T === 'peek') { if (a.s > 2.4) enter(a, 'swim'); } else if (T === 'bye' && a.s > 2.5) a.gone = true;
+      const v = T === 'under' ? 74 : T === 'eat' || T === 'peek' ? 3 : 40; steer(a, a.goal.x, a.goal.y, v, T === 'eat' || T === 'peek' ? 0.2 : 2, dt); if (!inWater(a.x, a.y, 0.93)) a.goal = { x: lake.cx, y: lake.cy }; const was = a.z; a.z = clamp(a.z + (under ? 1.8 : -1.8) * dt, 0, 1); if (was < 0.5 && a.z >= 0.5) { splash(a.x, a.y, 0.3); water.drop(a.x, a.y, 12, -0.2); }
+      if (a.z < 0.5 && v > 10) { water.push(a.x + Math.cos(a.angle) * 20, a.y + Math.sin(a.angle) * 20, 7, -0.03); if (Math.random() < dt * 2) scare(a.x, a.y, 80); }
+    },
+    alarm(a, d, power) { if (a.state !== 'under' && a.state !== 'bye' && d < 40 + 130 * power) { a.hide = rand(2.5, 4); enter(a, 'under'); } },
+    bite: (a, d) => d < 120 ? 0.6 : 1,
+    tap(a, d) {
+      if (d > 42 || a.z > 0.6 || a.state === 'bye') return false; a.found++; sound.chirp(); a.sought = true; a.stay = Math.max(a.stay, 14); enter(a, 'under'); a.hide = rand(2, 3.4); a.goal = randomWater(0.7); spook(a.x, a.y, 60, 3); if (a.found < 3) { if (a.found === 1) toast('Found you! Where will it come up next?'); return true; }
+      a.found = -99; const n = 5 * Math.round(rand(5, 14) * (1 + Math.min(2, save.quests.count / 20))); save.coins += n; sound.coins(); toast(`Three times in a row! The otter left ${['a shiny pebble', 'an old button', 'a river pearl', 'a brass bell'][Math.floor(Math.random() * 4)]} on your dock, worth ${n} coins.`); missions.on('seek'); persist(); refreshHud(); return true;
+    },
+    low(a, c, now) {
+      if (a.z >= 0.96) return; const A = 1 - a.z * 0.92, slow = a.state === 'eat' || a.state === 'peek', p = a.phase * 1.7, amp = slow ? 0.8 : 3; c.globalAlpha = A * 0.8; softShadow(c, a.x + 4, a.y + 5, 62, 34); c.globalAlpha = A;
+      if (a.fish && a.state === 'eat') smallFry(c, a.x + Math.cos(a.angle) * 36, a.y + Math.sin(a.angle) * 36, a.angle + 1.3 + Math.sin(now * 8) * 0.2, 12); wavy(c, art.otter, a.x, a.y, a.angle + (slow ? Math.sin(now * 1.4) * 0.06 : 0), 0.94, u => Math.sin(p - u * 4.4) * amp * Math.pow(1 - u, 1.2) * 1.8 + (a.state === 'peek' ? Math.sin(now * 2.2) * smooth(0.7, 1, u) * 1.6 : 0)); c.globalAlpha = 1;
+    },
+  },
+  beaver: {
+    odds: 3, calm: 0.2, art: 'beaver', when: () => (save.time > 0.5 || save.time < 0.1) && warmNow() && weather.storm < 0.4,
+    start(a) { const [x, y] = shorePoint(LODGE.a, -40), at = quietShore(16); if (at === null) return false; const [tx, ty] = shorePoint(at, -15); if (Math.hypot(tx - x, ty - y) < 160) return false; Object.assign(a, { x, y, angle: LODGE.a + Math.PI, speed: 12, phase: 0, z: 1, home: { x, y }, wood: { x: tx, y: ty }, at, has: false }); enter(a, 'out'); },
+    step(a, dt) {
+      const T = a.state, goal = T === 'home' ? a.home : a.wood, d = Math.hypot(goal.x - a.x, goal.y - a.y); a.z = clamp(a.z + (T === 'under' ? 1.6 : -1.6) * dt, 0, 1);
+      if (T === 'under') { steer(a, a.home.x, a.home.y, 60, 1.6, dt); if (Math.random() < dt * 9) bubbles(a.x, a.y, 1); if (a.s > 3.4) { if (Math.hypot(a.home.x - a.x, a.home.y - a.y) < 60) a.gone = true; else enter(a, 'home'); } return; }
+      if (T === 'cut') { if (Math.random() < dt * 2) water.drop(a.x + rand(-6, 6), a.y + rand(-6, 6), 5, -0.06); if (a.s > 7) { a.has = true; enter(a, 'home'); } return; } if (d < 14) { if (T === 'out') enter(a, 'cut'); else { a.gone = true; water.drop(a.x, a.y, 12, -0.15); } return; }
+      const way = around(a, goal); steer(a, way.x, way.y, 27, 1.1, dt); water.push(a.x + Math.cos(a.angle) * 22, a.y + Math.sin(a.angle) * 22, 9, -0.034);
+    },
+    alarm(a, d, power) { if (a.state !== 'under' && d < 50 + 160 * power) { const x = a.x - Math.cos(a.angle) * 26, y = a.y - Math.sin(a.angle) * 26; splash(x, y, 0.9); water.drop(x, y, 26, -0.42); addRipple(x, y, 90, 0.9); sound.slap(); spook(x, y, 190, 9); a.has = false; enter(a, 'under'); } },
+    low(a, c, now) {
+      if (a.z >= 0.96) return; const A = 1 - a.z * 0.92, ca = Math.cos(a.angle), sa = Math.sin(a.angle), busy = a.state === 'cut', p = a.phase * 1.5; c.globalAlpha = A * 0.8; softShadow(c, a.x + 4, a.y + 5, 60, 40); c.globalAlpha = A;
+      wavy(c, art.beaver, a.x, a.y, a.angle + (busy ? Math.sin(now * 7) * 0.03 : 0), 0.86, u => Math.sin(p) * 2.6 * smooth(0.42, 0, u) + (busy ? Math.sin(now * 9) * smooth(0.75, 1, u) * 1.2 : 0), 10);
+      if (a.has) { const x = a.x + ca * 27, y = a.y + sa * 27, q = a.angle + 1.25; c.lineCap = 'round'; for (const [w, col] of [[2.6, '#3b2b1a'], [1.3, '#7a5b38']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x - Math.cos(q) * 14, y - Math.sin(q) * 14); c.lineTo(x + Math.cos(q) * 30, y + Math.sin(q) * 30); c.stroke(); } for (let i = 0; i < 9; i++) { const t = 9 + i * 2.8, s = i % 2 ? 1 : -1, r = q + s * 0.9, lx = x + Math.cos(q) * t + Math.cos(r) * 4, ly = y + Math.sin(q) * t + Math.sin(r) * 4; c.fillStyle = i % 3 ? '#5f7a33' : '#7d9545'; c.beginPath(); c.ellipse(lx, ly, 4.4, 1.8, r + Math.sin(now * 2 + i) * 0.1, 0, TAU); c.fill(); } } c.globalAlpha = 1;
+    },
+  },
+  fisher: {
+    odds: 3, calm: 0.22, art: 'fisher', when: () => !isNight() && warmNow() && weather.rain < 0.5,
+    perches() { const [ax, ay] = logPoint(0.96), [bx, by] = shorePoint(SKIFF.a, 2), [cx, cy] = shorePoint(LODGE.a, -34), all = [[ax, ay], [bx, by], [cx, cy]]; if (wild.calm > 0.62 && game.state !== 'hooked') all.push([dock.x + 37, dock.y - 1]); return all.map(([x, y]) => ({ x, y })); },
+    start(a) { const P = this.perches(); a.on = P[Math.floor(Math.random() * P.length)]; a.stay = rand(40, 75); a.wait = rand(4, 8); this.fly(a, { x: a.on.x + (a.on.x < lake.cx ? -1 : 1) * 380, y: a.on.y - 160 }, a.on, 'move', 330); },
+    fly(a, from, to, state, v = 260) { a.from = { x: from.x, y: from.y }; a.to = { x: to.x, y: to.y }; a.long = Math.hypot(to.x - from.x, to.y - from.y) / v; a.angle = Math.atan2(to.y - from.y, to.x - from.x); a.x = from.x; a.y = from.y; enter(a, state); },
+    step(a, dt) {
+      const T = a.state; a.stay -= dt; if (['move', 'dive', 'up', 'out'].includes(T)) { const k = Math.min(1, a.s / a.long); a.x = lerp(a.from.x, a.to.x, k); a.y = lerp(a.from.y, a.to.y, k); a.high = Math.sin(k * Math.PI) * (T === 'dive' ? 16 : 26); if (k < 1) return; }
+      if (T === 'move') { a.wait = rand(4, 9); a.face = Math.atan2(lake.cy - a.y, lake.cx - a.x) + rand(-0.5, 0.5); enter(a, 'sit'); }
+      else if (T === 'sit') { a.wait -= dt; if (a.stay < 0 || !this.when()) { sound.chirp(); return this.fly(a, a, { x: a.x < lake.cx ? -60 : view.W + 60, y: a.y - 120 }, 'out', 330); } if (a.wait < 0) { a.on = { x: a.x, y: a.y }; let q = null; for (const s of life.schools) if (Math.hypot(s.x - a.x, s.y - a.y) < 190) q = { x: s.x, y: s.y }; for (let i = 0; i < 20 && !q; i++) { const w = a.face + rand(-0.9, 0.9), d = rand(46, 130), p = { x: a.x + Math.cos(w) * d, y: a.y + Math.sin(w) * d }; if (inWater(p.x, p.y, 0.86)) q = p; } if (q && (Math.abs(q.x - dock.x) > 60 || q.y < dock.y - 40)) this.fly(a, a, q, 'dive', 300); else a.wait = 3; } }
+      else if (T === 'dive') { splash(a.x, a.y, 0.35); water.drop(a.x, a.y, 9, -0.25); scare(a.x, a.y, 60); wild.stir(a.x, a.y, 85, 1.6, 22); a.fish = Math.random() < 0.6; enter(a, 'wet'); } else if (T === 'wet') { if (a.s > 0.55) { water.drop(a.x, a.y, 7, 0.12); this.fly(a, a, a.on, 'up', 190); } } else if (T === 'up') { a.face = Math.atan2(lake.cy - a.y, lake.cx - a.x); a.wait = rand(6, 11); enter(a, 'sit'); } else if (T === 'out') a.gone = true;
+    },
+    alarm(a, d, power) { if (a.state === 'sit' && d < 24 + 110 * power) { const P = this.perches().filter(p => Math.hypot(p.x - a.x, p.y - a.y) > 60); sound.chirp(); a.fish = false; this.fly(a, a, P[Math.floor(Math.random() * P.length)], 'move', 300); } },
+    high(a, c, now) {
+      if (a.state === 'wet') return; const sit = a.state === 'sit', h = sit ? 4 : 4 + (a.high || 0), x = a.x, y = a.y - (sit ? 0 : (a.high || 0) * 0.5), ang = sit ? a.face + Math.round(Math.sin(now * 0.7) * 1.5) * 0.28 : a.angle; c.globalAlpha = 0.42; softShadow(c, x + SUN.x * h * 1.6 + 2, y + SUN.y * h * 1.6 + 3, 22, 16); c.globalAlpha = 1;
+      if (!sit) for (const s of [-1, 1]) animal(c, art.fisherWing, x + Math.cos(ang + s * 1.57) * 2, y + Math.sin(ang + s * 1.57) * 2, ang, 1.25, s * (0.55 + 0.45 * Math.cos(now * 40)), 1, -7); animal(c, art.fisher, x, y, ang, 1.2 + (sit ? 0 : 0.1)); if (a.fish && a.s < 4 && (sit || a.state === 'up')) smallFry(c, x + Math.cos(ang) * 16, y + Math.sin(ang) * 16, ang + 1.5 + (sit ? Math.sin(now * 14) * 0.5 : 0), 8);
+    },
+  },
+  osprey: {
+    odds: 1.8, calm: 0, art: 'osprey', when: () => save.time > 0.05 && save.time < 0.56 && weather.rain < 0.2 && weather.storm < 0.2 && seasonMix().winter < 0.4,
+    start(a) { const left = Math.random() < 0.5; Object.assign(a, { x: left ? -70 : view.W + 70, y: lake.cy - lake.ry * rand(0.1, 0.6), angle: left ? 0 : Math.PI, v: 82, high: 1, p: 0, turn: left ? 1 : -1, look: rand(10, 18), tries: 0 }); enter(a, 'circle'); },
+    step(a, dt) {
+      const T = a.state, R = Math.min(lake.rx, lake.ry) * 0.62; a.p += dt * (T === 'hover' ? 11 : T === 'climb' ? 8 : 2.2 + 2 * Math.max(0, Math.sin(a.t * 0.35)));
+      if (T === 'circle') { const q = Math.atan2(a.y - lake.cy, a.x - lake.cx) + a.turn * 0.6, gx = lake.cx + Math.cos(q) * R, gy = lake.cy + Math.sin(q) * R * 0.9; a.angle += clamp(angleDiff(a.angle, Math.atan2(gy - a.y, gx - a.x)), -0.9 * dt, 0.9 * dt); if (a.s > a.look) { const can = fishes.filter(f => f !== game.fish && f.mode === 'wander' && !f.jump && f.kg > 0.15 && f.kg < 4 && f.z < 0.6 && f.y < dock.y - 60); if (can.length && !stormy()) { a.prey = can[Math.floor(Math.random() * can.length)]; enter(a, 'aim'); } else enter(a, 'leave'); } }
+      else if (T === 'aim') { const f = a.prey; if (!fishes.includes(f)) return enter(a, 'circle'); a.angle += clamp(angleDiff(a.angle, Math.atan2(f.y - a.y, f.x - a.x)), -1.8 * dt, 1.8 * dt); if (Math.hypot(f.x - a.x, f.y - a.y) < 26) enter(a, 'hover'); }
+      else if (T === 'hover') { const f = a.prey; a.x += (f.x - a.x) * Math.min(1, dt * 2.2); a.y += (f.y - a.y) * Math.min(1, dt * 2.2); if (a.s > 1.5) { sound.chirp(0.7); enter(a, 'dive'); } }
+      else if (T === 'dive') { const f = a.prey; a.high = 1 - smooth(0, 0.75, a.s); a.x += (f.x - a.x) * Math.min(1, dt * 6); a.y += (f.y - a.y) * Math.min(1, dt * 6); if (a.s > 0.75) { splash(a.x, a.y, 1); water.drop(a.x, a.y, 22, -0.4); addRipple(a.x, a.y, 80, 0.8); sound.crash ? sound.plop() : 0; const i = fishes.indexOf(f); if (i >= 0 && f !== game.fish && f.mode === 'wander' && Math.random() < 0.6) { a.fish = clamp(f.len * 0.8, 14, 40); forgetFish(f); fishes.splice(i, 1); } spook(a.x, a.y, 170, 12); wild.alarm(a.x, a.y, 0.3, a); enter(a, 'climb'); } }
+      else if (T === 'climb') { a.high = smooth(0, 3, a.s); if (a.s > 3.5) enter(a, a.fish || ++a.tries > 1 ? 'leave' : 'circle'); if (a.s < 0.1) a.look = rand(9, 14); }
+      if (T !== 'hover' && T !== 'dive') { const v = a.v * (T === 'climb' ? 0.6 + 0.4 * a.high : 1); a.x += Math.cos(a.angle) * v * dt; a.y += Math.sin(a.angle) * v * dt; } if ((T === 'leave' || T === 'climb') && (a.x < -120 || a.x > view.W + 120 || a.y < -120 || a.y > view.H + 120)) a.gone = true;
+    },
+    high(a, c, now) { const n = clamp(Math.round((Math.sin(a.p) + 1) * (art.osprey.length - 1) / 2), 0, art.osprey.length - 1), fold = a.state === 'dive' ? 0.45 : 1, k = 0.95 + a.high * 0.5, h = 12 + a.high * 120; c.globalAlpha = (0.22 + 0.16 * (1 - a.high)) * SUN.sharp + 0.05; animal(c, art.ospreyShades[n], a.x + SUN.x * h, a.y + SUN.y * h, a.angle, k * 0.95, fold); c.globalAlpha = 1; if (a.fish) smallFry(c, a.x - Math.cos(a.angle) * 2, a.y - Math.sin(a.angle) * 2, a.angle + Math.sin(now * 9) * 0.08, a.fish); animal(c, art.osprey[n], a.x, a.y, a.angle, k, fold); },
+  },
+  geese: {
+    odds: 2.4, calm: 0.15, art: 'goose', also: ['heron'], when: () => (seasonNow() === 'autumn' || seasonNow() === 'spring') && !isNight() && !stormy(),
+    start(a) { const left = Math.random() < 0.5, p = randomWater(0.55); a.way = left ? 1 : -1; a.stay = rand(38, 70); a.x = p.x; a.y = p.y; a.birds = [0, 1].map(i => ({ x: p.x - a.way * i * 46, y: p.y + i * 30, angle: left ? 0.2 : Math.PI - 0.2, speed: 0, p: rand(0, TAU), up: 1, goal: null, rest: rand(1, 4) })); enter(a, 'land'); },
+    step(a, dt) {
+      const T = a.state; a.stay -= dt; a.birds.forEach((g, i) => {
+        if (T === 'land') { g.up = 1 - smooth(0, 3, a.s - i * 0.4); if (g.up <= 0 && !g.wet) { g.wet = true; splash(g.x, g.y, 0.5); water.drop(g.x, g.y, 16, -0.25); g.speed = 46; } else if (g.up > 0 && g.up < 0.12) water.foam(g.x, g.y, 9, 0.6); }
+        else if (T === 'swim') { const lead = a.birds[0]; let v = 0, tx = g.x, ty = g.y; if (!i) { if (g.rest > 0) g.rest -= dt; else { if (!g.goal) g.goal = randomWater(0.7); tx = g.goal.x; ty = g.goal.y; v = 20; if (Math.hypot(tx - g.x, ty - g.y) < 24 || ty > dock.y - 60) { g.goal = null; g.rest = rand(3, 9); } } } else { tx = lead.x - Math.cos(lead.angle) * 44; ty = lead.y - Math.sin(lead.angle) * 44 + 8; const q = Math.hypot(tx - g.x, ty - g.y); v = q < 9 ? 0 : clamp(q, 6, 34); } g.speed += (v - g.speed) * Math.min(1, dt * 1.6); if (g.speed > 2 && v) g.angle += clamp(angleDiff(g.angle, Math.atan2(ty - g.y, tx - g.x)), -1.1 * dt, 1.1 * dt); g.p += dt * (1.6 + g.speed * 0.2); if (g.speed > 3) water.push(g.x + Math.cos(g.angle) * 12, g.y + Math.sin(g.angle) * 12, 9, -0.0011 * g.speed); }
+        else { const s = a.s - i * 0.5; if (s > 0) { g.speed += (170 - g.speed) * Math.min(1, dt * 0.9); g.up = smooth(1.3, 3.6, s); g.angle += angleDiff(g.angle, a.off) * Math.min(1, dt * 1.4); if (g.up < 0.05) { water.foam(g.x, g.y, 8, 0.7); if (Math.random() < dt * 9) splash(g.x, g.y, 0.12); } } }
+        if (T !== 'land' || g.wet) { g.x += Math.cos(g.angle) * g.speed * dt; g.y += Math.sin(g.angle) * g.speed * dt; }
+      }); a.x = a.birds[0].x; a.y = a.birds[0].y; if (T === 'land' && a.s > 4) enter(a, 'swim'); if (T === 'swim' && (a.stay < 0 || !this.when())) this.off(a); if (T === 'fly' && a.s > 9) a.gone = true;
+    },
+    off(a) { a.off = a.x < lake.cx ? -0.25 : Math.PI + 0.25; sound.honk(); enter(a, 'fly'); }, alarm(a, d, power) { if (a.state === 'swim' && d < 30 + 120 * power) this.off(a); },
+    high(a, c, now) {
+      for (const g of a.birds) { const land = a.state === 'land', u = land ? g.up : g.up || 0, x = g.x - (land ? a.way * u * 520 : 0), y = g.y - u * (land ? 200 : 60), k = 0.84 * (1 + u * 0.35), ang = g.angle + (land ? u * 0.3 * a.way : 0) + Math.sin(g.p) * 0.03, ca = Math.cos(ang), sa = Math.sin(ang), flying = land ? u > 0 || a.s < 3.4 : a.state === 'fly' && g.speed > 24; c.globalAlpha = 0.36 * (1 - u * 0.4); softShadow(c, x + SUN.x * (8 + u * 90), y + SUN.y * (7 + u * 90), 50, 36); c.globalAlpha = 1;
+        if (flying) { const f = 0.62 + 0.38 * Math.cos(now * 9 + g.p); for (const s of [-1, 1]) animal(c, art.heronWing, x + (ca * 3 - sa * s * 6) * k, y + (sa * 3 + ca * s * 6) * k, ang, k * 0.98, s * f, 6, -22); } animal(c, art.goose.body, x, y, ang, k); const turn = flying ? 0 : 0.5 * Math.sin(now * 0.5 + g.p * 0.1) * Math.sin(now * 0.21); animal(c, art.goose.head, x + ca * 15 * k, y + sa * 15 * k, ang + turn, k, 1, -9); }
+    },
+  },
+  shadow: { odds: 0.5, calm: 0.3, when: () => weather.storm < 0.4, start(a) { startVisit('shadow'); a.x = -999; a.y = -999; enter(a, 'deep'); }, step(a) { if (!visit.kind) a.gone = true; } },
+};
+/** Swim round the end of the dock instead of through it. */
+const around = (a, goal) => (a.x - dock.x) * (goal.x - dock.x) < 0 && Math.max(a.y, goal.y) > dock.y - 70 && Math.abs(a.x - dock.x) > 20 ? { x: dock.x, y: dock.y - 110 } : goal;
+Object.assign(wild, {
+  clear() { this.list.length = this.stirs.length = this.bread.length = 0; this.nook = null; this.next = Math.max(this.next, 6); },
+  /** Something stirred the small fish here: for a while the big ones are interested too. */
+  stir(x, y, r, k, secs) { this.stirs.push({ x, y, r, k, t: secs }); if (this.stirs.length > 6) this.stirs.shift(); },
+  bite(x, y) { if (atSea()) return 1; let k = 1; for (const s of this.stirs) if (Math.hypot(s.x - x, s.y - y) < s.r) k = Math.max(k, s.k); for (const a of this.list) { const K = WILD[a.kind]; if (K.bite) k *= K.bite(a, Math.hypot(a.x - x, a.y - y)); } return clamp(k, 0.55, 1.8); },
+  /** A noise on the water. Everybody within earshot minds it in their own way. */
+  alarm(x, y, power, but) {
+    if (atSea()) return; if (!but) this.calm = Math.max(0, this.calm - 0.20 * power); for (const a of this.list) if (a !== but) { const K = WILD[a.kind]; if (K.alarm) K.alarm(a, Math.hypot(a.x - x, a.y - y), power); }
+    let quack = false; for (const d of life.ducks) { const q = Math.hypot(d.x - x, d.y - y); if (q < 26 + 95 * power && !(d.flee > 0)) { d.flee = rand(0.7, 1.2) * (0.8 + power * 0.7); d.fa = Math.atan2(d.y - y, d.x - x) + rand(-0.4, 0.4); d.fly = d.art !== 'duckling' && power > 0.35 && q < 26 + 60 * power; quack = true; } } if (quack) sound.quack();
+    for (const f of life.frogs) if (!f.from && !f.swim && Math.hypot(f.pad.x - x, f.pad.y - y) < 34 + 70 * power) { if (Math.hypot(f.pad.x - x, f.pad.y - y) < 64) this.stir(x, y, 60, 1.35, 16); frogDives(f, x, y); } const t = life.turtle; if (t && t.out && t.mode !== 'slide' && Math.hypot(t.x - x, t.y - y) < 50 + 130 * power) { t.mode = 'slide'; t.k = 1; }
+  },
+  meet(a) { if (a.met || a.t < 3) return; a.met = true; if (!save.met.includes(a.kind) && FIRST[a.kind] && !['hooked', 'caught'].includes(game.state) && !game.panel) { save.met.push(a.kind); toast(FIRST[a.kind]); persist(false); } if (a.kind !== 'shadow') missions.on('meet', { id: a.kind }); },
+  update(dt, real) {
+    this.calm = Math.min(1, this.calm + real * 0.011); this.breadT -= real; for (let i = this.stirs.length - 1; i >= 0; i--) if ((this.stirs[i].t -= real) < 0) this.stirs.splice(i, 1);
+    if (game.state === 'hooked' && game.fish && (this.noiseT -= real) < 0) { this.noiseT = 1.3; const f = game.fish; if (f.z < 0.45) this.alarm(f.x, f.y, clamp(0.12 + 0.13 * Math.log10(1 + f.kg * 4), 0.12, 0.5)); }
+    if (!save.met.includes('ducks') && !save.met.includes('bread') && game.state === 'idle' && !game.panel && !isNight() && (this.tipIn -= real) < 0) { save.met.push('ducks'); toast('Tap the water near the ducks to throw them some bread.'); }
+    if ((this.next -= real) < 0) { this.next = rand(...CONFIG.animals.gap) * (1.5 - 0.8 * this.calm); if (this.list.length < CONFIG.animals.most) this.invite(); }
+    for (let i = this.list.length - 1; i >= 0; i--) { const a = this.list[i]; a.t += dt; a.s += dt; WILD[a.kind].step(a, dt); this.meet(a); if (a.gone) this.list.splice(i, 1); }
+  },
+  invite(kind) {
+    if (!kind) { const can = Object.keys(WILD).filter(k => k !== this.last && this.calm >= WILD[k].calm && WILD[k].when() && !this.list.some(a => a.kind === k)); let r = Math.random() * can.reduce((n, k) => n + WILD[k].odds, 0); kind = can.find(k => (r -= WILD[k].odds) < 0); } if (!kind) return null;
+    const a = { kind, t: 0, s: 0, state: '', x: 0, y: 0 }, K = WILD[kind]; if (K.start(a) === false) return null; if (K.art) need(K.art, ...(K.also || [])); this.list.push(a); this.last = kind; return a;
+  },
+  /** Whom the angler looks at. */
+  focus() { let best = null; for (const a of this.list) if (a.kind !== 'shadow' && !(a.z > 0.5) && a.x > 0 && a.x < view.W) best = a; return best; },
+  draw(c, now, layer) { for (const a of this.list) { const K = WILD[a.kind]; if (K[layer]) { if (K.art) need(K.art); K[layer](a, c, now); } } },
+  /** A tap on the water while nothing is on the line. */
+  tap(x, y) {
+    if (atSea()) return; for (const a of this.list) { const K = WILD[a.kind]; if (K.tap && K.tap(a, Math.hypot(a.x - x, a.y - y))) return; } for (const f of life.frogs) if (!f.from && !f.swim && Math.hypot(f.pad.x - x, f.pad.y - y) < 24) return frogDives(f, x, y); const t = life.turtle; if (t && t.out && Math.hypot(t.x - x, t.y - y) < 30) { t.mode = 'slide'; t.k = 1; return; }
+    const near = Math.min(...life.ducks.map(d => Math.hypot(d.x - x, d.y - y))); if (near > 170 || !inWater(x, y, 0.92) || isNight() || this.breadT > 0) return; this.breadT = 5; const n = 8; for (let i = 0; i < n; i++) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * 26, p = { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, t: -i * 0.07, r: rand(0.9, 1.6) }; if (inWater(p.x, p.y, 0.95)) this.bread.push(p); } this.stir(x, y, 75, 1.25, 25); sound.plop(); if (!save.met.includes('bread')) { save.met.push('bread'); toast('Bread for the ducks! Little fish like the crumbs, too.'); } missions.on('bread');
+  },
+});
+
+/* ---------- The duck family ---------- */
+function ducksLive(dt) {
+  const l = life.ducks, lead = l[0], b = game.bobber, floating = game.state === 'waiting' || game.state === 'hooked', night = isNight() || weather.storm > 0.55, okFor = p => inWater(p.x, p.y, 0.8) && p.y < dock.y - 70 && !(floating && Math.hypot(p.x - b.x, p.y - b.y) < 110); if (!lead) return;
+  if (night && !wild.nook) { const a = quietShore(34, 40); const [x, y] = shorePoint(a === null ? -2.4 : a, -34); wild.nook = { x, y }; } if (!night) wild.nook = null;
+  for (let i = wild.bread.length - 1; i >= 0; i--) { const q = wild.bread[i], was = q.t; q.t += dt; if (was < 0 && q.t >= 0) water.drop(q.x, q.y, 3, -0.06); if (q.t > 26) wild.bread.splice(i, 1); } if (wild.bread.length) for (const s of life.schools) if (Math.hypot(s.x - wild.bread[0].x, s.y - wild.bread[0].y) < 260) s.goal = { x: wild.bread[0].x, y: wild.bread[0].y };
+  l.forEach((d, i) => {
+    let tx = d.x + Math.cos(d.angle), ty = d.y + Math.sin(d.angle), v = 0, pose = '', turn = 1.5; const boss = l[i - 1], small = d.art === 'duckling';
+    if (d.flee > 0) { d.flee -= dt; const ax = d.x + Math.cos(d.fa) * 40, ay = d.y + Math.sin(d.fa) * 40; if (!inWater(ax, ay, 0.86) || Math.abs(ax - dock.x) < 50 && ay > dock.y - 30) d.fa = Math.atan2(lake.cy - d.y, lake.cx - d.x); tx = d.x + Math.cos(d.fa) * 60; ty = d.y + Math.sin(d.fa) * 60; v = d.fly ? 120 : 62; turn = 7; if (d.fly) { water.foam(d.x, d.y, 6, 0.55); if (Math.random() < dt * 7) splash(d.x, d.y, 0.08); } if (d.flee <= 0) { d.fly = false; d.goal = null; if (!i) d.rest = 0; } }
+    else {
+      let crumb = null, least = 230; for (const q of wild.bread) if (q.t > 0) { const e = Math.hypot(q.x - d.x, q.y - d.y) + (q.who !== undefined && q.who !== i ? 40 : 0); if (e < least) { least = e; crumb = q; } }
+      if (crumb && !night) { crumb.who = i; tx = crumb.x; ty = crumb.y; v = small ? 46 : 38; turn = 4; if (Math.hypot(crumb.x - d.x - Math.cos(d.angle) * 9, crumb.y - d.y - Math.sin(d.angle) * 9) < 7) { wild.bread.splice(wild.bread.indexOf(crumb), 1); water.drop(crumb.x, crumb.y, 3.4, -0.07); d.peck = 0.4; } }
+      else if (night) { tx = wild.nook.x + [0, 20, -14, 6, 24][i % 5]; ty = wild.nook.y + [0, 10, 13, 20, 26][i % 5]; const q = Math.hypot(tx - d.x, ty - d.y), w = around(d, { x: tx, y: ty }); v = q < 9 ? 0 : clamp(q * 0.8, 8, 26); tx = w.x; ty = w.y; if (!v) pose = 'sleep'; }
+      else if (!i) {
+        if (floating && Math.hypot(d.x - b.x, d.y - b.y) < 85 && (!d.goal || !d.goal.flee)) { const p = { x: d.x + (d.x - b.x) * 1.6, y: d.y + (d.y - b.y) * 1.6, flee: true }; if (inWater(p.x, p.y, 0.85)) { d.goal = p; d.rest = 0; } }
+        if (d.rest > 0) { d.rest -= dt; pose = d.idle; } else { if (!d.goal) for (let k = 0; k < 20 && !d.goal; k++) { const p = randomWater(0.8); if (okFor(p)) d.goal = p; } d.goal = d.goal || { x: lake.cx, y: lake.cy }; v = 19; if (Math.hypot(d.goal.x - d.x, d.goal.y - d.y) < 22) { d.goal = null; d.rest = rand(5, 13); d.idle = ['dabble', 'preen', '', 'dabble'][Math.floor(Math.random() * 4)]; v = 0; } } if (d.goal) { tx = d.goal.x; ty = d.goal.y; }
+      } else if (lead.rest > 0 && Math.hypot(lead.x - d.x, lead.y - d.y) < 95) {                                    // while the family rests, everybody does what they like
+        if ((d.busy = (d.busy || 0) - dt) < 0) { d.busy = rand(2, 5.5); const r = Math.random(); d.idle = r < 0.42 ? 'dabble' : r < 0.6 ? 'preen' : r < 0.9 ? 'roam' : ''; const a = rand(0, TAU); d.to = { x: lead.x + Math.cos(a) * rand(18, 52), y: lead.y + Math.sin(a) * rand(18, 46) }; if (!inWater(d.to.x, d.to.y, 0.88)) d.to = { x: d.x, y: d.y }; } if (d.idle === 'roam') { tx = d.to.x; ty = d.to.y; v = Math.hypot(tx - d.x, ty - d.y) < 8 ? 0 : small ? 24 : 14; } else pose = d.idle;
+      } else { const gap = i < 2 ? 34 : 21; tx = boss.x - Math.cos(boss.angle) * gap; ty = boss.y - Math.sin(boss.angle) * gap; const q = Math.hypot(tx - d.x, ty - d.y); v = q < 5 ? 0 : clamp(q * 1.5, 5, 48); }
+    }
+    const E = (a, to, k) => a + (to - a) * Math.min(1, dt * k); d.dab = E(d.dab || 0, pose === 'dabble' && Math.sin(life.clock * 0.9 + i * 2.1) > -0.35 ? 1 : 0, 4); d.back = E(d.back || 0, pose === 'preen' || pose === 'sleep' ? 1 : 0, 2.4); d.pose = pose; d.peck = Math.max(0, (d.peck || 0) - dt); d.wing = E(d.wing || 0, d.fly && d.flee > 0 ? 1 : 0, 8); if (d.dab > 0.6 && Math.random() < dt * 1.6) water.drop(d.x + Math.cos(d.angle) * 10, d.y + Math.sin(d.angle) * 10, 5, -0.06);
+    d.speed += (v - d.speed) * Math.min(1, dt * (v > 40 ? 5 : 2)); if (d.speed > 2 && v) d.angle += clamp(angleDiff(d.angle, Math.atan2(ty - d.y, tx - d.x)), -turn * dt, turn * dt); d.x += Math.cos(d.angle) * d.speed * dt; d.y += Math.sin(d.angle) * d.speed * dt; d.p += dt * (2 + d.speed * 0.3); if (d.speed > 3) water.push(d.x + Math.cos(d.angle) * 6, d.y + Math.sin(d.angle) * 6, i < 2 ? 7 : 4.5, -0.0009 * Math.min(60, d.speed) * (i < 2 ? 1 : 0.7));
+  });
+}
+/** One duck: feet paddling under water, the body, and a head that looks about, turns back to preen or goes under to dabble */
+function drawDuck(c, d, now) {
+  const small = d.art === 'duckling', A = art[d.art], k = small ? 1.12 : 0.92, dab = d.dab || 0, back = d.back || 0, wing = d.wing || 0, up = wing * 5, ang = d.angle + Math.sin(d.p) * 0.05 + (dab > 0.5 ? Math.sin(now * 5 + d.p) * 0.05 : 0), ca = Math.cos(ang), sa = Math.sin(ang), turn = (0.42 * Math.sin(now * 0.55 + d.x * 0.004 + (small ? 2 : 0)) * Math.sin(now * 0.23 + (small ? 1 : 0)) + (d.speed < 3 ? 0.35 * Math.sin(now * 0.9) : 0)) * (1 - back);
+  c.globalAlpha = 0.36; softShadow(c, d.x + SUN.x * (7 + up * 2), d.y + SUN.y * (6 + up * 2), small ? 20 : 36, small ? 18 : 31);
+  if (d.speed > 2 || dab > 0.4) { c.fillStyle = small ? '#8a7a5c' : '#d9742a'; for (const s of [-1, 1]) { const q = Math.sin(d.p * 2.4 + now * 6 * dab + (s > 0 ? Math.PI : 0)), u = small ? 0.55 : 1, r = -7 - dab * 3, x = d.x + (ca * (r + q * 3.4) - sa * s * 4) * u, y = d.y + (sa * (r + q * 3.4) + ca * s * 4) * u; c.globalAlpha = 0.42 + 0.3 * dab; c.beginPath(); c.moveTo(x, y); c.lineTo(x - (ca * 3.6 - sa * 1.9) * u, y - (sa * 3.6 + ca * 1.9) * u); c.lineTo(x - (ca * 3.6 + sa * 1.9) * u, y - (sa * 3.6 - ca * 1.9) * u); c.fill(); } } c.globalAlpha = 1;
+  const nx = small ? 4 : 8.6, bob = Math.sin(d.p * 1.2) * (d.speed > 2 ? 0.5 : 0.1) + (d.peck > 0 ? 3 * Math.sin(d.peck / 0.4 * Math.PI) : 0), hx = d.x + ca * (nx + bob - back * 1.5) * k, hy = d.y + sa * (nx + bob - back * 1.5) * k, side = d.p % 2 > 1 || small ? 1 : -1, head = () => animal(c, A.head, hx, hy, ang + turn + back * side * (2.45 + (d.pose === 'preen' ? Math.sin(now * 6) * 0.12 : 0)), k, 1, small ? -2.4 : -5.4);
+  if (dab > 0.02) { c.globalAlpha = 1 - dab * 0.85; head(); c.globalAlpha = 1; } if (wing > 0.05) for (const s of [-1, 1]) animal(c, art.duckWing, d.x + (ca * 2 - sa * s * 4) * k, d.y - up + (sa * 2 + ca * s * 4) * k, ang, k * 0.9 * (0.4 + 0.6 * wing), s * (0.6 + 0.4 * Math.cos(now * 26)), 6, -19);
+  if (dab > 0.02) { touch(d.x, d.y, 34); c.save(); c.translate(d.x - ca * dab * 2, d.y - sa * dab * 2); c.rotate(ang); c.scale(1 - dab * 0.32, 1); animal(c, A.body, 0, 0, 0, k); c.restore(); } else { animal(c, A.body, d.x, d.y - up, ang, k * (1 + wing * 0.08)); head(); }
+}
+
+/* ---------- Frogs ---------- */
+function frogDives(f, x, y) { const far = pads.filter(p => p !== f.pad && Math.hypot(p.x - f.pad.x, p.y - f.pad.y) < 240 && !life.frogs.some(o => o.pad === p)).sort((p, q) => Math.hypot(q.x - x, q.y - y) - Math.hypot(p.x - x, p.y - y)), to = far[Math.floor(Math.random() * Math.min(3, far.length))]; if (!to) return; const a = Math.atan2(to.y - f.pad.y, to.x - f.pad.x), r = f.pad.r + 13; f.swim = { x: f.pad.x + Math.cos(a) * r, y: f.pad.y + Math.sin(a) * r, x0: f.pad.x, y0: f.pad.y, t: 0, k: 0 }; f.angle = a; f.pad = to; f.puff = 0; water.drop(f.swim.x, f.swim.y, 10, -0.2); splash(f.swim.x, f.swim.y, 0.12); sound.plop(); }
+function frogsLive(dt) {
+  if (!warmNow()) return; wild.croakT -= dt; for (const f of life.frogs) {
+    if (f.swim) { const s = f.swim; s.t += dt; if (s.t < 0.35) continue; s.k += dt * 7; const a = Math.atan2(f.pad.y - s.y, f.pad.x - s.x), v = 20 + 34 * Math.max(0, Math.sin(s.k)); f.angle += angleDiff(f.angle, a) * Math.min(1, dt * 4); s.x += Math.cos(f.angle) * v * dt; s.y += Math.sin(f.angle) * v * dt; if (Math.random() < dt * 2) water.drop(s.x, s.y, 3.5, -0.05); if (Math.hypot(f.pad.x - s.x, f.pad.y - s.y) < f.pad.r * 0.7 + 4 || s.t > 14) { f.swim = null; f.wait = rand(6, 15); water.drop(f.pad.x, f.pad.y, 7, -0.09); } continue; }
+    if (f.from) { f.t += dt * 1.9; if (f.t >= 1) { f.from = null; f.wait = rand(5, 16); water.drop(f.pad.x, f.pad.y, 9, -0.12); } continue; }
+    f.puff = Math.max(0, (f.puff || 0) - dt); f.tongue = Math.max(0, (f.tongue || 0) - dt); if (!f.puff && wild.croakT < 0 && (save.time > 0.6 || save.time < 0.04 || weather.rain > 0.2) && Math.random() < dt * 0.5) { f.puff = 1.7; wild.croakT = rand(3, 8); sound.croak(); }
+    if (!f.tongue) for (const q of life.flies) if (Math.hypot(q.x - f.pad.x, q.y - f.pad.y) < 40 && Math.random() < dt * 1.5) { f.angle = Math.atan2(q.y - f.pad.y, q.x - f.pad.x); f.tongue = 0.22; f.aim = { x: q.x, y: q.y }; q.t = rand(2, 4); q.tx = q.x + Math.cos(f.angle) * 110; q.ty = q.y + Math.sin(f.angle) * 80; break; }
+    if ((f.wait -= dt) <= 0) { const near = pads.filter(p => p !== f.pad && Math.hypot(p.x - f.pad.x, p.y - f.pad.y) < 130 && !life.frogs.some(o => o.pad === p)); if (near.length) { f.from = f.pad; f.pad = near[Math.floor(rand(0, near.length))]; f.t = 0; f.angle = Math.atan2(f.pad.y - f.from.y, f.pad.x - f.from.x); water.drop(f.from.x, f.from.y, 8, -0.1); } else f.wait = 6; }
+  }
+}
+function drawFrog(c, f, now) {
+  if (f.swim) { const s = f.swim, j = Math.min(1, s.t / 0.35), x = j < 1 ? lerp(s.x0, s.x, j) : s.x, y = (j < 1 ? lerp(s.y0, s.y, j) : s.y) - Math.sin(j * Math.PI) * 9, kick = Math.max(0, Math.sin(s.k)); c.globalAlpha = j < 1 ? 1 : 0.72; animal(c, j < 1 || kick > 0.35 ? art.frogLeap : art.frog, x, y, f.angle, 0.9); c.globalAlpha = 1; return; }
+  let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; softShadow(c, x + 4, y + (k - 1) * 26 + 4, 17, 15); c.globalAlpha = 1; }
+  if (f.tongue > 0) { const q = Math.sin(clamp(f.tongue / 0.22, 0, 1) * Math.PI); c.strokeStyle = '#d98a86'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + Math.cos(f.angle) * 7, y + Math.sin(f.angle) * 7); c.lineTo(lerp(x, f.aim.x, q), lerp(y, f.aim.y, q)); c.stroke(); touch(f.aim.x, f.aim.y, 10); }
+  if (f.puff > 0) { const q = 0.5 + 0.5 * Math.sin(f.puff * 15), px = x + Math.cos(f.angle) * 6.6, py = y + Math.sin(f.angle) * 6.6; c.fillStyle = '#cfd59a'; for (const s of [-1, 1]) { c.beginPath(); c.arc(px + Math.cos(f.angle + s * 1.5) * 3.4, py + Math.sin(f.angle + s * 1.5) * 3.4, 1.2 + q * 2.1, 0, TAU); c.fill(); } } animal(c, f.from ? art.frogLeap : art.frog, x, y - (k - 1) * 18, f.angle, 0.9 * k);
+}
+
+/* ---------- The turtle that likes the log ---------- */
+function turtleLives(dt) {
+  const t = life.turtle; if (!t) return; const sunny = save.time > 0.04 && save.time < 0.6 && weather.rain < 0.15 && weather.storm < 0.2 && warmNow(), [lx, ly, la] = logPoint(0.70), side = 1, sx = lx - Math.sin(la) * 26 * side, sy = ly + Math.cos(la) * 26 * side; t.mode = t.mode || 'swim'; t.next = (t.next === undefined ? 12 : t.next) - dt;
+  if (t.mode === 'swim' || t.mode === 'go') { t.out = false; if (t.mode === 'swim' && sunny && t.next < 0 && inWater(sx, sy, 0.99)) { t.mode = 'go'; t.s = 0; } if (t.mode === 'go') { t.goal = { x: sx, y: sy }; t.s += dt; if (!sunny || t.s > 60) { t.mode = 'swim'; t.next = 20; } if (Math.hypot(sx - t.x, sy - t.y) < 14) { t.mode = 'up'; t.k = 0; t.from = { x: t.x, y: t.y, a: t.angle }; water.drop(t.x, t.y, 9, -0.1); } } else if (!t.goal || Math.hypot(t.goal.x - t.x, t.goal.y - t.y) < 30) t.goal = randomWater(0.8); steer(t, t.goal.x, t.goal.y, t.mode === 'go' ? 17 : 13, t.mode === 'go' ? 1.2 : 0.5, dt); t.z = t.mode === 'go' ? Math.max(0.06, t.z - dt * 0.1) : t.z + (0.38 + 0.3 * Math.sin(life.clock * 0.12) - t.z) * Math.min(1, dt); return; }
+  t.out = true; if (t.mode === 'up') { t.k = Math.min(1, t.k + dt / 3.4); if (t.k >= 1) { t.mode = 'bask'; t.stay = rand(45, 110); } } else if (t.mode === 'bask') { t.k = 1; if ((t.stay -= dt) < 0 || !sunny) t.mode = 'slide'; } else if (t.mode === 'slide') { t.k -= dt / 0.55; if (t.k <= 0) { t.mode = 'swim'; t.out = false; t.next = rand(30, 60); t.x = sx; t.y = sy; t.angle = la + 1.57 * side; t.goal = randomWater(0.7); t.z = 0.2; splash(sx, sy, 0.4); water.drop(sx, sy, 16, -0.3); sound.plop(); return; } }
+  const k = smooth(0, 1, t.k), f = t.mode === 'slide' ? { x: sx, y: sy, a: la + 1.57 * side } : t.from; t.x = lerp(f.x, lx, k); t.y = lerp(f.y, ly, k); t.angle = f.a + angleDiff(f.a, la + (t.mode === 'slide' ? 1.57 * side : 0.35)) * k;
+}
+function drawBasking(c, now) {
+  const t = life.turtle; if (!t || !t.out) return; need('turtle'); const T = art.turtle, z = 0.74, a = t.angle, ca = Math.cos(a), sa = Math.sin(a), at = (p, q) => [t.x + (ca * p - sa * q) * z, t.y + (sa * p + ca * q) * z], crawl = t.mode === 'up' ? Math.sin(t.k * 26) * 0.4 : 0, out = t.mode === 'bask' ? 1.6 + Math.sin(now * 0.35) * 1.2 : 0; c.globalAlpha = 0.5; softShadow(c, t.x + SUN.x * 6, t.y + SUN.y * 6, 38, 30); c.globalAlpha = 1;
+  for (const s of [-1, 1]) { const h = (2.35 + crawl * s) * s, f = (0.62 - crawl * s) * s, [hx, hy] = at(-9.6, 8 * s), [fx, fy] = at(9, 8.4 * s); animal(c, T.hind, hx + Math.cos(a + h) * 5 * z, hy + Math.sin(a + h) * 5 * z, a + h, z, s); animal(c, T.fore, fx + Math.cos(a + f) * 5 * z, fy + Math.sin(a + f) * 5 * z, a + f, z, s); } animal(c, T.head, ...at(15.4 + out, 0), a + Math.sin(now * 0.5) * 0.16, z); animal(c, T.shell, t.x, t.y, a, z);
+}
+function drawBread(c) { if (!wild.bread.length) return; for (const q of wild.bread) if (q.t > 0) { c.globalAlpha = smooth(26, 22, q.t); c.fillStyle = 'rgba(20,40,36,.35)'; c.fillRect(q.x - q.r + 0.7, q.y - q.r + 0.9, q.r * 2, q.r * 2); c.fillStyle = '#e8d5a6'; c.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 1.8); touch(q.x, q.y, 4); } c.globalAlpha = 1; }
+
 /** Extra swimmers for the graphics chip: the giant below. */
 function deepShadow(out) { const v = visit; if (v.kind !== 'shadow' || !v.fish) return; const L = v.fish.len, k = Math.min(smooth(0, 4, v.t), smooth(VISITORS.shadow, VISITORS.shadow - 4, v.t)); out.push({ sprite: v.fish.sprite, x: v.x, y: v.y, angle: v.angle, w: L * SPRITE_W, h: L * SPRITE_H, alpha: 0.46 * k, z: 0.8, flat: true, parts: 18, bend: x => { const u = clamp(0.5 - x / L, 0, 1.15); return Math.sin(clock * 1.9 - u * 3) * L * 0.055 * Math.pow(u, 1.3); } }); }
 function buildVisitorArt(sheet, r) {
@@ -4701,7 +5051,7 @@ function drawSky(c, now) {
   c.globalAlpha = 1;
 }
 
-const life = { schools: [], ducks: [], flies: [], butterflies: [], birds: [], leaves: [], frogs: [], drops: [], bubbles: [], foam: [], turtle: null, raft: [], clock: 0, jumpIn: 5, birdsIn: 9 };
+const life = { trees: [], schools: [], ducks: [], flies: [], butterflies: [], birds: [], leaves: [], frogs: [], drops: [], bubbles: [], foam: [], turtle: null, raft: [], clock: 0, jumpIn: 5, birdsIn: 9 };
 let pads = [];                                         // lily pads, filled in when the scenery is painted
 /* ---------- The river ----------
    A winding line of points from beyond the screen edge, down past two small falls and out into
@@ -4838,46 +5188,9 @@ const eye = (c, x, y, q, iris = '#2a1a0c') => { c.fillStyle = '#0b0d0b'; c.begin
 const studio = { jobs: {}, made: new Set(), half: {} };   // half = started, but not finished
 function make(n, all) { const S = studio, g = S.half[n] || (S.half[n] = S.jobs[n]()); if (g && g.next) do { if (g.next().done) { S.made.add(n); delete S.half[n]; return; } } while (all); else { S.made.add(n); delete S.half[n]; } }
 function need(...names) { for (const n of names) if (!studio.made.has(n)) make(n, true); }
-function studioWork() { const order = atSea() ? ['gulls', 'crab', 'seaTurtle', 'dolphin', 'whale'] : ['turtle', 'birds', 'heron', 'otter', 'deer'], n = order.find(k => !studio.made.has(k)); if (n) make(n, false); return !!n; }
+function studioWork() { const order = atSea() ? ['gulls', 'crab', 'seaTurtle', 'dolphin', 'whale'] : ['turtle', 'birds', 'heron', 'otter', 'deer', 'fisher', 'beaver', 'osprey', 'goose'], n = order.find(k => !studio.made.has(k)); if (n) make(n, false); return !!n; }
 function openStudio() {
   const r = seeded(4711), S = Math.sin, C = Math.cos, J = studio.jobs, HIDE = ['#b8793f', '#a3672f', '#c98f56', '#8d5626'];
-  // ---------- Ducks: a body and a head each, so that they can look around ----------
-  J.ducks = () => {
-  const outline = (c, k = 1) => { c.beginPath(); c.moveTo(-14.6 * k, 0); c.bezierCurveTo(-12 * k, -5.4 * k, -7 * k, -7.7 * k, -1 * k, -7.5 * k); c.bezierCurveTo(5 * k, -7.2 * k, 10 * k, -5 * k, 10.6 * k, 0); c.bezierCurveTo(10 * k, 5 * k, 5 * k, 7.2 * k, -1 * k, 7.5 * k); c.bezierCurveTo(-7 * k, 7.7 * k, -12 * k, 5.4 * k, -14.6 * k, 0); };
-  const duckBody = male => solid(36, 20, 7.5, c => {
-    const tail = male ? '#d9d6cb' : '#8a6a48'; for (let i = 0; i < 9; i++) { const u = (i - 4) / 4; feather(c, -11.4, u * 2.2, Math.PI + u * 0.42, 5.4 - Math.abs(u) * 1.2, 1.7, lum(tail, r() * 10 - 5), male ? '#fbf9f0' : '#d9bb8e', r); }
-    c.fillStyle = male ? '#b9b6ac' : '#7d5c3b'; outline(c); c.fill(); c.save(); outline(c); c.clip();
-    if (male) {                                          // grey flanks with hair-fine waves, a dark rump and a chestnut breast
-      for (let i = 0; i < 70; i++) { const x = -11 + i * 0.27; c.strokeStyle = `rgba(74,74,72,${0.18 + r() * 0.22})`; c.lineWidth = 0.13; c.beginPath(); for (let y = -8; y <= 8; y += 0.8) c.lineTo(x + S(y * 2.1 + i) * 0.2 - y * y * 0.022, y); c.stroke(); }
-      let g = c.createLinearGradient(-14, 0, -7.6, 0); g.addColorStop(0, '#0f1613'); g.addColorStop(0.72, '#18211c'); g.addColorStop(1, 'rgba(24,33,28,0)'); c.fillStyle = g; c.fillRect(-15, -9, 9, 18); for (let i = 0; i < 26; i++) { const y = (r() - 0.5) * 8; feather(c, -8 - r() * 3, y, Math.PI + y * -0.03, 2.6, 1.5, '#17211c', 'rgba(70,110,92,.55)', 0); }
-      for (let x = 4; x < 11; x += 0.95) for (let y = -7; y <= 7; y += 1.15) { const o = 5.0 + Math.abs(y) * 0.12; if (x > o) feather(c, x + r() * 0.5, y + (r() - 0.5) * 0.6, Math.PI + y * 0.05, 2.5, 1.6, lum('#6b3520', r() * 10 - 5), 'rgba(150,92,62,.6)', 0); }
-    } else for (let x = -13; x < 11; x += 1.35) for (let y = -7.6; y <= 7.6; y += 1.5) { const q = lum('#5b3f28', r() * 12 - 6); feather(c, x + r() * 0.6, y + (r() - 0.5) * 0.7, Math.PI + y * 0.035, 3, 1.9, q, '#c39a69', 0); feather(c, x - 0.4, y, Math.PI + y * 0.035, 1.6, 0.8, '#2f1f13', null, 0); }
-    c.restore();
-    for (const s of [-1, 1]) {                           // folded wings: long quills, the shining blue patch, then rows of coverts
-      const base = male ? '#8d8578' : '#6d4f34', rim = male ? '#c4bdae' : '#cda676'; for (let i = 0; i < 6; i++) feather(c, -2.6 - i * 0.3, s * (5.3 - i * 0.62), Math.PI - s * (-0.30 + i * 0.03), 11.6 - i * 0.7, 1.6, lum(base, -10 + i * 2), rim, r, 0.9);
-      c.save(); c.translate(-3.5, s * 5.0); c.rotate(-s * -0.30 + (s > 0 ? 0 : 0)); const g = c.createLinearGradient(-3.4, 0, 2, 0); g.addColorStop(0, '#2b3fae'); g.addColorStop(0.5, '#3f7bd6'); g.addColorStop(1, '#5b3fae'); c.fillStyle = '#f6f4ec'; c.beginPath(); c.roundRect(-4.2, -1.3, 6.6, 2.6, 0.9); c.fill(); c.fillStyle = '#12151c'; c.beginPath(); c.roundRect(-3.7, -1.15, 5.6, 2.3, 0.8); c.fill(); c.fillStyle = g; c.beginPath(); c.roundRect(-3.2, -1.05, 4.6, 2.1, 0.7); c.fill(); c.strokeStyle = 'rgba(170,220,255,.55)'; c.lineWidth = 0.16; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(-2.8 + i, -0.9); c.lineTo(-3.4 + i, 0.9); c.stroke(); } c.restore();
-      for (let row = 0; row < 5; row++) for (let i = 0; i < 5; i++) { const x = -3.4 + row * 1.75, y = s * (1.6 + i * 1.12 + row * 0.02); if (Math.abs(y) < 7.2 - Math.max(0, x) * 0.16) feather(c, x + 1.6, y, Math.PI - s * (-0.12 - i * 0.03), 3.7, 2, lum(base, r() * 9 - 2 + row), rim, r); }
-    }
-    for (let i = 0; i < 16; i++) feather(c, 4.6 - i * 0.85, ((i * 7) % 5 - 2) * 0.62, Math.PI, 4.2, 1.9, lum(male ? '#7d6f5e' : '#5a3f28', r() * 9 - 4), male ? '#a99a86' : '#c79d6c', r);
-    if (male) { c.strokeStyle = '#0d1411'; c.lineWidth = 0.9; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-10.4, s * 0.8); c.bezierCurveTo(-13.4, s * 0.7, -14.8, s * 1.9, -13, s * 2.7); c.stroke(); } c.strokeStyle = '#fbfaf4'; c.lineWidth = 1.25; c.beginPath(); c.moveTo(8.4, -4.2); c.quadraticCurveTo(10.3, 0, 8.4, 4.2); c.stroke(); }
-  }, { puff: 5.6, grain: 1.1 });
-  const duckHead = male => solid(18, 12, 10, c => {      // turns round the neck at the left
-    let g = c.createLinearGradient(3.4, 0, 8.6, 0); g.addColorStop(0, male ? '#c7a227' : '#8a5a2c'); g.addColorStop(0.6, male ? '#ecc94e' : '#d98a3e'); g.addColorStop(1, male ? '#c9a63a' : '#c27232'); c.fillStyle = g; c.beginPath(); c.moveTo(2.6, -1.6); c.bezierCurveTo(4.6, -1.2, 6, -1.75, 7.4, -1.7); c.bezierCurveTo(8.9, -1.4, 8.9, 1.4, 7.4, 1.7); c.bezierCurveTo(6, 1.75, 4.6, 1.2, 2.6, 1.6); c.fill(); c.fillStyle = '#1b1a14'; c.beginPath(); c.ellipse(8.1, 0, 0.45, 0.6, 0, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.ellipse(4.7, s * 0.62, 0.55, 0.2, s * 0.2, 0, TAU); c.fill(); }
-    const head = () => { c.beginPath(); c.moveTo(-7.4, 0); c.bezierCurveTo(-6.6, -2.6, -4, -3.3, -1, -3.35); c.bezierCurveTo(1.8, -3.3, 3.8, -2.2, 3.9, 0); c.bezierCurveTo(3.8, 2.2, 1.8, 3.3, -1, 3.35); c.bezierCurveTo(-4, 3.3, -6.6, 2.6, -7.4, 0); }; c.fillStyle = male ? '#0f4a36' : '#8f6c46'; head(); c.fill(); c.save(); head(); c.clip();
-    if (male) { for (const s of [-1, 1]) { g = c.createRadialGradient(-0.4, s * 1.7, 0.2, -0.6, s * 1.6, 3); g.addColorStop(0, 'rgba(82,232,150,.95)'); g.addColorStop(0.5, 'rgba(26,146,108,.7)'); g.addColorStop(1, 'rgba(20,60,110,0)'); c.fillStyle = g; c.fillRect(-8, -4, 13, 8); } g = c.createRadialGradient(-4.6, 0, 0.2, -4.6, 0, 3); g.addColorStop(0, 'rgba(92,60,170,.6)'); g.addColorStop(1, 'rgba(60,60,170,0)'); c.fillStyle = g; c.fillRect(-8, -4, 8, 8); hairs(c, 260, r, q => { const x = -6.8 + q() * 10, y = (q() - 0.5) * 6.4; return [x, y, Math.PI - y * 0.08]; }, ['#0c3f30', '#1f8a62', '#2fae7c', '#123c4e'], 1.1, 0.3, 0.2); }
-    else { hairs(c, 340, r, q => { const x = -6.8 + q() * 10, y = (q() - 0.5) * 6.4; return [x, y, Math.PI - y * 0.08]; }, ['#a98256', '#7a5836', '#c4a072'], 1, 0.4, 0.22); c.fillStyle = 'rgba(48,30,16,.72)'; c.beginPath(); c.ellipse(-1, 0, 4, 1.15, 0, 0, TAU); c.fill(); c.strokeStyle = 'rgba(48,30,16,.75)'; c.lineWidth = 0.55; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(3.4, s * 1.7); c.quadraticCurveTo(0, s * 2.9, -4, s * 2.3); c.stroke(); } }
-    c.restore(); for (const s of [-1, 1]) eye(c, 1.5, s * 2.55, 0.52, '#3a2412');
-  }, { puff: 4, grain: 0.7, gloss: male ? 0.35 : 0.05 });
-  art.drake = { body: duckBody(true), head: duckHead(true) }; art.hen = { body: duckBody(false), head: duckHead(false) };
-  const down = ['#e8c65a', '#f4dc86', '#d3a83e'];        // ducklings: all fluff
-  art.duckling = { body: solid(20, 14, 10, c => {
-    c.fillStyle = '#d2a840'; c.beginPath(); c.ellipse(0, 0, 6.2, 4.4, 0, 0, TAU); c.fill(); c.beginPath(); c.moveTo(-5, -2); c.lineTo(-8.4, 0); c.lineTo(-5, 2); c.fill(); hairs(c, 900, r, q => { const a = q() * TAU, d = Math.sqrt(q()); return [C(a) * d * 6, S(a) * d * 4.1, Math.PI - S(a) * d * 0.7]; }, down, 0.8, 0.5, 0.2);
-    hairs(c, 520, r, q => { const x = -6.4 + q() * 10.6, y = (q() - 0.5) * 4.6 * Math.sqrt(1 - Math.pow((x + 1.2) / 7, 2) || 0.1); return [x, y || 0, Math.PI]; }, ['#6a4c28', '#7f6038', '#5a4020'], 0.9, 0.8, 0.2); for (const s of [-1, 1]) { hairs(c, 46, r, q => [-2.6 + q() * 1.5, s * (2.1 + q() * 0.8), Math.PI], '#f6e29a', 0.8, 0.8, 0.22); hairs(c, 80, r, q => [-2.6 + q() * 3.8, s * (3 + q() * 0.9), Math.PI - s * 0.2], ['#9a7a40', '#7f6038'], 0.9, 0.7, 0.2); }
-  }, { puff: 4.4, grain: 0.5 }), head: solid(12, 9, 13, c => {
-    c.fillStyle = '#8a7a62'; c.beginPath(); c.moveTo(1.6, -0.9); c.quadraticCurveTo(4.6, -1.2, 5, 0); c.quadraticCurveTo(4.6, 1.2, 1.6, 0.9); c.fill(); c.fillStyle = '#e4c052'; c.beginPath(); c.ellipse(-0.6, 0, 3.1, 2.75, 0, 0, TAU); c.fill(); hairs(c, 420, r, q => { const a = q() * TAU, d = Math.sqrt(q()); return [-0.6 + C(a) * d * 3, S(a) * d * 2.6, Math.PI - S(a) * d]; }, down, 0.9, 0.8, 0.18); hairs(c, 170, r, q => [-3 + q() * 4.6, (q() - 0.5) * 1.7, Math.PI], ['#5a4020', '#6f5230'], 0.9, 0.6, 0.2); c.strokeStyle = 'rgba(70,46,20,.8)'; c.lineWidth = 0.32; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(2, s * 1); c.lineTo(-2.4, s * 2.1); c.stroke(); eye(c, 0.7, s * 2, 0.42, '#1c120a'); }
-  }, { puff: 3.4, grain: 0.45 }) };
-  };
-
   // ---------- Turtles: a shell of scutes, limbs that paddle. Drawn in 8 steps of the stroke ----------
   const plates = sea => { const L = [], x0 = sea ? 13 : 12.4; for (let i = 0; i < 5; i++) { const x = x0 - 3.4 - i * 4.9, w = (sea ? [4.2, 5, 5, 4.4, 3.2] : [4.4, 5, 5.2, 5, 4.2])[i], n = 2.7; L.push([[x + n, -w * 0.52], [x + n + 0.5, 0], [x + n, w * 0.52], [x - n * 0.1, w * 0.78], [x - n, w * 0.52], [x - n, -w * 0.52], [x - n * 0.1, -w * 0.78]]); } for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = x0 - 1.4 - i * 5.1 - 1.6, out = (sea ? [9.4, 10.6, 9.4, 6.4] : [9, 10.4, 10.3, 8.4])[i], q = [2.6, 3.7, 3.8, 3.2][i]; L.push([[x + 2.4, s * q * 0.86], [x + 2.6, s * out * 0.93], [x - 2.4, s * out * (i === 3 ? 0.82 : 1)], [x - 2.5, s * q * 0.92], [x, s * q * 1.12]]); } return L; };
   const shell = sea => solid(38, 32, 8, c => {
@@ -4897,17 +5210,6 @@ function openStudio() {
   J.turtle = () => { art.turtle = { shell: shell(false), head: turtleHead(false), fore: foot, hind: foot }; }; J.seaTurtle = () => { art.seaTurtle = { shell: shell(true), head: turtleHead(true), fore: seaFore, hind: seaHind }; };
 
   // ---------- Frog: a leopard frog on its pad ----------
-  J.frog = () => {
-  art.frog = solid(20, 18, 11, c => {
-    const leg = (pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...pts[0]); for (const p of pts.slice(1)) c.lineTo(...p); c.stroke(); };
-    for (const s of [-1, 1]) { for (const [a, l] of [[-0.5, 2.5], [-0.1, 3], [0.3, 2.9], [0.7, 2.2]]) { c.strokeStyle = '#6c9440'; c.lineWidth = 0.42; c.beginPath(); c.moveTo(-1.4, s * 6.6); c.lineTo(-1.4 + C(a) * l, s * (6.6 + S(a) * l * 0.6)); c.stroke(); } leg([[-1.4, s * 6.5], [-6.3, s * 4.6]], 1.5, '#5f8a36'); leg([[-6.3, s * 4.7], [0.4, s * 4.4]], 2.6, '#6c9a3e'); for (let i = 0; i < 4; i++) { c.fillStyle = 'rgba(38,58,20,.85)'; c.beginPath(); c.ellipse(-5 + i * 1.5, s * 4.9, 0.42, 1.05, 0.2, 0, TAU); c.fill(); }
-      leg([[3, s * 2.4], [4.1, s * 4.6], [5.6, s * 4.9]], 1.15, '#7aa647'); for (const a of [-0.6, 0, 0.6]) { c.strokeStyle = '#86b050'; c.lineWidth = 0.38; c.beginPath(); c.moveTo(5.5, s * 4.9); c.lineTo(5.5 + C(a) * 1.7, s * (4.9 + S(a) * 1.5)); c.stroke(); } }
-    const body = () => { c.beginPath(); c.moveTo(7.4, 0); c.bezierCurveTo(7, -2.6, 4.6, -3.5, 2.6, -3.3); c.bezierCurveTo(0, -4.5, -4.4, -3.7, -6.6, 0); c.bezierCurveTo(-4.4, 3.7, 0, 4.5, 2.6, 3.3); c.bezierCurveTo(4.6, 3.5, 7, 2.6, 7.4, 0); }; let g = c.createRadialGradient(0, 0, 0.5, 0, 0, 7); g.addColorStop(0, '#9ccb52'); g.addColorStop(1, '#5a8a34'); c.fillStyle = g; body(); c.fill(); c.save(); body(); c.clip(); for (let i = 0; i < 260; i++) { c.fillStyle = tint('#8abb48', 0, 0, r() * 26 - 13, 0.5); c.beginPath(); c.arc(-6.6 + r() * 14, (r() - 0.5) * 8, 0.12 + r() * 0.2, 0, TAU); c.fill(); }
-    for (const [x, y, q] of [[-4, -1, 0.8], [-3.6, 1.2, 0.75], [-1.6, -2.6, 0.9], [-1.4, 0.2, 0.95], [-1.2, 2.7, 0.85], [1, -1.2, 0.85], [1.2, 1.4, 0.9], [3.4, 0.1, 0.75], [5.4, -0.9, 0.45], [5.5, 1, 0.45]]) { c.fillStyle = '#d3e39a'; c.beginPath(); blob(c, x, y, q * 1.28, q * 1.05, r); c.fill(); c.fillStyle = '#2e4418'; c.beginPath(); blob(c, x, y, q, q * 0.8, r); c.fill(); } c.strokeStyle = '#d9c76a'; c.lineWidth = 0.42; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(3.4, s * 2.3); c.quadraticCurveTo(-1, s * 3.1, -5.4, s * 1.2); c.stroke(); } c.restore();
-    for (const s of [-1, 1]) { c.fillStyle = '#87b548'; c.beginPath(); c.arc(4.1, s * 2.4, 1.35, 0, TAU); c.fill(); eye(c, 4.4, s * 2.6, 0.82, '#e2b83c'); c.fillStyle = '#26380f'; c.beginPath(); c.arc(6.9, s * 0.5, 0.14, 0, TAU); c.fill(); }
-  }, { puff: 3.8, grain: 0.5, gloss: 0.30 });
-  };
-
   // ---------- Dragonflies: glass wings with veins ----------
   J.flies = () => {
   art.dragonflies = {}; for (const hue of [196, 210, 150, 12, 190]) art.dragonflies[hue] = [-0.16, 0.2].map(flap => { const k = 11, cv = makeCanvas(26 * k, 24 * k), d = cv.getContext('2d'); d.scale(k, k); d.translate(13, 12); d.lineCap = 'round';
@@ -4937,47 +5239,92 @@ function openStudio() {
     for (let i = 0; i < 9; i++) { const u = (i - 4) / 4; feather(c, -7.6, u * 1.6, Math.PI + u * 0.34, 4.8, 1.6, '#1b1814', null, 0); } c.fillStyle = '#f4f1e8'; c.beginPath(); c.ellipse(-7.6, 0, 2, 2.4, 0, 0, TAU); c.fill(); oval(c, -0.4, 0, 8, 3.6, '#8a7660'); for (let i = 0; i < 30; i++) feather(c, 5 - i * 0.38, ((i * 5) % 9 - 4) * 0.62, Math.PI, 3, 1.7, lum('#7a6650', r() * 7 - 3), 'rgba(214,198,170,.65)', 0); const g = c.createLinearGradient(5, 0, 9.4, 0); g.addColorStop(0, '#cbb99c'); g.addColorStop(1, '#17140f'); c.fillStyle = g; c.beginPath(); c.moveTo(5, -2.5); c.quadraticCurveTo(8, -1.4, 14, -1.15); c.lineTo(14, 1.15); c.quadraticCurveTo(8, 1.4, 5, 2.5); c.fill(); oval(c, 14.8, 0, 2, 1.45, '#17140f'); c.fillStyle = '#f6f3ea'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(14.4, s * 1.05, 0.95, 0.45, s * 0.2, 0, TAU); c.fill(); } c.fillStyle = '#0e0c0a'; c.beginPath(); c.moveTo(16.2, -0.7); c.lineTo(18.6, 0); c.lineTo(16.2, 0.7); c.fill(); }); art.birdShades = shadeOf(art.birds); };
   const shadeOf = list => list.map(q => { const cv = makeCanvas(q.width / 3, q.height / 3), d = cv.getContext('2d'); d.drawImage(q, 0, 0, cv.width, cv.height); d.globalCompositeOperation = 'source-in'; d.fillStyle = '#05171c'; d.fillRect(0, 0, cv.width, cv.height); cv.unit = q.unit; return cv; });
 
-  // ---------- Heron ----------
+  // ================= Animals of the lake, drawn after photographs taken from above =================
+  /** A smooth outline, the same on both sides: a list of [place along the body, half the width there], nose first */
+  const pod = (c, P) => { const A = [...P.map(([x, w]) => [x, -w]), ...P.slice().reverse().map(([x, w]) => [x, w])], n = A.length, mid = i => [(A[i % n][0] + A[(i + 1) % n][0]) / 2, (A[i % n][1] + A[(i + 1) % n][1]) / 2]; c.beginPath(); c.moveTo(...mid(n - 1)); for (let i = 0; i < n; i++) c.quadraticCurveTo(...A[i], ...mid(i)); c.closePath(); };
+  /** Rows of soft feathers from the tail forward, each a dark heart with a paler edge */
+  const plume = (c, x0, x1, step, half, len, wide, col, rim, wob = 7) => { let k = 0; for (let x = x0; x <= x1; x += step, k++) for (let y = -half + (k % 2) * wide * 0.8; y <= half; y += wide * 1.6) { const px = x + (r() - 0.5) * step * 0.5, py = y + (r() - 0.5) * wide * 0.5, a = -y * 0.022; c.fillStyle = tint(rim, 0, 0, r() * wob - wob / 2, 0.62); c.beginPath(); c.ellipse(px, py, len, wide, a, 0, TAU); c.fill(); c.fillStyle = tint(col, 0, 0, r() * wob - wob / 2, 0.86); c.beginPath(); c.ellipse(px + len * 0.26, py, len * 0.88, wide * 0.76, a, 0, TAU); c.fill(); } };
+  const fur = (c, n, x0, x1, half, cols, len = 1.6, w = 0.26) => hairs(c, n, r, q => { const y = (q() - 0.5) * 2 * half; return [x0 + q() * (x1 - x0), y, Math.PI + y * 0.03]; }, cols, len, 0.3, w);
+  const glow = (c, x, y, a, b, col, k) => { c.save(); c.translate(x, y); c.scale(1, b / a); const g = c.createRadialGradient(0, 0, 0, 0, 0, a); g.addColorStop(0, tint(col, 0, 0, 0, k)); g.addColorStop(1, tint(col, 0, 0, 0, 0)); c.fillStyle = g; c.beginPath(); c.arc(0, 0, a, 0, TAU); c.fill(); c.restore(); };
+  const beadEye = (c, x, y, q) => { c.fillStyle = '#0c0b09'; c.beginPath(); c.arc(x, y, q, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(x - q * 0.3, y - q * 0.3, q * 0.28, 0, TAU); c.fill(); };
+
+  J.ducks = () => {
+  const body = male => solid(36, 20, 8, c => {
+    const out = [[11.2, 0.2], [10.6, 3.4], [7, 6.3], [1, 7.3], [-5, 6.3], [-10, 3.7], [-14, 1.9], [-16.4, 0.3]];
+    for (let i = 0; i < 7; i++) { const u = (i - 3) / 3; feather(c, -11.5, u * 1.9, Math.PI + u * 0.30, 5.2 - Math.abs(u) * 1.3, 1.6, male ? '#d8d4c8' : '#86694a', null, 0); }
+    c.fillStyle = male ? '#c3c0b6' : '#84654a'; pod(c, out); c.fill(); c.save(); pod(c, out); c.clip();
+    if (male) {
+      for (let i = 0; i < 420; i++) { const x = -12 + r() * 18, y = (r() - 0.5) * 15; c.strokeStyle = `rgba(92,92,88,${0.10 + r() * 0.14})`; c.lineWidth = 0.22; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 0.5, y + 1.3); c.stroke(); }
+      let g = c.createLinearGradient(4.4, 0, 7.4, 0); g.addColorStop(0, 'rgba(94,52,34,0)'); g.addColorStop(1, '#5c3322'); c.fillStyle = g; c.fillRect(4, -9, 9, 18); fur(c, 90, 6, 12, 6, ['#6b3d29', '#4b2819'], 1, 0.3);
+      g = c.createLinearGradient(-9, 0, -11.4, 0); g.addColorStop(0, 'rgba(24,28,26,0)'); g.addColorStop(1, '#1a1e1c'); c.fillStyle = g; c.fillRect(-13.6, -9, 5, 18); glow(c, -14.5, 0, 2.4, 1.8, '#dcd9cf', 0.8);
+    } else plume(c, -14, 10.5, 1.7, 7, 1.75, 1.05, '#4c3626', '#ad8c63', 9);
+    c.restore();
+    // folded wings, their tips crossing over the rump
+    for (const s of [-1, 1]) { const w = () => { c.beginPath(); c.moveTo(6.6, s * 2.4); c.bezierCurveTo(4.4, s * 6.2, -1.6, s * 7.1, -6.4, s * 4.4); c.quadraticCurveTo(-10.6, s * 2.2, -13.2, s * -0.5); c.quadraticCurveTo(-8, s * 0.2, -3.6, s * 0.7); c.quadraticCurveTo(2.6, s * 0.6, 6.6, s * 2.4); c.closePath(); };
+      c.save(); c.translate(-0.3, s * 0.45); c.fillStyle = 'rgba(20,18,14,.34)'; w(); c.fill(); c.restore(); c.fillStyle = male ? '#8b8276' : '#6e5339'; w(); c.fill(); c.save(); w(); c.clip(); plume(c, -8, 7, 1.7, 7, 1.9, 1.05, male ? '#7f766a' : '#543d2a', male ? '#a69d8f' : '#a88860', 6);
+      for (let i = 0; i < 6; i++) { c.strokeStyle = tint(male ? '#4b443b' : '#3c2c1f', 0, 0, r() * 5, 0.8); c.lineWidth = 0.75; c.beginPath(); c.moveTo(-3.4 - i * 0.4, s * (4.6 - i * 0.62)); c.quadraticCurveTo(-8, s * (3.8 - i * 0.6), -13, s * (0.1 - i * 0.12)); c.stroke(); }
+      c.restore(); c.strokeStyle = '#e9e6dc'; c.lineWidth = 1.05; c.beginPath(); c.moveTo(-3.4, s * 5.75); c.lineTo(-6.6, s * 4.25); c.stroke(); c.strokeStyle = '#33508c'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-3.7, s * 5.6); c.lineTo(-6.3, s * 4.4); c.stroke(); }
+    plume(c, -3, 6, 1.6, 1.6, 1.9, 1.0, male ? '#6f6558' : '#4a3525', male ? '#93897a' : '#97774f', 5);
+    if (male) { c.strokeStyle = '#efece2'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(8.9, -3.6); c.quadraticCurveTo(10.5, 0, 8.9, 3.6); c.stroke(); c.strokeStyle = '#141815'; c.lineWidth = 0.75; c.beginPath(); c.moveTo(-12, 0.3); c.quadraticCurveTo(-14, 0.2, -13.7, 1.4); c.stroke(); }
+  }, { puff: 6, grain: 0.7 });
+  const head = male => solid(18, 12, 11, c => {              // turns round the neck at the left
+    let g = c.createLinearGradient(2.4, 0, 8.6, 0); g.addColorStop(0, male ? '#a8963c' : '#8a6136'); g.addColorStop(1, male ? '#c2b04c' : '#b57a40'); c.fillStyle = g; c.beginPath(); c.moveTo(2, -1.35); c.bezierCurveTo(4.4, -1, 6, -1.35, 7.3, -1.35); c.bezierCurveTo(8.7, -1.1, 8.7, 1.1, 7.3, 1.35); c.bezierCurveTo(6, 1.35, 4.4, 1, 2, 1.35); c.fill(); if (!male) glow(c, 5, 0, 2.6, 0.9, '#33241a', 0.6); c.fillStyle = '#26221a'; c.beginPath(); c.ellipse(8.1, 0, 0.35, 0.5, 0, 0, TAU); c.fill();
+    const H = [[3.4, 0.2], [3.1, 1.9], [0.8, 3], [-2.4, 3], [-5.4, 2.5], [-7.6, 1.9], [-7.8, 0.2]]; c.fillStyle = male ? '#173d30' : '#8d7152'; pod(c, H); c.fill(); c.save(); pod(c, H); c.clip();
+    if (male) { fur(c, 240, -7.4, 3.4, 3, ['#12332a', '#1d4d3b', '#24604a'], 1, 0.26); for (const s of [-1, 1]) glow(c, -0.6, s * 1.5, 3, 1.1, '#4d9c78', 0.55); } else { fur(c, 300, -7.4, 3.4, 3, ['#a08361', '#7a5f42', '#b59a74'], 0.9, 0.24); glow(c, -1.4, 0, 5, 1.3, '#38291c', 0.8); for (const s of [-1, 1]) { c.strokeStyle = 'rgba(48,34,22,.7)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(3, s * 1.5); c.quadraticCurveTo(0, s * 2.5, -4, s * 2.1); c.stroke(); } }
+    c.restore(); for (const s of [-1, 1]) beadEye(c, 1.3, s * 2.35, 0.42);
+  }, { puff: 4, grain: 0.5, gloss: male ? 0.16 : 0.03 });
+  art.drake = { body: body(true), head: head(true) }; art.hen = { body: body(false), head: head(false) };
+  // Ducklings: dark backs with yellow patches, the way mallard chicks really look
+  art.duckling = { body: solid(20, 14, 11, c => { const B = [[5.8, 0.2], [5.4, 2.4], [2, 4], [-2.4, 3.9], [-5.6, 2.1], [-7.8, 0.2]]; c.fillStyle = '#c0a258'; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); fur(c, 500, -8, 6, 4.4, ['#c9ad62', '#b39450', '#d8c07c'], 0.8, 0.24); glow(c, -1.4, 0, 7.6, 3.1, '#4b3a24', 0.95); fur(c, 420, -7.4, 5, 2.6, ['#56432a', '#463520', '#6a5535'], 0.9, 0.22); for (const s of [-1, 1]) { glow(c, -4.4, s * 1.7, 1.3, 0.9, '#dcc682', 0.95); glow(c, 1.4, s * 2.5, 1.5, 0.8, '#d2b970', 0.8); } c.restore(); }, { puff: 4.6, grain: 0.4 }),
+    head: solid(12, 9, 13, c => { c.fillStyle = '#5f5546'; c.beginPath(); c.moveTo(1.6, -0.85); c.quadraticCurveTo(4.4, -1, 4.7, 0); c.quadraticCurveTo(4.4, 1, 1.6, 0.85); c.fill(); const H = [[2.5, 0.2], [2, 2.2], [-0.8, 2.9], [-3.2, 2.1], [-3.9, 0.2]]; c.fillStyle = '#cbb068'; pod(c, H); c.fill(); c.save(); pod(c, H); c.clip(); fur(c, 260, -4, 2.6, 2.8, ['#d6bd78', '#bfa257'], 0.7, 0.2); glow(c, -0.8, 0, 3.6, 1.15, '#48381f', 0.95); c.restore(); c.strokeStyle = 'rgba(66,48,26,.7)'; c.lineWidth = 0.3; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(2, s * 0.9); c.lineTo(-2.2, s * 1.8); c.stroke(); beadEye(c, 0.7, s * 1.75, 0.36); } }, { puff: 3.4, grain: 0.3 }) };
+  for (const [k, q, cov, tip] of [['duckWing', '#6d655a', '#8a8175', '#453e36']]) art[k] = solid(34, 40, 8, c => { c.translate(-2, -19); wing(c, 0.5, { root: [6, 1], arm: 12.5, hand: 18, quill: 9.6, quillCol: q, covert: cov, rim: 'rgba(190,180,164,.28)', tip }); c.strokeStyle = '#33508c'; c.lineWidth = 2; c.beginPath(); c.moveTo(-1.4, 4.4); c.lineTo(-0.4, 11.4); c.stroke(); c.strokeStyle = 'rgba(238,236,228,.8)'; c.lineWidth = 0.6; for (const o of [-1.5, 1.4]) { c.beginPath(); c.moveTo(-1.4 + o, 4.4); c.lineTo(-0.4 + o, 11.4); c.stroke(); } }, { puff: 2.2, grain: 0.7, side: false });
+  };
+
+  // ---------- Canada geese on the water ----------
+  J.goose = () => {
+  art.goose = { body: solid(50, 28, 7, c => { const B = [[16, 0.3], [15, 4.6], [10, 8.6], [2, 10], [-7, 8.6], [-14, 5], [-20, 2], [-22.4, 0.3]]; c.fillStyle = '#2a2520'; pod(c, [[-14, 2.6], [-22, 2.6], [-24.4, 0.4]]); c.fill(); c.fillStyle = '#8d7a62'; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); glow(c, 13, 0, 8, 9, '#c9bba2', 0.9); plume(c, -18, 13, 2.4, 10, 2.5, 1.5, '#6f5d49', '#ae9a7c', 6); glow(c, -17.6, 0, 3, 4, '#e9e5da', 0.95); c.restore();
+    for (const s of [-1, 1]) { const w = () => { c.beginPath(); c.moveTo(9.5, s * 3); c.bezierCurveTo(6, s * 8.8, -3, s * 9.8, -9.5, s * 6); c.quadraticCurveTo(-15, s * 3, -20, s * -0.4); c.quadraticCurveTo(-10, s * 0.4, -4, s * 0.8); c.quadraticCurveTo(4, s * 0.8, 9.5, s * 3); c.closePath(); }; c.save(); c.translate(-0.4, s * 0.6); c.fillStyle = 'rgba(20,16,12,.32)'; w(); c.fill(); c.restore(); c.fillStyle = '#75634e'; w(); c.fill(); c.save(); w(); c.clip(); plume(c, -13, 10, 2.4, 10, 2.8, 1.5, '#675540', '#a08c6f', 6); for (let i = 0; i < 6; i++) { c.strokeStyle = tint('#3b3127', 0, 0, r() * 5, 0.8); c.lineWidth = 1; c.beginPath(); c.moveTo(-6 - i * 0.6, s * (6.2 - i * 0.9)); c.quadraticCurveTo(-12, s * (4.8 - i * 0.8), -19.6, s * (0.2 - i * 0.12)); c.stroke(); } c.restore(); } plume(c, -5, 9, 2.2, 2, 2.6, 1.4, '#5d4c39', '#93805f', 5); }, { puff: 8, grain: 0.6 }),
+    head: solid(20, 12, 11, c => { c.fillStyle = '#1c1a18'; pod(c, [[9.4, 0.2], [8.8, 0.9], [5, 1.5], [3.6, 2.3], [0, 2.9], [-3.4, 2.4], [-6, 1.9], [-6.6, 0.3]]); c.fill(); for (const s of [-1, 1]) { c.fillStyle = '#e8e4da'; c.beginPath(); c.ellipse(-0.6, s * 2.1, 1.9, 0.75, s * 0.18, 0, TAU); c.fill(); beadEye(c, 2.6, s * 1.9, 0.34); } glow(c, 0, 0, 3.4, 1, '#4a4642', 0.5); }, { puff: 3.6, grain: 0.3, gloss: 0.08 }) };
+  };
+
+  // ---------- Frog: moss and mud, not lime ----------
+  J.frog = () => {
+  const B = [[7.6, 0.4], [6.6, 2.1], [4, 3.2], [1.4, 3.4], [-2, 4], [-5, 2.9], [-7, 0.4]], skin = ['#6f7c3e', '#5d6a33', '#7f8a4a'], limb = (c, pts, w, col) => { for (const [k, q] of [[1.35, -13], [1, 0]]) { c.strokeStyle = lum(col, q); c.lineWidth = w * k; c.beginPath(); c.moveTo(...pts[0]); for (const p of pts.slice(1)) c.lineTo(...p); c.stroke(); } }, toes = (c, x, y, a, l, w) => { c.strokeStyle = '#66723a'; c.lineWidth = w; for (const o of [-0.5, 0, 0.5]) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + C(a + o) * l, y + S(a + o) * l); c.stroke(); } };
+  const trunk = c => { c.fillStyle = '#69763a'; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); for (let i = 0; i < 260; i++) { c.fillStyle = tint(skin[i % 3], 0, 0, r() * 12 - 6, 0.5); c.beginPath(); c.arc(-7 + r() * 15, (r() - 0.5) * 8, 0.2 + r() * 0.5, 0, TAU); c.fill(); } for (const [x, y, q] of [[-4.4, -0.9, 0.7], [-3.4, 1.4, 0.8], [-1.6, -1.6, 0.85], [-0.6, 0.9, 0.8], [1.6, -0.8, 0.7], [2.4, 1.2, 0.6], [-2, 3, 0.6], [0.4, -3, 0.6]]) { glow(c, x, y, q * 1.7, q * 1.4, '#a4aa66', 0.5); c.fillStyle = 'rgba(44,50,22,.85)'; c.beginPath(); blob(c, x, y, q, q * 0.75, r); c.fill(); } for (const s of [-1, 1]) { c.strokeStyle = 'rgba(178,162,96,.8)'; c.lineWidth = 0.45; c.beginPath(); c.moveTo(4.4, s * 2.2); c.quadraticCurveTo(-1, s * 2.9, -5.6, s * 1.3); c.stroke(); } c.restore(); for (const s of [-1, 1]) { c.fillStyle = '#7a8745'; c.beginPath(); c.arc(4.6, s * 2.25, 1.05, 0, TAU); c.fill(); c.fillStyle = '#b99a48'; c.beginPath(); c.arc(4.8, s * 2.5, 0.68, 0, TAU); c.fill(); c.fillStyle = '#0c0b08'; c.beginPath(); c.ellipse(4.8, s * 2.5, 0.52, 0.3, 0, 0, TAU); c.fill(); } }, wet = { puff: 3.8, grain: 0.5, gloss: 0.2 };
+  art.frog = solid(20, 18, 11, c => { for (const s of [-1, 1]) { toes(c, -1.6, s * 6.6, s * 0.35, 3, 0.4); limb(c, [[-1.6, s * 6.4], [-6.4, s * 4.2]], 1.3, '#606d35'); limb(c, [[-6.4, s * 4.2], [0.2, s * 4.3]], 2.4, '#6a773a'); for (let i = 0; i < 3; i++) { c.fillStyle = 'rgba(44,50,22,.7)'; c.beginPath(); c.ellipse(-4.6 + i * 1.8, s * 4.6, 0.4, 0.95, 0.2, 0, TAU); c.fill(); } limb(c, [[3, s * 2.4], [4, s * 4.5], [5.6, s * 4.9]], 1, '#6a773a'); toes(c, 5.6, s * 4.9, s * 0.2, 1.6, 0.34); } trunk(c); }, wet);
+  art.frogLeap = solid(34, 16, 11, c => { for (const s of [-1, 1]) { limb(c, [[-5, s * 2], [-9.6, s * 3.1], [-14, s * 2.2]], 1.7, '#6a773a'); toes(c, -14, s * 2.2, Math.PI + s * 0.1, 2.6, 0.4); limb(c, [[3, s * 2.4], [1, s * 4.6]], 1, '#6a773a'); } trunk(c); }, wet);
+  };
+
+  // ---------- Heron: slate back, long legs, and a neck that folds into an S ----------
   J.heron = function* () {
-  art.heron = solid(44, 24, 9, c => {
-    for (let i = 0; i < 9; i++) { const u = (i - 4) / 4; feather(c, -12, u * 2, Math.PI + u * 0.16, 7.6, 2, '#6b7c88', '#94a5af', r); } c.fillStyle = '#8b9ca6'; c.beginPath(); c.moveTo(14, 0); c.bezierCurveTo(12, -5.6, 5, -8.2, -2, -7.4); c.bezierCurveTo(-9, -6.6, -14, -3, -17, 0); c.bezierCurveTo(-14, 3, -9, 6.6, -2, 7.4); c.bezierCurveTo(5, 8.2, 12, 5.6, 14, 0); c.fill();
-    for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) feather(c, -1 - i * 0.5, s * (6 - i * 0.7), Math.PI + s * (0.26 - i * 0.03), 14 - i * 0.8, 2, lum('#39464f', i * 3), '#75868f', r, 0.9); for (let row = 0; row < 6; row++) for (let i = 0; i < 5; i++) feather(c, -5 + row * 2.6, s * (0.9 + i * 1.45 - Math.max(0, row - 3) * 0.24 * i), Math.PI + s * (0.05 + i * 0.03), 4.6, 2.4, lum('#8296a1', r() * 8 - 2 + row), '#b9c8cf', r); c.fillStyle = '#1c2429'; c.beginPath(); c.ellipse(8.6, s * 5.1, 3.4, 1.4, s * -0.42, 0, TAU); c.fill(); hairs(c, 26, r, q => [9 - q() * 10, s * (1 + q() * 4.4), Math.PI + s * 0.1], ['#c9d6dc', '#aebdc5'], 7, 0.12, 0.26); }
-  }, { puff: 6, grain: 1 });
-  yield; art.heronHead = solid(26, 9, 14, c => {                // the crown at the left, the dagger of a bill to the right
-    let g = c.createLinearGradient(0, -1, 0, 1); g.addColorStop(0, '#b9802a'); g.addColorStop(0.45, '#f2c65c'); g.addColorStop(1, '#a86f22'); c.fillStyle = g; c.beginPath(); c.moveTo(-0.6, -1.15); c.quadraticCurveTo(6, -0.75, 12.4, 0); c.quadraticCurveTo(6, 0.75, -0.6, 1.15); c.fill(); c.strokeStyle = 'rgba(80,48,10,.6)'; c.lineWidth = 0.14; c.beginPath(); c.moveTo(0, 0); c.lineTo(11.6, 0); c.stroke(); c.fillStyle = '#eef1ec'; c.beginPath(); c.moveTo(1.4, 0); c.bezierCurveTo(0.6, -2.2, -3.6, -2.7, -6.4, -1.8); c.lineTo(-6.4, 1.8); c.bezierCurveTo(-3.6, 2.7, 0.6, 2.2, 1.4, 0); c.fill(); hairs(c, 90, r, q => [-6 + q() * 6, (q() - 0.5) * 3.8, Math.PI], ['#f6f7f2', '#d6dcd8'], 1.2, 0.3, 0.2);
-    c.fillStyle = '#141b20'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-0.6, s * 1.5); c.quadraticCurveTo(-4, s * 2.6, -7, s * 1.7); c.quadraticCurveTo(-10, s * 1.7, -12.6, s * 2.8); c.quadraticCurveTo(-9.4, s * 0.8, -5, s * 0.9); c.closePath(); c.fill(); eye(c, -1.1, s * 1.65, 0.42, '#f3d24a'); }
-  }, { puff: 2.8, grain: 0.7 });
-  yield; art.heronWing = solid(34, 48, 7, c => { c.translate(0, -23); wing(c, 0.5, { root: [6, 1], arm: 17, hand: 21, quill: 13, quillCol: '#323d45', covert: '#8397a2', rim: 'rgba(180,198,206,.55)', tip: '#222b31' }); }, { puff: 2.4, grain: 1, side: false });
+  art.heron = solid(44, 24, 9, c => { const B = [[14, 0.4], [12, 4], [6, 6.6], [-1, 6.9], [-8, 5], [-14, 2.4], [-19, 1.6], [-20.4, 0.3]]; c.fillStyle = '#6f7f8a'; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); plume(c, -19, 13, 2.2, 7, 2.6, 1.3, '#657580', '#8c9ca6', 5); glow(c, 13, 0, 5, 5, '#b9c3c6', 0.7); c.restore();
+    for (const s of [-1, 1]) { const w = () => { c.beginPath(); c.moveTo(9.6, s * 1.8); c.bezierCurveTo(7, s * 7, -2, s * 8, -8.6, s * 4.6); c.quadraticCurveTo(-13, s * 2.4, -16.4, s * -0.2); c.quadraticCurveTo(-6, s * 0.6, -1, s * 0.7); c.quadraticCurveTo(5, s * 0.6, 9.6, s * 1.8); c.closePath(); }; c.save(); c.translate(-0.4, s * 0.5); c.fillStyle = 'rgba(16,22,28,.32)'; w(); c.fill(); c.restore(); c.fillStyle = '#71828d'; w(); c.fill(); c.save(); w(); c.clip(); plume(c, -11, 10, 2.1, 8, 2.6, 1.25, '#697a86', '#93a3ac', 5); for (let i = 0; i < 6; i++) { c.strokeStyle = tint('#39444c', 0, 0, r() * 5, 0.85); c.lineWidth = 0.9; c.beginPath(); c.moveTo(-4 - i * 0.5, s * (5.4 - i * 0.8)); c.quadraticCurveTo(-10, s * (4 - i * 0.7), -16, s * (0.2 - i * 0.12)); c.stroke(); } c.restore(); glow(c, 9, s * 4.8, 2.6, 1.1, '#232b31', 0.9); } for (let i = 0; i < 16; i++) { c.strokeStyle = tint('#b3bfc5', 0, 0, r() * 8 - 4, 0.6); c.lineWidth = 0.3; const y = (r() - 0.5) * 7, x = 4 - r() * 8; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x - 3, y * 1.05, x - 6, y * 0.9); c.stroke(); } }, { puff: 6, grain: 0.7 });
+  yield; art.heronHead = solid(26, 9, 14, c => { let g = c.createLinearGradient(0, -1, 0, 1); g.addColorStop(0, '#8f7434'); g.addColorStop(0.5, '#c5a758'); g.addColorStop(1, '#85682c'); c.fillStyle = g; c.beginPath(); c.moveTo(-0.6, -0.95); c.quadraticCurveTo(6, -0.6, 12, 0); c.quadraticCurveTo(6, 0.6, -0.6, 0.95); c.fill(); c.fillStyle = '#d9dcd6'; pod(c, [[1.4, 0.3], [0.6, 1.6], [-3, 2.1], [-6.4, 1.6], [-7, 0.2]]); c.fill(); fur(c, 70, -6, 0.6, 1.9, ['#e4e6e0', '#c4c9c4'], 1.1, 0.2); c.fillStyle = '#1d252b'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-0.6, s * 1.1); c.quadraticCurveTo(-4, s * 2.1, -7, s * 1.4); c.quadraticCurveTo(-9.4, s * 1.1, -11.6, s * 1.7); c.quadraticCurveTo(-9, s * 0.6, -5, s * 0.6); c.closePath(); c.fill(); c.fillStyle = '#c9b14e'; c.beginPath(); c.arc(-1, s * 1.4, 0.34, 0, TAU); c.fill(); c.fillStyle = '#0c0b09'; c.beginPath(); c.arc(-1, s * 1.4, 0.2, 0, TAU); c.fill(); c.fillStyle = '#1d252b'; } }, { puff: 2.8, grain: 0.5 });
+  yield; art.heronWing = solid(34, 48, 8, c => { c.translate(0, -23); wing(c, 0.5, { root: [6, 1], arm: 17, hand: 21, quill: 13, quillCol: '#3d4952', covert: '#74858f', rim: 'rgba(150,168,178,.22)', tip: '#2b343a' }); }, { puff: 2.6, grain: 0.7, side: false });
   };
 
-  // ---------- Deer ----------
+  // ---------- Deer: a doe, a spotted fawn, and in autumn a buck. Red-brown in summer, grey-brown in winter ----------
   J.deer = function* () {
-  art.deer = solid(58, 30, 8, c => {
-    const body = () => { c.beginPath(); c.moveTo(23, 0); c.bezierCurveTo(22, -5.4, 17, -8.8, 11.6, -8.4); c.bezierCurveTo(5, -7.6, 1, -7.8, -4, -9); c.bezierCurveTo(-12, -10.8, -20.6, -9, -23, -2.6); c.quadraticCurveTo(-24, 0, -23, 2.6); c.bezierCurveTo(-20.6, 9, -12, 10.8, -4, 9); c.bezierCurveTo(1, 7.8, 5, 7.6, 11.6, 8.4); c.bezierCurveTo(17, 8.8, 22, 5.4, 23, 0); };
-    c.fillStyle = '#fbf4e4'; c.beginPath(); c.moveTo(-21, -2); c.quadraticCurveTo(-29, -1.8, -28.4, 0); c.quadraticCurveTo(-29, 1.8, -21, 2); c.fill(); hairs(c, 70, r, q => [-22 - q() * 4, (q() - 0.5) * 3, Math.PI], ['#fffaf0', '#e6d8bc'], 2.4, 0.3, 0.24); c.fillStyle = '#a2682f'; body(); c.fill(); c.save(); body(); c.clip(); let g = c.createLinearGradient(0, -10, 0, 10); g.addColorStop(0, 'rgba(240,206,160,.55)'); g.addColorStop(0.24, 'rgba(240,206,160,0)'); g.addColorStop(0.76, 'rgba(240,206,160,0)'); g.addColorStop(1, 'rgba(240,206,160,.55)'); c.fillStyle = g; c.fillRect(-30, -12, 60, 24); hairs(c, 2100, r, q => { const x = -24 + q() * 47, y = (q() - 0.5) * 20; return [x, y, Math.PI + y * 0.028]; }, HIDE, 1.9, 0.3, 0.2);
-    for (const s of [-1, 1]) for (const [x0, y0, n] of [[17, 2, 12], [15, 4.2, 11], [13, 6.2, 9]]) for (let i = 0; i < n; i++) { const x = x0 - i * 3.1 + r() * 0.9, y = s * (y0 + S(i * 0.5) * 0.5 + r() * 0.5); hairs(c, 9, r, q => [x + q() * 0.9, y + (q() - 0.5) * 0.9, Math.PI], ['#fff2d8', '#f6e2bc'], 0.9, 0.3, 0.26); } g = c.createLinearGradient(0, -1.4, 0, 1.4); g.addColorStop(0, 'rgba(56,30,12,0)'); g.addColorStop(0.5, 'rgba(56,30,12,.75)'); g.addColorStop(1, 'rgba(56,30,12,0)'); c.fillStyle = g; c.fillRect(-23, -1.4, 45, 2.8); c.restore();
-  }, { puff: 9, grain: 0.7 });
-  yield; art.deerHead = solid(36, 32, 9, c => {
-    for (const s of [-1, 1]) {                           // antlers with knots and pale tips
-      for (const [w, col] of [[1.75, '#5a4022'], [1.2, '#a88654'], [0.5, '#e6d3a4']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-4.6, s * 1.7); c.bezierCurveTo(-9, s * 3.6, -11.6, s * 7.4, -8.6, s * 13.4); c.stroke(); for (const [x, y, x2, y2] of [[-7.4, 3.6, -4.6, 6.2], [-9.4, 7, -14.4, 8.6], [-9.7, 10, -14, 13.4]]) { c.lineWidth = w * 0.76; c.beginPath(); c.moveTo(x, s * y); c.quadraticCurveTo((x + x2) / 2 - 0.4, s * (y + y2) / 2, x2, s * y2); c.stroke(); } }
-      c.save(); c.translate(-4.4, s * 3); c.rotate(s * 2.05); c.fillStyle = '#9a6231'; c.beginPath(); c.moveTo(0, -1); c.bezierCurveTo(3, -2.6, 6, -2, 7.6, 0); c.bezierCurveTo(6, 2, 3, 2.6, 0, 1); c.fill(); c.fillStyle = '#e8b9a0'; c.beginPath(); c.ellipse(3.8, 0, 2.7, 1.05, 0, 0, TAU); c.fill(); hairs(c, 26, r, q => [1 + q() * 4, (q() - 0.5) * 2, 0], ['#fff0dc', '#f1d4b4'], 1.3, 0.5, 0.18); c.restore();
-    }
-    const head = () => { c.beginPath(); c.moveTo(13, 0); c.bezierCurveTo(13, -1.9, 11.4, -2.4, 9, -2.5); c.bezierCurveTo(5, -2.8, 3, -4.6, 0, -4.7); c.bezierCurveTo(-4, -4.6, -8, -4, -9.4, 0); c.bezierCurveTo(-8, 4, -4, 4.6, 0, 4.7); c.bezierCurveTo(3, 4.6, 5, 2.8, 9, 2.5); c.bezierCurveTo(11.4, 2.4, 13, 1.9, 13, 0); }; c.fillStyle = '#a8703a'; head(); c.fill(); c.save(); head(); c.clip(); hairs(c, 620, r, q => { const x = -9 + q() * 21, y = (q() - 0.5) * 9.4; return [x, y, Math.PI + y * 0.05]; }, HIDE, 1.2, 0.35, 0.17); hairs(c, 90, r, q => [9 + q() * 3, (q() - 0.5) * 5, Math.PI], ['#f2dfc0', '#fff2dc'], 1.1, 0.4, 0.2); c.fillStyle = 'rgba(70,40,18,.5)'; c.beginPath(); c.ellipse(1, 0, 6, 1.2, 0, 0, TAU); c.fill(); c.restore();
-    c.fillStyle = '#17100c'; c.beginPath(); c.ellipse(12, 0, 1.3, 1.75, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(11.8, -0.6, 0.5, 0.3, 0, 0, TAU); c.fill(); for (const s of [-1, 1]) { c.fillStyle = '#f4e4c8'; c.beginPath(); c.ellipse(1.8, s * 3.6, 1.9, 0.95, s * -0.2, 0, TAU); c.fill(); eye(c, 1.9, s * 3.75, 0.78, '#2b170a'); }
-  }, { puff: 4.4, grain: 0.7 });
+  const coats = { summer: ['#8f5e38', ['#9c6a42', '#7d4f2d', '#a87a52']], winter: ['#73614e', ['#80705c', '#62523f', '#8f7f69']] }; art.deer = {};
+  for (const k in coats) for (const fawn of [false, true]) { if (fawn && k === 'winter') continue; const [col, H] = coats[k];
+    const back = solid(56, 26, 8, c => { const B = [[23, 0.5], [21, 3.8], [15, 6.4], [9, 6.3], [2, 7.2], [-6, 7.8], [-14, 7.6], [-20, 5.6], [-23, 2], [-23.6, 0.3]]; c.fillStyle = '#ece4d4'; pod(c, [[-21, 1.8], [-25, 1.9], [-27.6, 0.3]]); c.fill(); c.fillStyle = lum(col, -4); pod(c, [[-20, 1.4], [-24.6, 1.3], [-27, 0.2]]); c.fill(); c.fillStyle = col; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); fur(c, 1500, -24, 23, 8.4, H, 1.7, 0.28); glow(c, 0, 0, 24, 2.2, '#33210f', 0.5); for (const s of [-1, 1]) glow(c, 0, s * 8.6, 24, 3.2, '#d8bf9b', 0.4); glow(c, 12, 0, 5, 6, '#c49a70', 0.25); glow(c, -14, 0, 7, 7, '#c49a70', 0.25); if (fawn) for (const s of [-1, 1]) for (const [x0, y0, n] of [[15, 1.7, 10], [13, 3.7, 9], [10, 5.5, 8]]) for (let i = 0; i < n; i++) { c.fillStyle = 'rgba(244,232,208,.85)'; c.beginPath(); c.ellipse(x0 - i * 3.5 + r(), s * (y0 + r() * 0.6), 0.72, 0.5, 0, 0, TAU); c.fill(); } c.restore(); }, { puff: 8.6, grain: 0.5 });
+    const head = solid(30, 24, 9, c => { for (const s of [-1, 1]) { c.save(); c.translate(-3.4, s * 2.4); c.rotate(s * 1.75); c.fillStyle = lum(col, -6); c.beginPath(); c.moveTo(0, -0.9); c.bezierCurveTo(3, -2.6, 6.4, -1.9, 8, 0); c.bezierCurveTo(6.4, 1.9, 3, 2.6, 0, 0.9); c.fill(); c.fillStyle = 'rgba(226,204,180,.75)'; c.beginPath(); c.ellipse(4.2, 0, 2.6, 0.95, 0, 0, TAU); c.fill(); c.restore(); } const P = [[12, 0.4], [11.4, 1.9], [7, 2.2], [3, 3.4], [-1, 4], [-5.4, 3.4], [-8, 2.6], [-8.6, 0.3]]; c.fillStyle = col; pod(c, P); c.fill(); c.save(); pod(c, P); c.clip(); fur(c, 420, -8.6, 12, 4.2, H, 1.1, 0.22); glow(c, 3, 0, 9, 1.4, '#33210f', 0.35); glow(c, 10.6, 0, 2.6, 2.4, '#d9c8ae', 0.55); c.restore(); c.fillStyle = '#191310'; c.beginPath(); c.ellipse(11.3, 0, 0.95, 1.4, 0, 0, TAU); c.fill(); for (const s of [-1, 1]) beadEye(c, 1.8, s * 3.1, 0.6); }, { puff: 4.4, grain: 0.5 });
+    const neck = solid(24, 12, 10, c => { const P = [[11, 0.4], [11, 2.9], [0, 3.3], [-8, 4.6], [-12, 5], [-12, 0.3]]; c.fillStyle = col; pod(c, P); c.fill(); c.save(); pod(c, P); c.clip(); fur(c, 420, -12, 11, 5, H, 1.7, 0.28); glow(c, 0, 0, 12, 1.5, '#33210f', 0.4); c.restore(); c.globalCompositeOperation = 'destination-out'; const m = c.createLinearGradient(-12, 0, -4, 0); m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = m; c.fillRect(-13, -8, 10, 16); c.globalCompositeOperation = 'source-over'; }, { puff: 4.6, grain: 0.5 }); art.deer[k + (fawn ? 'Fawn' : '')] = { back, head, neck, leg: lum(col, -6) }; yield; }
+  art.antlers = solid(24, 34, 9, c => { for (const s of [-1, 1]) for (const [w, col] of [[1.5, '#4c3d28'], [1, '#8f7a56'], [0.4, '#c9b78f']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-1, s * 1.6); c.bezierCurveTo(-6, s * 3.6, -8, s * 8, -3.6, s * 12.4); c.stroke(); for (const [x, y, x2, y2] of [[-3.6, 3, -0.6, 4.6], [-6, 6, -10, 7.2], [-6, 9.4, -9.6, 12]]) { c.lineWidth = w * 0.76; c.beginPath(); c.moveTo(x, s * y); c.quadraticCurveTo((x + x2) / 2, s * (y + y2) / 2, x2, s * y2); c.stroke(); } } }, { puff: 2, grain: 0.4 });
+  };
 
-  yield; art.deerNeck = solid(24, 14, 10, c => { const p = () => { c.beginPath(); c.moveTo(-11, -5.4); c.quadraticCurveTo(0, -3.6, 11, -3.4); c.lineTo(11, 3.4); c.quadraticCurveTo(0, 3.6, -11, 5.4); c.closePath(); }; c.fillStyle = '#a2682f'; p(); c.fill(); c.save(); p(); c.clip(); hairs(c, 700, r, q => [-12 + q() * 24, (q() - 0.5) * 11, Math.PI], HIDE, 1.9, 0.35, 0.2); const g = c.createLinearGradient(0, -1.3, 0, 1.3); g.addColorStop(0, 'rgba(56,30,12,0)'); g.addColorStop(0.5, 'rgba(56,30,12,.6)'); g.addColorStop(1, 'rgba(56,30,12,0)'); c.fillStyle = g; c.fillRect(-12, -1.3, 24, 2.6); c.restore(); c.globalCompositeOperation = 'destination-out'; const m = c.createLinearGradient(-12, 0, -3, 0); m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = m; c.fillRect(-13, -8, 11, 16); c.globalCompositeOperation = 'source-over'; }, { puff: 5, grain: 0.7 });
+  // ---------- Otter and beaver: one long picture each, bent along the spine as they swim ----------
+  J.otter = () => { const P = ['#5b4632', '#48372a', '#6d5641'];
+  art.otter = solid(74, 20, 9, c => { const B = [[33.6, 0.4], [32.6, 2.7], [29, 4.1], [24.6, 3.6], [19, 4.8], [11, 5.7], [2, 5.9], [-5, 4.9], [-11, 3.2], [-19, 2.1], [-28, 1.2], [-35, 0.3]]; for (const s of [-1, 1]) for (const [x, a, l] of [[17, 1.0, 4.4], [-3, 2.4, 5.4]]) { c.save(); c.translate(x, s * 4); c.scale(1, s); c.rotate(a); c.fillStyle = '#3b2c20'; c.beginPath(); c.ellipse(l * 0.5, 0, l * 0.75, 1.5, 0, 0, TAU); c.fill(); c.restore(); } c.fillStyle = '#4e3c2c'; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); fur(c, 1500, -35, 33, 6, P, 2.4, 0.3); glow(c, 6, 0, 24, 2.4, '#2a1e14', 0.35); for (const s of [-1, 1]) glow(c, 8, s * 5.6, 18, 1.7, '#9a8063', 0.35); glow(c, 31, 0, 3, 3, '#a48a6c', 0.5); for (let i = 0; i < 60; i++) { const x = -16 + r() * 44, y = (r() - 0.5) * 9; c.strokeStyle = 'rgba(214,196,168,.28)'; c.lineWidth = 0.22; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 2.4, y * 0.98); c.stroke(); } c.restore(); for (const s of [-1, 1]) { c.fillStyle = '#3a2b1f'; c.beginPath(); c.ellipse(26, s * 3.7, 0.95, 0.75, 0, 0, TAU); c.fill(); beadEye(c, 30, s * 2.3, 0.45); c.strokeStyle = 'rgba(230,222,206,.55)'; c.lineWidth = 0.12; for (const q of [0.5, 0.95, 1.4]) { c.beginPath(); c.moveTo(32, s * 1.6); c.lineTo(32 + C(q) * 3, s * (1.6 + S(q) * 3.6)); c.stroke(); } } c.fillStyle = '#17110d'; c.beginPath(); c.ellipse(33.2, 0, 0.75, 1, 0, 0, TAU); c.fill(); }, { puff: 5.6, grain: 0.6, gloss: 0.24 });
   };
-  // ---------- Otter: wet fur in points ----------
-  J.otter = () => {
-  const PELT = ['#6a4a30', '#4e3420', '#83603f', '#3a2616'];
-  art.otter = solid(50, 24, 10, c => {
-    for (const s of [-1, 1]) for (const [x, a] of [[9.6, 0.9], [-11, 2.3]]) { c.save(); c.translate(x, s * 4.6); c.scale(1, s); c.rotate(a); c.fillStyle = '#3f2a1a'; c.beginPath(); c.ellipse(2.6, 0, 3.6, 1.5, 0, 0, TAU); c.fill(); c.strokeStyle = '#2a1a0f'; c.lineWidth = 0.5; for (let i = -2; i < 3; i++) { c.beginPath(); c.moveTo(4.6, i * 0.5); c.lineTo(6.6, i * 0.8); c.stroke(); } c.restore(); }
-    const body = () => { c.beginPath(); c.moveTo(21.5, 0); c.bezierCurveTo(21, -3, 18, -4.6, 14.4, -4.3); c.bezierCurveTo(11, -3.8, 8, -5, 4, -6.2); c.bezierCurveTo(-3, -7.6, -10, -6.8, -15, -3); c.quadraticCurveTo(-17.6, 0, -15, 3); c.bezierCurveTo(-10, 6.8, -3, 7.6, 4, 6.2); c.bezierCurveTo(8, 5, 11, 3.8, 14.4, 4.3); c.bezierCurveTo(18, 4.6, 21, 3, 21.5, 0); }; c.fillStyle = '#56391f'; body(); c.fill(); c.save(); body(); c.clip(); hairs(c, 1500, r, q => { const x = -16 + q() * 37, y = (q() - 0.5) * 14; return [x, y, Math.PI + y * 0.04]; }, PELT, 2.6, 0.24, 0.26);
-    for (let i = 0; i < 120; i++) { const x = -15 + r() * 28, y = (r() - 0.5) * 12; c.fillStyle = tint('#3a2616', 0, 0, r() * 10, 0.6); c.beginPath(); c.moveTo(x, y - 0.4); c.lineTo(x - 2.6, y); c.lineTo(x, y + 0.4); c.fill(); c.strokeStyle = 'rgba(206,172,132,.4)'; c.lineWidth = 0.16; c.beginPath(); c.moveTo(x, y - 0.4); c.lineTo(x - 2.4, y - 0.05); c.stroke(); } hairs(c, 150, r, q => [16 + q() * 5, (q() - 0.5) * 6, Math.PI], ['#c8a680', '#a9845c'], 1.2, 0.5, 0.2); c.restore();
-    for (const s of [-1, 1]) { c.fillStyle = '#3a2616'; c.beginPath(); c.arc(12.4, s * 4.2, 1.25, 0, TAU); c.fill(); c.fillStyle = '#7a5a44'; c.beginPath(); c.arc(12.7, s * 4.3, 0.6, 0, TAU); c.fill(); eye(c, 17.4, s * 2.6, 0.55, '#1a0e06'); c.strokeStyle = 'rgba(246,238,222,.75)'; c.lineWidth = 0.13; for (const q of [0.35, 0.75, 1.15, 1.5]) { c.beginPath(); c.moveTo(20, s * 1.3); c.quadraticCurveTo(21, s * 3, 20 + C(q) * 3.6, s * (1.3 + S(q) * 4.6)); c.stroke(); } } c.fillStyle = '#120b07'; c.beginPath(); c.ellipse(21.4, 0, 0.95, 1.25, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(21.3, -0.45, 0.3, 0.2, 0, 0, TAU); c.fill();
-  }, { puff: 6, grain: 0.9, gloss: 0.30 });
+  J.beaver = () => { const P = ['#5a4230', '#463223', '#6f543c'];
+  art.beaver = solid(66, 24, 9, c => { c.fillStyle = '#37302a'; pod(c, [[-8, 2], [-13, 3.6], [-20, 5.2], [-27, 5], [-31, 2.6], [-31.8, 0.3]]); c.fill(); c.save(); c.clip(); c.strokeStyle = 'rgba(120,108,94,.4)'; c.lineWidth = 0.22; for (let i = 0; i < 26; i++) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-8 - i, -6); c.lineTo(-8 - i - s * 5, 6); c.stroke(); } glow(c, -20, 0, 12, 1.2, '#15110e', 0.5); c.restore(); for (const s of [-1, 1]) { c.save(); c.translate(-3, s * 7); c.rotate(s * 2.4); c.fillStyle = '#332820'; c.beginPath(); c.ellipse(2.4, 0, 4.2, 1.9, 0, 0, TAU); c.fill(); c.restore(); } const B = [[30, 0.4], [29, 3], [25, 4.9], [20, 5.2], [14, 7.4], [5, 9.2], [-3, 8.2], [-9, 4.6], [-12, 2]]; c.fillStyle = '#4e3929'; pod(c, B); c.fill(); c.save(); pod(c, B); c.clip(); fur(c, 1700, -12, 30, 9.4, P, 2.6, 0.34); glow(c, 5, 0, 18, 4, '#2b1e14', 0.3); for (const s of [-1, 1]) glow(c, 6, s * 8.4, 14, 2.2, '#9b7a5a', 0.3); c.restore(); for (const s of [-1, 1]) { c.fillStyle = '#33251a'; c.beginPath(); c.arc(21.4, s * 4.5, 1.15, 0, TAU); c.fill(); beadEye(c, 26, s * 3, 0.42); } c.fillStyle = '#1b1511'; c.beginPath(); c.ellipse(29.4, 0, 0.9, 1.4, 0, 0, TAU); c.fill(); }, { puff: 7, grain: 0.7, gloss: 0.14 });
   };
+
+  // ---------- Kingfisher on a post, and the osprey high above ----------
+  J.fisher = () => { art.fisher = solid(26, 14, 14, c => { c.fillStyle = '#2b2622'; c.beginPath(); c.moveTo(6.6, -0.75); c.lineTo(12.4, 0); c.lineTo(6.6, 0.75); c.fill(); c.fillStyle = '#2f5f78'; pod(c, [[-5, 1.4], [-9.4, 1.3], [-10.4, 0.2]]); c.fill(); c.fillStyle = '#a5623a'; pod(c, [[5, 0.3], [3.4, 3], [-0.6, 3.5], [-4.4, 2], [-5.4, 0.3]]); c.fill(); const W = [[4.6, 0.3], [2.6, 2.5], [-1.4, 3], [-5.6, 1.5], [-7.4, 0.2]]; c.fillStyle = '#2a6278'; pod(c, W); c.fill(); c.save(); pod(c, W); c.clip(); fur(c, 200, -7, 4.6, 3, ['#2f6d86', '#24566b', '#3a7d94'], 1.2, 0.3); glow(c, -2, 0, 6, 0.9, '#7fc6d4', 0.85); c.restore(); const H = [[7.6, 0.3], [6.8, 1.9], [4.4, 2.5], [2.2, 1.9], [1.6, 0.2]]; c.fillStyle = '#27586c'; pod(c, H); c.fill(); for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(126,186,200,.6)'; c.beginPath(); c.arc(2 + r() * 5, (r() - 0.5) * 3.6, 0.16, 0, TAU); c.fill(); } for (const s of [-1, 1]) { c.fillStyle = '#b06d42'; c.beginPath(); c.ellipse(4.4, s * 2.1, 1.3, 0.5, 0, 0, TAU); c.fill(); c.fillStyle = '#ece8dc'; c.beginPath(); c.ellipse(2.5, s * 2, 0.8, 0.45, 0, 0, TAU); c.fill(); beadEye(c, 5.9, s * 1.8, 0.3); } }, { puff: 3.2, grain: 0.5, gloss: 0.1 });
+  art.fisherWing = solid(16, 16, 12, c => { c.translate(-1, -7); wing(c, 0.5, { root: [3, 0.5], arm: 4.4, hand: 6, quill: 4.6, quillCol: '#24495a', covert: '#2f6d86', rim: 'rgba(140,196,208,.3)' }); }, { puff: 1.6, grain: 0.6, side: false }); };
+  J.osprey = function* () { art.osprey = yield* flyer(40, 78, 5, 9, { root: [3, 1.8], arm: 11, hand: 15.6, quill: 8.6, quillCol: '#4a3d30', covert: '#5f5040', rim: 'rgba(178,160,134,.30)', tip: '#2c241c' }, c => { for (let i = 0; i < 8; i++) { const u = (i - 3.5) / 3.5; feather(c, -7, u * 1.7, Math.PI + u * 0.36, 7.4, 2, '#6a5a48', 'rgba(196,180,154,.4)', 0); } c.fillStyle = '#57483a'; pod(c, [[8.4, 0.3], [7, 2.4], [2, 3.4], [-4, 2.9], [-8.4, 1.6], [-9, 0.2]]); c.fill(); plume(c, -7, 6, 1.7, 2.4, 1.8, 0.95, '#4f4134', '#7b6955', 5); c.fillStyle = '#e4dfd2'; pod(c, [[13.4, 0.3], [12.4, 1.7], [9.6, 2.2], [7.4, 1.6], [6.6, 0.2]]); c.fill(); c.fillStyle = '#2d2620'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(12.8, s * 0.9); c.quadraticCurveTo(10, s * 2.4, 7, s * 1.9); c.quadraticCurveTo(10, s * 1.1, 12.8, s * 0.5); c.fill(); } c.beginPath(); c.moveTo(13, -0.6); c.quadraticCurveTo(15, -0.4, 14.8, 0.1); c.quadraticCurveTo(14.6, 0.6, 13, 0.6); c.fill(); }); art.ospreyShades = shadeOf(art.osprey); };
 
   // ---------- Dolphin and humpback whale: a body, and flat flukes that beat up and down ----------
   J.dolphin = () => {
@@ -5012,34 +5359,6 @@ function openStudio() {
   }, { puff: 4, grain: 0.7, gloss: 0.28 });
   };
 
-}
-
-/** One duck: feet paddling under water, the body, and a head that looks about */
-function drawDuck(c, d, now) {
-  const small = d.art === 'duckling', A = art[d.art], k = small ? 1.12 : 0.92, ang = d.angle + Math.sin(d.p) * 0.05, ca = Math.cos(ang), sa = Math.sin(ang), turn = 0.42 * Math.sin(now * 0.55 + d.x * 0.004 + (small ? 2 : 0)) * Math.sin(now * 0.23 + (small ? 1 : 0)) + (d.speed < 3 ? 0.35 * Math.sin(now * 0.9) : 0);
-  c.globalAlpha = 0.36; c.drawImage(cloudDot, d.x - (small ? 10 : 18) + SUN.x * 7, d.y - (small ? 9 : 15) + SUN.y * 6, small ? 20 : 36, small ? 18 : 31);
-  if (d.speed > 2) { c.fillStyle = small ? '#8a7a5c' : '#d9742a'; for (const s of [-1, 1]) { const q = Math.sin(d.p * 2.4 + (s > 0 ? Math.PI : 0)), u = small ? 0.55 : 1, x = d.x + (ca * (-7 + q * 3.4) - sa * s * 4) * u, y = d.y + (sa * (-7 + q * 3.4) + ca * s * 4) * u; c.globalAlpha = 0.42; c.beginPath(); c.moveTo(x, y); c.lineTo(x - (ca * 3.6 - sa * 1.9) * u, y - (sa * 3.6 + ca * 1.9) * u); c.lineTo(x - (ca * 3.6 + sa * 1.9) * u, y - (sa * 3.6 - ca * 1.9) * u); c.fill(); } }
-  c.globalAlpha = 1; animal(c, A.body, d.x, d.y, ang, k); const nx = small ? 4 : 8.6, bob = Math.sin(d.p * 1.2) * (d.speed > 2 ? 0.5 : 0.1), hx = d.x + ca * (nx + bob) * k, hy = d.y + sa * (nx + bob) * k; animal(c, A.head, hx, hy, ang + turn, k, 1, small ? -2.4 : -5.4);
-}
-/** The heron: flying in on broad wings, then standing in the shallows with its neck folded, ready to strike */
-function drawHeron(c, now) {
-  const v = visit, T = VISITORS.heron, fly = v.t < 2.6 ? 1 - smooth(0, 2.6, v.t) : v.t > T - 3 ? smooth(T - 3, T, v.t) : 0, out = v.t > T / 2 ? 1 : -1, x = v.x + out * fly * 420, y = v.y - fly * 260, face = fly > 0 ? Math.atan2(-260 * out, 420) : v.a + Math.PI, k = 1 + fly * 0.4, ca = Math.cos(face), sa = Math.sin(face), at = (a, b) => [x + (ca * a - sa * b) * k, y + (sa * a + ca * b) * k]; touch(x, y, 66);
-  c.globalAlpha = 0.5 * (1 - fly * 0.5); c.drawImage(cloudDot, x - 17 + fly * 50, y - 11 + fly * 80, 52, 42); c.globalAlpha = 1; c.lineCap = 'round';
-  if (fly > 0.02) { for (const [w, col] of [[2, '#5a4a2c'], [1.1, '#a88c50']]) { c.strokeStyle = col; c.lineWidth = w * k; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(...at(-14, s * 1.5)); c.lineTo(...at(-32, s * 1.2)); c.stroke(); } } const flap = 0.72 + 0.28 * Math.cos(now * 7); for (const s of [-1, 1]) { const [wx, wy] = at(4, s * 4); animal(c, art.heronWing, wx, wy, face, k * 0.92, s * flap, 6, -22); } }
-  animal(c, art.heron, x, y, face, k * 0.94);
-  const n = v.strike ? 13 * Math.sin(clamp(v.strike * 2.4, 0, 1) * Math.PI) : Math.sin(now * 0.9) * 1.2, bend = fly ? 0 : 4.6 - n * 0.32, A = at(9, 0), M = at(14 + n * 0.45, bend * 1.5), B = at(17 + n, 0); for (const [w, col] of [[5.2, '#66757f'], [4.3, '#c3cdd0'], [2.6, '#eef1ec']]) { c.strokeStyle = col; c.lineWidth = w * k; c.beginPath(); c.moveTo(...A); c.quadraticCurveTo(...M, ...B); c.stroke(); } c.strokeStyle = 'rgba(42,52,59,.6)'; c.lineWidth = 0.45 * k; c.setLineDash([0.9 * k, 1.3 * k]); c.beginPath(); c.moveTo(...A); c.quadraticCurveTo(...M, ...B); c.stroke(); c.setLineDash([]);
-  animal(c, art.heronHead, ...B, face, k, 1, -5);
-}
-function drawDeer(c, now) {
-  const v = visit, T = VISITORS.deer, inn = smooth(0, 7, v.t), away = smooth(T - 7, T, v.t), k = inn * (1 - away), d = 26 + (1 - k) * 105, x = v.x + Math.cos(v.a) * d, y = v.y + Math.sin(v.a) * d, walking = v.t < 7 || v.t > T - 7, drink = v.t > 8.5 && v.t < 22 ? smooth(8.5, 10, v.t) : 0, a = v.a + Math.PI + (v.t > T - 7 ? Math.PI : 0) + (walking ? 0 : Math.sin(now * 0.5) * 0.06), ca = Math.cos(a), sa = Math.sin(a), at = (p, q) => [x + ca * p - sa * q, y + sa * p + ca * q], A = smooth(0, 0.45, k); touch(x, y, 58);
-  c.globalAlpha = A * 0.55; c.drawImage(cloudDot, x - 32 + SUN.x * 14, y - 26 + SUN.y * 14, 74, 60); c.globalAlpha = A; c.lineCap = 'round';
-  for (const [lx, s, p] of [[13, -1, 0], [13, 1, 3.1], [-15, -1, 3.1], [-15, 1, 0]]) { const st = walking ? Math.sin(now * 6 + p) * 4.6 : 0, K = at(lx + st * 0.5 + 1, s * 7), F = at(lx + st + 3, s * 8.4); for (const [w, col] of [[3.8, '#5d3a1c'], [2.6, '#a06a38']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...at(lx, s * 4)); c.lineTo(...K); c.lineTo(...F); c.stroke(); } c.fillStyle = '#1c120b'; c.beginPath(); c.arc(...F, 1.7, 0, TAU); c.fill(); }
-  animal(c, art.deer, x, y, a, 0.96); const turn = drink ? Math.sin(now * 5) * 0.4 : Math.sin(now * 0.8) * 3, hx = 27 + drink * 8, na = Math.atan2(turn, hx - 16); animal(c, art.deerNeck, ...at(15, 0), a + na, 0.92, 0.92, -8); animal(c, art.deerHead, ...at(hx - 2, turn), a + na * 1.4, 0.86, 1, -6); c.globalAlpha = 1;
-}
-function drawOtter(c, now) {
-  const v = visit; if (v.z >= 0.96) return; touch(v.x, v.y, 50); const ca = Math.cos(v.angle), sa = Math.sin(v.angle), at = (p, q) => [v.x + ca * p - sa * q, v.y + sa * p + ca * q], w1 = Math.sin(v.phase * 1.7) * 5, w2 = Math.sin(v.phase * 1.7 - 1) * 9, A = 1 - v.z * 0.92; c.globalAlpha = A; c.drawImage(cloudDot, v.x - 18, v.y - 10, 50, 36); c.lineCap = 'round';
-  const P = u => at(-12 - u * 25, (1 - u) * (u * 2) * w1 + u * u * w2); for (const [k, off, col] of [[3.9, 0, '#2f1e11'], [3.1, -0.3, '#4e3420'], [1.5, -0.8, '#7a5a3c']]) { c.fillStyle = col; c.beginPath(); for (const s of [1, -1]) for (let i = 0; i <= 9; i++) { const u = (s > 0 ? i : 9 - i) / 9, q = P(u), n = P(Math.min(1.1, u + 0.05)), l = Math.hypot(n[0] - q[0], n[1] - q[1]) || 1, w = s * k * Math.sqrt(Math.max(0, 1 - Math.pow(u, 1.8))) + off * (1 - u); c.lineTo(q[0] - (n[1] - q[1]) / l * w, q[1] + (n[0] - q[0]) / l * w); } c.closePath(); c.fill(); }
-  animal(c, art.otter, v.x, v.y, v.angle, 0.96); c.globalAlpha = 1;
 }
 
 /** Dolphins in the air, with their shadow far below them */
@@ -5105,7 +5424,7 @@ function seaArt(sheet) {
   art.jellies = [['#ffd8ee', '#d878b8'], ['#cfeaff', '#5f9fe0']].map(([lo, hi]) => { const [cv, d] = sheet(66, 34, 5); d.lineCap = 'round'; for (let i = 0; i < 13; i++) { const y = (i / 12 - 0.5) * 17; d.strokeStyle = tint(hi, 0, 0, 10, 0.34); d.lineWidth = 0.7 + r() * 0.9; d.beginPath(); d.moveTo(12, y); d.bezierCurveTo(2, y + r() * 6 - 3, -12, y * 0.8 + r() * 8 - 4, -22 - r() * 9, y * 0.7 + r() * 8 - 4); d.stroke(); } const q = d.createRadialGradient(19, 0, 1, 15, 0, 13); q.addColorStop(0, tint(lo, 0, 0, 0, 0.75)); q.addColorStop(0.6, tint(hi, 0, 0, 8, 0.45)); q.addColorStop(1, tint(lo, 0, 0, 0, 0.8)); d.fillStyle = q; d.beginPath(); d.ellipse(16, 0, 11.5, 13, 0, 0, TAU); d.fill(); d.strokeStyle = tint(hi, 0, 0, -4, 0.7); d.lineWidth = 1.1; for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.6; d.beginPath(); d.arc(17 + Math.cos(a) * 3.7, Math.sin(a) * 3.7, 2.4, 0, TAU); d.stroke(); } return cv; });
 }
 function populateSea() {
-  const l = life, S = sealife, where = save.place, lagoon = where === 'lagoon'; spots.length = 0; if (visit.kind) endVisit();
+  const l = life, S = sealife, where = save.place, lagoon = where === 'lagoon'; spots.length = 0; if (visit.kind) endVisit(); wild.clear();
   for (const k of ['drops', 'bubbles', 'birds', 'ducks', 'flies', 'butterflies', 'leaves', 'frogs', 'raft', 'foam']) l[k].length = 0;
   l.schools = Array.from({ length: where === 'trench' ? 0 : lagoon ? 5 : 7 }, (_, i) => { const p = randomWater(0.8); return { x: p.x, y: p.y, z: (where === 'open' || where === 'reef') && i > 2 ? 0.72 : 0.12, goal: null, a: rand(0, TAU), fish: Array.from({ length: 22 }, () => ({ x: p.x + rand(-20, 20), y: p.y + rand(-20, 20), vx: 0, vy: 0, ox: rand(-26, 26), oy: rand(-20, 20), p: rand(0, TAU), angle: 0 })) }; });
   const t = randomWater(0.7); l.turtle = where === 'lagoon' || where === 'reef' ? { x: t.x, y: t.y, angle: rand(0, TAU), speed: 8, goal: null, phase: 0, z: 0.35 } : null;
@@ -5171,7 +5490,7 @@ function dummyRiver() { Object.assign(stream, { far: true, p2: null, mouth: 0, f
 function populate() {
   if (atSea()) return populateSea();
   sealife.gulls.length = sealife.jellies.length = sealife.crabs.length = 0; sealife.pod = sealife.whale = null;
-  spots.length = 0; if (visit.kind) endVisit();
+  spots.length = 0; if (visit.kind) endVisit(); wild.clear();
   const spot = m => randomWater(m), l = life; l.drops.length = l.bubbles.length = l.birds.length = 0;
   l.schools = Array.from({ length: 4 }, () => { const p = spot(0.8); return { x: p.x, y: p.y, goal: null, a: rand(0, TAU), fish: Array.from({ length: 13 }, () => ({ x: p.x + rand(-20, 20), y: p.y + rand(-20, 20), vx: 0, vy: 0, ox: rand(-24, 24), oy: rand(-17, 17), p: rand(0, TAU), angle: 0 })) }; });
   const q = { x: lake.cx - lake.rx * 0.45, y: lake.cy - lake.ry * 0.1 };
@@ -5199,7 +5518,7 @@ function updateLife(dt) {
   const cold = seasonMix().winter;
   updateWeather(dt); updateSpots(dt); updateVeil(dt);
   const real = dt; dt *= CONFIG.worldSpeed; l.clock += dt;            // animals live at a gentler pace than the fishing
-  if (!atSea()) updateVisit(dt);
+  if (!atSea()) { updateVisit(dt); wild.update(dt, real); }
   if (w.rain > 0.03) for (let i = 0; i < 8; i++) if (Math.random() < w.rain * (1 - cold) * dt * (34 + 30 * w.storm) / 1.4) { const x = rand(0, view.W), y = rand(0, view.H); if (inWater(x, y, 0.97)) water.drop(x, y, 3.8, -0.075); }
   if (atSea()) updateSeaLife(dt, real); else {
   if (Math.random() < dt * 0.8) { const p = randomWater(0.9); bubbles(p.x, p.y, 1 + Math.floor(rand(0, 5))); }
@@ -5216,19 +5535,8 @@ function updateLife(dt) {
       if (Math.hypot(m.vx, m.vy) > 2) m.angle += angleDiff(m.angle, Math.atan2(m.vy, m.vx)) * Math.min(1, dt * 9);
     }
   }
-  const okForDuck = p => inWater(p.x, p.y, 0.8) && p.y < dock.y - 70 && !(floating && Math.hypot(p.x - b.x, p.y - b.y) < 110);
-  l.ducks.forEach((d, i) => {
-    const lead = l.ducks[i - 1]; let tx, ty, v;
-    if (!i) {
-      if (floating && Math.hypot(d.x - b.x, d.y - b.y) < 85 && (!d.goal || !d.goal.flee)) { const p = { x: d.x + (d.x - b.x) * 1.6, y: d.y + (d.y - b.y) * 1.6, flee: true }; if (inWater(p.x, p.y, 0.85)) { d.goal = p; d.rest = 0; } }
-      if (d.rest > 0) { d.rest -= dt; v = 0; } else { if (!d.goal) { for (let k = 0; k < 20 && !d.goal; k++) { const p = randomWater(0.8); if (okForDuck(p)) d.goal = p; } d.goal = d.goal || { x: lake.cx, y: lake.cy }; } v = 19; if (Math.hypot(d.goal.x - d.x, d.goal.y - d.y) < 22) { d.goal = null; d.rest = rand(1, 6); v = 0; } }
-      tx = d.goal ? d.goal.x : d.x + Math.cos(d.angle); ty = d.goal ? d.goal.y : d.y + Math.sin(d.angle);
-    } else { tx = lead.x - Math.cos(lead.angle) * (i < 2 ? 34 : 21); ty = lead.y - Math.sin(lead.angle) * (i < 2 ? 34 : 21); const q = Math.hypot(tx - d.x, ty - d.y); v = q < 5 ? 0 : clamp(q * 1.5, 5, 44); }
-    d.speed += (v - d.speed) * Math.min(1, dt * 2); if (d.speed > 2) d.angle += clamp(angleDiff(d.angle, Math.atan2(ty - d.y, tx - d.x)), -1.5 * dt, 1.5 * dt);
-    d.x += Math.cos(d.angle) * d.speed * dt; d.y += Math.sin(d.angle) * d.speed * dt; d.p += dt * (2 + d.speed * 0.3);
-    if (d.speed > 3) water.push(d.x + Math.cos(d.angle) * 6, d.y + Math.sin(d.angle) * 6, i < 2 ? 7 : 4.5, -0.0009 * d.speed * (i < 2 ? 1 : 0.7));
-  });
-  const t = l.turtle; if (t) { if (!t.goal || Math.hypot(t.goal.x - t.x, t.goal.y - t.y) < 30) t.goal = randomWater(0.8); steer(t, t.goal.x, t.goal.y, 13, 0.5, dt); t.z = 0.38 + 0.3 * Math.sin(l.clock * 0.12); }
+  ducksLive(dt);
+  turtleLives(dt);
   for (const f of l.flies) { if ((f.t -= dt) <= 0) { f.t = rand(1.3, 4.4); const p = randomWater(1.02); const k = Math.min(1, 135 / Math.hypot(p.x - f.x, p.y - f.y)); f.tx = f.x + (p.x - f.x) * k; f.ty = f.y + (p.y - f.y) * k; } const k = 1 - Math.exp(-2 * dt), dx = f.tx - f.x, dy = f.ty - f.y; if (Math.hypot(dx, dy) > 4) f.angle += angleDiff(f.angle, Math.atan2(dy, dx)) * Math.min(1, dt * 7); f.x += dx * k; f.y += dy * k; }
   for (const f of l.butterflies) { f.p += dt * 0.8; f.a += dt * 0.035 * Math.sin(f.p * 0.21); const k = 1.02 + 0.07 * Math.sin(f.p * 0.33); f.x = lake.cx + Math.cos(f.a) * lake.rx * k + Math.sin(f.p * 1.3) * 16 + Math.sin(f.p * 4.1) * 4; f.y = lake.cy + Math.sin(f.a) * lake.ry * k + Math.cos(f.p * 1.1) * 14 + Math.cos(f.p * 5.3) * 5; }
   const show = seasonMix(), leafy = 7 * show.summer + 24 * show.autumn + 18 * show.spring + 3 * show.winter;
@@ -5238,10 +5546,7 @@ function updateLife(dt) {
     f.x += dt * (3 + 6 * w.wind); f.y += dt * (1.4 + Math.sin(l.clock * 0.3 + f.spin * 30) * 2); f.angle += f.spin * dt;
     if (f.gone || !inWater(f.x, f.y, 0.95)) { f.gone = false; if (n >= leafy) { f.off = true; return; } f.petal = Math.random() < show.spring * 0.9; const a = rand(1.9, 4.4), k = rand(0.35, 1.02); f.x = lake.cx + Math.cos(a) * lake.rx * k; f.y = lake.cy + Math.sin(a) * lake.ry * k; f.h = rand(60, 95); }
   });
-  for (const f of l.frogs) {
-    if (f.from) { f.t += dt * 1.9; if (f.t >= 1) { f.from = null; f.wait = rand(5, 16); water.drop(f.pad.x, f.pad.y, 9, -0.12); } }
-    else if ((f.wait -= dt) <= 0) { const near = pads.filter(p => p !== f.pad && Math.hypot(p.x - f.pad.x, p.y - f.pad.y) < 130 && !l.frogs.some(o => o.pad === p)); if (near.length) { f.from = f.pad; f.pad = near[Math.floor(rand(0, near.length))]; f.t = 0; f.angle = Math.atan2(f.pad.y - f.from.y, f.pad.x - f.from.x); water.drop(f.from.x, f.from.y, 8, -0.1); } else f.wait = 6; }
-  }
+  frogsLive(dt);
   // The river stirs the lake where it comes in, and carries leaves down with it
   if (stream.p2) {
     const m = riverAt(stream.mouth + rand(-6, 46), rand(-16, 16)); water.push(m.x, m.y, rand(4, 7), rand(-0.026, 0.022));
@@ -5264,7 +5569,7 @@ function floatingShadows() {
   const leafy = 1 - seasonMix().winter; if (leafy > 0.03) for (const p of pads) cast(p.x, p.y, p.r * 2.7, p.r * 2.6, 0, 1.15 * leafy);
   for (const d of life.ducks) { const small = d.art === 'duckling'; cast(d.x, d.y, small ? 23 : 42, small ? 13 : 24, d.angle, 1.2); }
   for (const f of life.leaves) if (!f.h && !f.off) cast(f.x, f.y, 15 * f.size, 11 * f.size, f.angle, 0.8);
-  if (visit.kind === 'otter' && visit.z < 0.9) cast(visit.x, visit.y, 58, 25, visit.angle, 1.2);
+  for (const a of wild.list) if (a.z < 0.9 && (a.kind === 'otter' || a.kind === 'beaver')) cast(a.x, a.y, 58, a.kind === 'beaver' ? 34 : 25, a.angle, 1.2);
   if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
   return out;
 }
@@ -5279,7 +5584,7 @@ function swimmers() {
   }
   for (const d of life.ducks) { const small = d.art === 'duckling'; cast(d.x, d.y, small ? 23 : 42, small ? 13 : 24, d.angle, 1.2); }
   for (const f of life.leaves) if (!f.h && !f.off) cast(f.x, f.y, 15 * f.size, 11 * f.size, f.angle, 0.8);
-  if (visit.kind === 'otter' && visit.z < 0.9) cast(visit.x, visit.y, 58, 25, visit.angle, 1.2);
+  for (const a of wild.list) if (a.z < 0.9 && (a.kind === 'otter' || a.kind === 'beaver')) cast(a.x, a.y, 58, a.kind === 'beaver' ? 34 : 25, a.angle, 1.2);
   if (atSea()) { const y0 = (game.astern ? dock.y - BOAT_LEN + 46 : dock.y) - 20, far = bedShadow(dock.x, y0 + 80); if (seaDepth(far.x, far.y) < 0.85) for (const [o, w, h] of [[0, 66, 92], [52, 92, 96], [104, 96, 96], [152, 88, 84]]) { const q = castPool[used] || (castPool[used] = {}); used++; q.x = far.x; q.y = far.y - 80 + o; q.angle = 0; q.w = w * 1.25; q.h = h * 1.25; q.alpha = Math.min(0.9, far.alpha * 1.1); shadows.push(q); } }
   if (game.state === 'waiting' || game.state === 'hooked') cast(game.bobber.x, game.bobber.y, 17, 17, 0, 1.1);
 
@@ -5287,7 +5592,7 @@ function swimmers() {
     const far = s.z || 0.12, f = bedShadow(s.x, s.y, far), fall = s.fall || (s.fall = {}); fall.dx = f.x - s.x; fall.dy = f.y - s.y; fall.soft = f.soft; fall.size = f.size; fall.alpha = f.alpha;      // one depth for the whole school
     const dim = gloomAt(s.x, s.y); for (const m of s.fish) { const o = m.item || (m.item = { sprite: art.minnow, fall, w: far > 0.4 ? 8 : 11, h: far > 0.4 ? 3 : 4.2, alpha: 0.9, z: far, parts: 3, bend: x => Math.sin(life.clock * 14 + m.p - x * 0.6) * 0.7 * clamp(0.5 - x / 11, 0, 1) }); o.x = m.x; o.y = m.y; o.angle = m.angle; o.sprite = dim > 0.5 ? art.minnowShade : art.minnow; o.flat = dim > 0.5; o.alpha = dim > 0.5 ? 0.4 : 0.9; bodies.push(o); }
   }
-  if (life.turtle) paddle(life.turtle, bodies);
+  if (life.turtle && !life.turtle.out && (atSea() || seasonMix().winter < 0.6)) paddle(life.turtle, bodies);
   deepShadow(bodies);
   for (const j of sealife.jellies) { const o = j.item || (j.item = { sprite: art.jellies[j.kind], flat: true, parts: 8, bend: x => Math.sin(j.p * 0.8 - x * 0.06) * 2.6 * clamp(0.5 - x / 60, 0, 1) }), k = 1 + 0.13 * Math.sin(j.p); o.x = j.x; o.y = j.y; o.angle = j.angle; o.w = 60 * j.s * (2 - k); o.h = 31 * j.s * k; o.alpha = 0.86; o.z = j.z; bodies.push(o); }
   if (sealife.whale) { const f = sealife.whale.f, k = smooth(0, 5, sealife.whale.t) * smooth(46, 40, sealife.whale.t); need('whale'); Object.assign(f, { size: f.len / 150, z: 0.44, flat: true, alpha: 0.86 * k }); flukes(f, art.whale, f.phase * 1.5, -54, bodies); }
@@ -5387,19 +5692,19 @@ function drawAfloat(c, now) {
   for (const f of l.leaves) if (!f.h && !f.off) { c.globalAlpha = 0.16; c.drawImage(cloudDot, f.x - 5, f.y - 3, 15, 13); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y + Math.sin(now * 1.3 + f.kind) * 0.5, f.angle, 13 * f.size, 8.4 * f.size); }
   const warm = seasonMix().winter < 0.4;
   for (const f of l.raft) if (f.s > 0) { const p0 = riverAt(f.s), p = riverAt(f.s, f.o * p0.hw), k = 1 - smooth(stream.mouth + 95, stream.mouth + 150, f.s); c.globalAlpha = 0.16 * k; c.drawImage(cloudDot, p.x - 5, p.y - 3, 15, 13); c.globalAlpha = k; put(c, f.petal ? art.petal : art.leaves[f.kind], p.x, p.y, f.angle, 12 * f.size, 7.8 * f.size); } c.globalAlpha = 1;
-  if (warm) for (const f of l.frogs) { let x = f.pad.x, y = f.pad.y, k = 1; if (f.from) { const e = f.t; x = lerp(f.from.x, x, e); y = lerp(f.from.y, y, e); k = 1 + Math.sin(e * Math.PI) * 0.5; c.globalAlpha = 0.4; c.drawImage(cloudDot, x - 4, y + (k - 1) * 26 - 3, 17, 15); c.globalAlpha = 1; } animal(c, art.frog, x, y - (k - 1) * 18, f.angle, 0.9 * k); }
+  drawBread(c); drawBasking(c, now); if (warm) for (const f of l.frogs) drawFrog(c, f, now); if (!atSea()) wild.draw(c, now, 'low');
   for (const d of l.ducks) drawDuck(c, d, now);
 }
 /** Things in the air. */
 function drawFalling(c, now) {
   if (weather.rain * (1 - seasonMix().winter) > 0.03) { c.strokeStyle = ink(220, 235, 234); c.lineWidth = 0.9; c.lineCap = 'round'; c.globalAlpha = 0.34 * weather.rain * (1 - seasonMix().winter); c.beginPath(); for (let i = 0; i < 70 + 70 * weather.storm; i++) { const k = (hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)) % 1, cyc = Math.floor(hash2(i, 3) + now * (1.7 + hash2(i, 7) * 0.7)), x = hash2(i, cyc % 97) * view.W, y = hash2(i + 50, cyc % 89) * view.H; c.moveTo(x + (1 - k) * 26, y - (1 - k) * 110); c.lineTo(x + (1 - k) * 26 - 4, y - (1 - k) * 110 + 17); } c.stroke(); c.globalAlpha = 1; }
   drawSky(c, now);
-  const dawn = clamp(1 - Math.abs(angleDiff(save.time * TAU, 0.03 * TAU)) / 0.55, 0, 1); if (dawn > 0) { const mist = inkedDot(); c.globalAlpha = 0.17 * dawn; for (let i = 0; i < 6; i++) { const s = 170 + i * 26, x = (i * 317 + now * (5 + i)) % (view.W + s * 2) - s, y = lake.cy + Math.sin(i * 2.4) * lake.ry * 0.7; c.drawImage(mist, x - s, y - s * 0.4, s * 2, s * 0.8); } c.globalAlpha = 1; }
+  const dawn = water.ok ? 0 : clamp(1 - Math.abs(angleDiff(save.time * TAU, 0.03 * TAU)) / 0.55, 0, 1); if (dawn > 0) { const mist = inkedDot(); c.globalAlpha = 0.17 * dawn; for (let i = 0; i < 6; i++) { const s = 170 + i * 26, x = (i * 317 + now * (5 + i)) % (view.W + s * 2) - s, y = lake.cy + Math.sin(i * 2.4) * lake.ry * 0.7; c.drawImage(mist, x - s, y - s * 0.4, s * 2, s * 0.8); } c.globalAlpha = 1; }
 }
 function drawAloft(c, now, sky) {
   const l = life, day = clamp(sky.sun * 1.4, 0, 1);
   for (const f of fishes) if ((f.jump || f.air > 0) && f.sprite && !(water.ok && f.body3)) { const h = Math.sin(clamp(f.jump || f.air, 0, 1) * Math.PI), k = 1 + h * 0.32, L = f.len; c.globalAlpha = 0.45; put(c, f.shade, f.x + h * 52 * SUN.x, f.y + h * 52 * SUN.y, f.angle, L * SPRITE_W, L * SPRITE_H); c.globalAlpha = 1; put(c, f.sprite, f.x, f.y - h * 30, f.angle + Math.sin(f.phase) * 0.16, L * SPRITE_W * k * (1 - 0.14 * h), L * SPRITE_H * k); }
-  drawVisitor(c, now); if (atSea()) { drawLeaps(c); drawSeaAloft(c, now); }
+  if (!atSea()) wild.draw(c, now, 'high'); if (atSea()) { drawLeaps(c); drawSeaAloft(c, now); }
   if (l.drops.length) { c.globalAlpha = 0.85; c.fillStyle = '#eefaf8'; c.beginPath(); for (const d of l.drops) { const y = d.y - d.h * 0.6, q = d.r * (1 + d.h * 0.006); c.moveTo(d.x + q, y); c.arc(d.x, y, q, 0, TAU); touch(d.x, y, 4); } c.fill(); c.globalAlpha = 1; }
   for (const f of l.leaves) if (f.h && !f.off) { c.globalAlpha = 0.3; c.drawImage(cloudDot, f.x + f.h * SUN.x * 0.9 - 7, f.y + f.h * SUN.y * 0.8 - 6, 14, 12); c.globalAlpha = 1; put(c, f.petal ? art.petal : art.leaves[f.kind], f.x, f.y - f.h * 0.4, f.angle, 13 * f.size * (1 + f.h * 0.004), 8.4 * f.size * Math.abs(Math.cos(now * 3 + f.kind)) + 2); }
   if (day > 0.4 && weather.rain < 0.4 && seasonMix().winter < 0.4) {
@@ -5724,7 +6029,7 @@ function moveAngler(dt) {
   // The free hand: on the reel, on the fore grip, or at the hat
   const reeling = (g.holding && fi && fi.started && !fi.netted) || work && work.speed > 4 || s === 'reeling' || s === 'deep' && g.work.down; P.crank = to(P.crank, reeling ? 1 : 0, 9); P.hatIn -= dt; if (s === 'idle' && !g.load && P.hatIn < 0) { P.hat = 1.5; P.hatIn = rand(14, 32); } P.hat = s === 'idle' && !g.load ? Math.max(0, P.hat - dt) : 0; P.toHat = to(P.toHat || 0, P.hat > 0 ? 1 : 0, 7);
   // Head: it watches the float, the fish, or whatever moves on the water
-  let tx, ty; if (fi && g.fish) { tx = g.fish.x; ty = g.fish.y; } else if (s === 'casting' || s === 'waiting' || s === 'reeling') { tx = g.bobber.x; ty = g.bobber.y; } else if (visit.kind && visit.x) { tx = visit.x; ty = visit.y; } else { const k = P.breath * 0.13; tx = dock.x + Math.cos(g.face + Math.sin(k) * 0.9 + 0.3 * Math.sin(k * 2.7)) * 200; ty = standY() + Math.sin(g.face + Math.sin(k) * 0.9 + 0.3 * Math.sin(k * 2.7)) * 200; }
+  let tx, ty; if (fi && g.fish) { tx = g.fish.x; ty = g.fish.y; } else if (s === 'casting' || s === 'waiting' || s === 'reeling') { tx = g.bobber.x; ty = g.bobber.y; } else if (!atSea() && wild.focus()) { const a = wild.focus(); tx = a.x; ty = a.y; } else { const k = P.breath * 0.13; tx = dock.x + Math.cos(g.face + Math.sin(k) * 0.9 + 0.3 * Math.sin(k * 2.7)) * 200; ty = standY() + Math.sin(g.face + Math.sin(k) * 0.9 + 0.3 * Math.sin(k * 2.7)) * 200; }
   if (net > 0.3 && P.hoop) { tx = P.hoop.x; ty = P.hoop.y; } const [bx, by] = bodyAt(); P.look = to(P.look, clamp(angleDiff(g.face, Math.atan2(ty - by, tx - bx)), -1.25, 1.25), 5); P.nod = to(P.nod, 3.2 + 2.2 * net + pull * 1.2 + (P.slump > 0 ? 2.6 * P.slump : 0), 6);
   // Boots stand still until the body has moved too far, then one of them steps after it
   if (!P.feet || Math.hypot(P.feet[0].x - dock.x - P.x, P.feet[0].y - standY() - P.y) > 60) P.feet = [-1, 1].map(q => { const [x, y] = plankOf(3, q * 6.4); return { q, x, y, a: g.face, t: 1, fx: x, fy: y, tx: x, ty: y, fa: g.face, ta: g.face }; });
@@ -7884,6 +8189,12 @@ const sound = (() => {
     plop() { tone(420, 0.2, 0.13, { to: 130 }); tone(760, 0.12, 0.035, { to: 380, delay: 0.07 }); },
     twitch(top) { if (top) tone(300, 0.14, 0.05, { to: 150 }); else tone(210, 0.12, 0.022, { to: 260 }); },
     nibble() { tone(340, 0.12, 0.06, { to: 240 }); },
+    quack() { for (let i = 0; i < 2; i++) tone(410 - i * 40, 0.11, 0.016, { to: 300, delay: i * 0.17, type: 'sawtooth' }); },
+    croak() { for (let i = 0; i < 4; i++) tone(168 + (i % 2) * 14, 0.09, 0.022, { to: 150, delay: i * 0.12 + (i > 1 ? 0.22 : 0), type: 'triangle' }); },
+    heron() { tone(330, 0.32, 0.016, { to: 190, type: 'sawtooth' }); },
+    honk() { for (const [f, d] of [[300, 0], [390, 0.13], [310, 0.5], [400, 0.62]]) tone(f, 0.17, 0.012, { to: f * 0.92, delay: d, type: 'sawtooth' }); },
+    chirp(k = 1) { for (let i = 0; i < 3; i++) tone(2500 * k, 0.09, 0.011, { to: 3100 * k, delay: i * 0.1 }); },
+    slap() { hush(700, 0.22, 0.16, 240); tone(150, 0.2, 0.12, { to: 70 }); },
     bite() { tone(330, 0.5, 0.09); tone(494, 0.7, 0.07, { delay: 0.12 }); },
     engine(on) { hush(180, 1.6, 0.10, 340); tone(48, 1.7, 0.09, { to: 92, attack: 0.25, type: 'triangle' }); },
     motor(dt, k) { motorT -= dt; if (motorT <= 0) { motorT = 0.13; tone(54 + 26 * k + rand(-3, 3), 0.2, 0.026 * k, { to: 50 + 22 * k, attack: 0.03, type: 'triangle' }); if (Math.random() < 0.2) hush(700, 0.5, 0.02 * k, 380); } },
@@ -8222,7 +8533,7 @@ function release() {
 }
 /** Drop whatever the player was in the middle of, without acting on it. */
 function letLoose() { spaceHeld = false; game.holding = game.work.down = false; game.finger = null; game.load = null; keys.clear(); activePointer = null; }
-let usingTouch = false, activePointer = null, spaceHeld = false; const lastTouch = { x: 0, y: 0 };
+let tapped = null, usingTouch = false, activePointer = null, spaceHeld = false; const lastTouch = { x: 0, y: 0 };
 function setTouch(on) { if (on !== usingTouch) { usingTouch = on; document.body.classList.toggle('touch', on); } }
 setTouch(window.matchMedia('(hover: none) and (pointer: coarse)').matches);
 /** Your finger stirs the water. */
@@ -8243,12 +8554,12 @@ canvas.addEventListener('pointerdown', e => {
   if (!$('tray').hidden) { $('tray').hidden = true; return; }
   if (game.state === 'idle' && !game.panel && (game.astern || voyage.busy)) return;
   if (game.state === 'idle' && !game.panel && dropsHere()) { sound.start(); return startDrop(); }
-  if (game.state === 'idle' && !game.panel) { sound.start(); stir(e, -0.12); beginLoad('pointer', e.clientX, e.clientY); moveLoad(e.clientX, e.clientY, e.timeStamp); return; }
+  if (game.state === 'idle' && !game.panel) { sound.start(); stir(e, -0.12); tapped = { x: e.clientX, y: e.clientY, t: performance.now() }; beginLoad('pointer', e.clientX, e.clientY); moveLoad(e.clientX, e.clientY, e.timeStamp); return; }
   press(); if (game.state === 'hooked') { game.finger = { ax: e.clientX, x: e.clientX, y: e.clientY }; game.steer = 0; }
 });
 function pointerDone(e, cancelled) {
   if (e.pointerId !== activePointer) return;
-  activePointer = null;
+  activePointer = null; const tap = tapped; tapped = null; if (tap && !cancelled && game.state === 'idle' && performance.now() - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 11) { game.load = null; wild.tap(cam.x0 + e.clientX / view.scale / cam.z, cam.y0 + e.clientY / view.scale / cam.z); }
   if (cancelled) { game.load = null; game.work.down = false; } else if (game.load) { moveLoad(e.clientX, e.clientY, e.timeStamp); endLoad(); }
   release();
   sound.start();                                                    // iPhones only allow sound from here

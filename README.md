@@ -53,6 +53,16 @@ Rare colour forms, their odds and their worth are in `FORMS`.
 Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
 
+The lake's scenery: `plantForest` and `layForest` grow the trees (they lean away from the middle, which gives the forest its
+depth), `paintBank`, `plantEdge`, `paintProps` and `paintMeadow` paint the shore, the fallen log, the beaver lodge and the
+old rowing boat. `hazeNow` is the mist at dawn and the low sun.
+
+The animals of the lake live in `WILD`: for each one its hours (`when`), where it comes from (`start`), what it does (`step`),
+what a noise does to it (`alarm`), what it means for the fishing (`bite`) and how it is drawn (`low`, `high`). `wild.calm`
+rises while you are quiet; shy animals wait for that. `animals` in `CONFIG` sets how often they come and how many at once.
+The ducks, frogs and the turtle on the log are always there (`ducksLive`, `frogsLive`, `turtleLives`). A tap near the ducks
+throws bread; tapping the otter starts a game of hide and seek.
+
 The live water is a WebGL ripple simulation (section 9b), and the animals and weather are in
 section 9c. Phones without WebGL get a simpler 2D lake automatically.
 
