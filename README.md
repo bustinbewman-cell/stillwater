@@ -65,6 +65,8 @@ The aquarium lives in sections 9d (graphics: fish as lit 3D bodies, water, light
 behave, camera, visitors, nest) and 9f (sand and decorations, painted in code). Tanks are in `TANKS`,
 the rocks, ledges and plants that belong to a tank in `SCAPES`, decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
 Fish of `giant` cm and more are big fish: `giants` in `CONFIG` says how many fit in a normal tank and in a great hall.
+The old branch stands in the gravel and rises out of the water: `PIERCE` says where it goes through the surface, and the
+waves (`tide.posts`) and rings there follow from that.
 The halls (`giants: true` in `TANKS`) are opened by a mission and then bought for their `price`. Tap the surface to feed.
 The little visitors in front of the glass are switched off for now (`tankVisitors`).
 
@@ -75,6 +77,9 @@ favours made up on the spot (`JOBS`).
 Light and shadow: on the lake, `SUN` and `moveSun` steer the sun, and every tree, rock, reed and the dock
 throws its shadow from a painted height map. In the aquarium the fish and decorations are drawn once more
 as the light sees them, which gives the shadows on the sand and on each other.
+
+The fishing line is a chain of small links (`cord`): it hangs, drifts, trails behind the fish and bends round a snag.
+`boatRipples` in `CONFIG` sets how much the boat stirs the water around it.
 
 Live water: section 9h works out the current, the surface and the gravel of the tank on every frame. Fish drag the
 water along, plants bend with it, bubbles and curious noses make rings, and gravel heaps up around whatever you put
