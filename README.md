@@ -18,6 +18,21 @@ the bank, and the moon and stars at night. The waves bend all of it.
 Winning a fight takes one thing: hold to reel, let go while the ring is red. The rod leans the right way by itself
 (`assist` in `FIGHT`), and steering makes it quicker. The words "Hold!" and "Let go!" can be switched off in the Journal.
 
+## The cabin
+
+An old log cabin, cut open like a dollhouse. Pinch to zoom, drag to look around, tap a lamp to switch it, tap a kitten to stroke it, flick the
+blue mouse, brush the snow off the roof. Everything in it is a formula: the graphics chip works each room and each piece of furniture out once, as a
+picture of its colours and one of its shape, and then fire, lamps, sun and moon light them live, with shadows on the walls (`homeGL`).
+
+* `roomPrices`, `kittensAtLake` and `mealLasts` in `CONFIG`: what rooms cost, whether the kittens come along to the lake, how long a meal does you good.
+* `ROOMS` and `THINGS`: the rooms and the furniture (all of it free). `HOME_MOODS`: snowy night, rainy evening, sunny morning, or just as at the lake.
+* `snowfall`: snow with real thickness on every roof and on the ground. It piles up, melts around the chimney and slides off in slabs.
+* `KIT` is the kitten itself, a skeleton with fur, seen from the side at home and from above at the lake. `kits` is what Yahtzee and Battleship do
+  at home, `paws` what they do on the dock, on the boat and on your hat.
+* `RECIPES` and `COOK`: what you can cook, step by step, and the things on the table. A meal gives a small bonus for a while (`fed`).
+  `camp` is the campfire on the bank; it looks for a free spot on every screen.
+* `TUNES`: the records, as lists of notes, written for this game. `HATS`: the hats.
+
 ## The sea
 
 The compass button opens the map. A bay boat (coins, or nine finished missions) takes you to the Coral Lagoon, and new parts for it
