@@ -53,6 +53,9 @@ picture of its colours and one of its shape, and then fire, lamps, sun and moon 
 Moods: `HOME_MOODS` in "TWEAK ME". Each is a season, an hour, the weather, and what else is in the air (leaves, petals, fireflies, northern lights).
 Their little pictures are painted from the same numbers. `MOOD_MIX` holds the choices for a mood of your own.
 
+Seasons at the cabin: the meadow never changes its height, snow is a layer on top of it and comes and goes in patches. `seasonChange` in `CONFIG` is how
+many seconds a new mood takes for that, `gableWindow` picks one of three round windows, `roomPrices` are the prices of the rooms.
+
 ## The sea
 
 The compass button opens the map. A bay boat (coins, or nine finished missions) takes you to the Coral Lagoon, and new parts for it
