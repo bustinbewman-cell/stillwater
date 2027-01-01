@@ -319,6 +319,31 @@
   #thingBar, #decorBar { padding: 4px 8px 5px !important; } #thingBar .bar, #decorBar .bar { margin-bottom: 4px; } #thingTools, #decorTools { margin-bottom: 4px; } #thingTools button, #decorTools button { min-height: 38px; padding: 0 2px; } #thingList button, #decorList button { padding: 0 2px 2px; } #thingList, #decorList { padding-bottom: 0; }
   .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 9px; margin: 10px 0 14px; } .mood { display: flex !important; flex-direction: column; align-items: stretch; gap: 2px; padding: 3px 3px 7px !important; text-align: center; } .mood img { width: 100%; aspect-ratio: 3 / 2; image-rendering: pixelated; display: block; margin-bottom: 4px; box-shadow: 0 0 0 2px #2a170c; } .mood b { font-size: 17px; line-height: 1.1; } .mood small { font-size: 13px; line-height: 1.15; opacity: .88; padding: 0 3px; }
   .choice.mix .pills { display: grid; grid-template-columns: repeat(3, 1fr); } .choice.mix .pills button { padding-left: 4px; padding-right: 4px; }
+  /* ---------- Edges ----------
+     --rt, --rr, --rb, --rl: what the phone keeps for itself. The Duo has its clock in the upper right corner only, so further down the buttons may use the full width (--side). */
+  :root { --rt: env(safe-area-inset-top, 0px); --rr: env(safe-area-inset-right, 0px); --rb: env(safe-area-inset-bottom, 0px); --rl: env(safe-area-inset-left, 0px); --st: var(--rt); --sr: var(--rr); --sb: var(--rb); --sl: var(--rl); --side: var(--rr); }
+  @media (min-width: 701px) and (min-height: 500px) { :root { --side: 0px; --sb: max(0px, calc(var(--rb) - 12px)); } #mute, #mapBtn { right: calc(14px + var(--side)); } }
+  @media (max-width: 700px) and (orientation: portrait) {
+    :root { --side: 0px; --sb: max(0px, calc(var(--rb) - 26px)); --bar: 75px; --tools: calc(16px + var(--bar) + var(--sb)); }
+    /* one row at the top: coins and last catch, then the sky, up to the clock */
+    #hud { top: calc(8px + var(--st)); left: calc(8px + var(--sl)); right: auto; margin: 0; width: calc(100vw - 242px - var(--sl) - var(--sr)); max-width: none; height: 56px; padding: 0 6px 0 7px !important; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+    #hud #gear { display: none; } #coins { font-size: 22px; line-height: 1; } #hud #last { display: flex; gap: 4px; font-size: 13.5px; line-height: 1.2; justify-content: center; } #last .lead { display: none; } #last .what { overflow: hidden; text-overflow: ellipsis; } #last .kg { flex: none; }
+    #sky { top: calc(8px + var(--st)); left: auto; right: calc(8px + var(--sr)); transform: none; }
+    /* one row above the menu: bait, what to do, map, sound */
+    #menu { bottom: calc(10px + var(--sb)); max-width: none; } #menu, #aquaMenu, #homeMenu { height: var(--bar); }
+    #baitChip, #mapBtn, #mute { height: 56px; min-height: 0; bottom: var(--tools); } #baitChip { left: calc(8px + var(--sl)); width: 64px; line-height: 1; } #baitChip canvas { width: 34px; height: 34px; margin: -2px 0 -3px; } #mute { right: calc(8px + var(--side)); width: 50px; } #mapBtn { right: calc(64px + var(--side)); width: 50px; }
+    #bottom { left: calc(78px + var(--sl)); right: calc(120px + var(--side)); bottom: var(--tools); padding: 0; gap: 7px; } #promptRow { align-items: stretch; width: 100%; gap: 6px; } #prompt { flex: 1 1 0; min-width: 0; min-height: 56px; display: grid; place-items: center; font-size: 17px; line-height: 1.12; padding: 0 6px; } #promptRow button { min-height: 56px; padding: 0 10px; } #promptRow:has(#prompt:empty) #prompt { visibility: hidden; }
+    #toast { width: fit-content; max-width: calc(100vw - 16px - var(--sl) - var(--sr)); } body:not(.inhouse):not(.intank) #toast { position: fixed; top: calc(70px + var(--st)); left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); margin: 0 auto; }
+    body:has(#mapBtn[hidden]) #bottom { right: calc(64px + var(--side)); } body:has(#baitChip[hidden]) #bottom { left: calc(8px + var(--sl)); }
+    body.fighting:has(#menu) #bottom { left: 8px; right: 8px; bottom: calc(10px + var(--sb)); } #tray { left: 8px; right: 8px; bottom: calc(63px + var(--tools)); max-width: none; } #trayItems { max-height: min(300px, calc(100vh - 380px)); }
+    /* menus: clear of the clock at the top, full width below it */
+    #tabs { padding-right: calc(8px + var(--sr)) !important; padding-left: 8px; gap: 4px; } #panelBody { padding: 16px 14px calc(30px + var(--sb)) 14px; } #panelBody::before { content: ""; float: right; width: max(0px, calc(var(--sr) - 10px)); height: 76px; } #panelBody > .pills, #panelBody > .moods, #panelBody > .item, #panelBody > .board, #panelBody > .choice, #panelBody > h3 { clear: right; }
+    #homeTop, #aquaTop { left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); top: calc(8px + var(--st)); gap: 5px; } body:is(.inhouse, .intank):has(#menu) #bottom { left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); top: calc(72px + var(--st)); bottom: auto; } .inhouse #toast, .intank #toast { max-width: 100%; }
+    #letGo { top: calc(8px + var(--st)); right: calc(8px + var(--sr)); }
+  }
+  @media (min-width: 560px) and (max-width: 700px) and (orientation: portrait) { :root { --bar: 84px; } #hud { display: grid !important; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-content: center; padding: 0 12px !important; } #hud #gear { display: block; } #hud #last { justify-content: flex-start; } #panelBody { padding-left: 24px; padding-right: 24px; } }
+  @media (max-width: 380px) and (orientation: portrait) { #hud #last { display: none; } #hud { width: calc(100vw - 236px - var(--sl) - var(--sr)); padding: 0 3px !important; } #coins { font-size: 19px; } #prompt { font-size: 15px; } }
+  @media (max-width: 500px) and (orientation: portrait) { #tabs button:not(.close) { padding: 3px 1px; font-size: 15px; min-width: 0; } #tabs .close { width: 42px; flex: none; } #aquaBack { padding: 0 9px 0 4px; } #aquaName button { width: 26px; } #aquaName > div { padding: 0; } #aquaName b { font-size: 17px; } #aquaName { padding: 0; } #jar { padding: 0 6px 0 4px; } }
 </style>
 <!-- Lettering: Jersey 10 by the Soft Type Project Authors, SIL Open Font License 1.1 (https://openfontlicense.org). Skies: HDRI pictures from Poly Haven, CC0 -->
 <style>
@@ -430,7 +455,7 @@
 
 <script>
 'use strict';
-const VERSION = '3.1';   // change this with every update: phones compare it to know when to refresh
+const VERSION = '3.2';   // change this with every update: phones compare it to know when to refresh
 /* =====================================================================
    1. TWEAK ME - all game balance lives in this section
    ===================================================================== */
@@ -1972,7 +1997,7 @@ function shoreT(x, y) {
   const dx = (x - lake.cx) / lake.rx, dy = (y - lake.cy) / lake.ry;
   return Math.hypot(dx, dy) / shoreWobble(Math.atan2(dy, dx));
 }
-const inWater = (x, y, margin = 0.95) => shoreT(x, y) < margin;
+const inWater = (x, y, margin = 0.95) => shoreT(x, y) < margin && x > 16 && x < view.W - 16;      // on a narrow screen the lake is wider than the glass: whoever swims stays where you can see it
 /** Water depth, 0 (shore) to 1 (deep basin near the far side). */
 function depthAt(x, y) {
   if (atSea()) return seaDepth(x, y);
@@ -2661,14 +2686,15 @@ function resize() {
   if (key === view.key) { view.seenW = canvas.clientWidth; view.seenH = canvas.clientHeight; return; }
   view.key = key; view.seenW = canvas.clientWidth; view.seenH = canvas.clientHeight; view.cssW = cw; view.cssH = ch; view.quality = 2.1; pace.reset();
   const sideways = ch < 500 && cw > ch, upright = cw <= 700 && ch >= cw;   // match the CSS media queries
-  view.scale = Math.min(ch / (sideways ? 640 : 900), cw / 640);
+  view.scale = upright ? Math.min(ch / 900, Math.max(cw / 720, 0.5)) : Math.min(ch / (sideways ? 640 : 900), cw / 640);
   view.W = cw / view.scale; view.H = ch / view.scale;
   sizeCanvas();
   const top = (safeTop + (upright ? 34 : 0)) / view.scale, h = view.H - top;
-  Object.assign(lake, { cx: view.W / 2, cy: top + h * 0.47, rx: view.W * 0.465, ry: h * 0.435 });
+  Object.assign(lake, { cx: view.W / 2, cy: top + h * 0.47, rx: view.W * 0.465, ry: h * 0.435 }); const bar = cw >= 560 ? 84 : 75;
+  if (upright) { const y0 = (safeTop + 82) / view.scale, y1 = view.H - (safeBottom + bar + 2) / view.scale; Object.assign(lake, { cy: (y0 + y1) / 2, ry: (y1 - y0) / 2, rx: view.W * 0.55 }); } LOG.a = upright ? 3.80 : 3.32;
   // Keep the angler clear of the messages along the bottom edge
   dock.x = view.W / 2;
-  dock.home = dock.y = Math.min(top + h * 0.76, view.H - (sideways ? 60 : 176 + safeBottom) / view.scale - 48);
+  dock.home = dock.y = upright ? view.H - (safeBottom + bar + 78) / view.scale - 116 : Math.min(top + h * 0.76, view.H - (sideways ? 60 : 176 + safeBottom) / view.scale - 48);
   dock.m = (dock.y - (lake.cy - lake.ry * 0.94)) / CONFIG.lakeMetres; if (game.astern) dock.y = sternY();
   if (!first) {
     const sx = view.W / oldW, sy = view.H / oldH;
@@ -10193,7 +10219,7 @@ function refreshHud() {
   setText($('coins'), fmtCoins(save.coins));
   $('coins').setAttribute('aria-label', fmtCoins(save.coins) + ' coins');
   setText($('gear'), `${rod().name} + ${reel().name}`);
-  setText($('last'), save.last ? `Last catch: ${fishName(save.last)}, ${fmtKg(save.last.kg)}` : 'No catches yet');
+  { const t = save.last ? `<span class="lead">Last catch:&nbsp;</span><span class="what">${fishName(save.last)}</span><span class="kg">${fmtKg(save.last.kg)}</span>` : 'No catches yet', e = $('last'); if (e.now_ !== t) { e.now_ = t; e.innerHTML = t; } }
   setText($('basketLabel'), save.basket.length ? `Basket (${save.basket.length})` : 'Basket');
   setText($('baitChip').lastElementChild, save.bait === 'live' ? 'Live bait' : baitNow().name.split(' ').pop()); paintBait($('baitChip').firstElementChild, save.bait);
   setText($('muteLabel'), save.muted ? 'Quiet' : 'Sound');

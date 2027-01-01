@@ -32,6 +32,9 @@ the cabin, `tank` in the aquariums. The picture of the lake is always painted wh
 - The cabin and the aquariums are lit in steps, with dark lines round things. The gravel is made of procedural noise, grain by grain.
 - The sky follows a plan (`skyPlan`), so the forecast under the coin sign is always right.
 
+Narrow screens: the lake is wider than the glass there, so that it stays round, and nobody swims past the edge. `--rt`, `--rr`, `--rb` and `--rl` in the
+styles are what the phone keeps for itself. The Duo has its clock in one corner only, so buttons further down use the full width (`--side`).
+
 ## The cabin
 
 An old log cabin, cut open like a dollhouse. Pinch to zoom, drag to look around, tap a lamp to switch it, tap a kitten to stroke it, flick the
