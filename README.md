@@ -18,6 +18,20 @@ the bank, and the moon and stars at night. The waves bend all of it.
 Winning a fight takes one thing: hold to reel, let go while the ring is red. The rod leans the right way by itself
 (`assist` in `FIGHT`), and steering makes it quicker. The words "Hold!" and "Let go!" can be switched off in the Journal.
 
+## The pixels
+
+Since 3.0 everything is drawn in pixels. `PIXEL` ("TWEAK ME" follows it in section 2) sets how large they are: `size` at the lake and the sea, `home` in
+the cabin, `tank` in the aquariums. Nothing is a filter over an old picture:
+
+- The land is a map in which every pixel holds the number of one ink (`INKS`: one colour for each season). Grass, flowers and reeds are drawn with GPU
+  instancing and sway in the wind.
+- The water has sixteen shades between six colours (`BANDS`, for morning, day, evening and night). Its waves are a real simulation. Six photographed skies
+  (HDRI) are mirrored in it, with the trees of the shore, the moon and the stars.
+- Fish and water act on each other: fish push waves, strong waves carry fish, leaves and ducks away (`surges`), lily pads rock, rings bounce off the dock.
+- Fog and rain have depth, wood gets wet, and light stays soft on top of the hard pixels.
+- The cabin and the aquariums are lit in steps, with dark lines round things. The gravel is made of procedural noise, grain by grain.
+- The sky follows a plan (`skyPlan`), so the forecast under the coin sign is always right.
+
 ## The cabin
 
 An old log cabin, cut open like a dollhouse. Pinch to zoom, drag to look around, tap a lamp to switch it, tap a kitten to stroke it, flick the
@@ -65,7 +79,7 @@ Real length comes from weight and from how stout each kind is (`STOUT`), so a sh
 same weight. The giants of the sea have their true weight; `help` in `SPECIES` says how much of it the boat carries,
 so your rod can still land them.
 Rare colour forms, their odds and their worth are in `FORMS`.
-Lettering is Averia Serif Libre, built into the page; see `FONT-LICENSE.txt`.
+Lettering is Jersey 10, built into the page; see `FONT-LICENSE.txt`.
 Raise `VERSION` with every update so that installed copies refresh themselves.
 
 The lake's scenery: `plantForest` and `layForest` grow the trees (they lean away from the middle, which gives the forest its
@@ -192,3 +206,5 @@ or CC0. Each photo was cut out, straightened and recoloured for the game. The sa
 * sturgeon: [Josh](https://www.inaturalist.org/photos/22806098), CC0
 * alligator: [Eamon Corbett](https://www.inaturalist.org/photos/92372214), CC BY 4.0
 * goldfish: [Lee Cain](https://www.inaturalist.org/photos/29205501), CC BY 4.0
+
+Skies: HDRI pictures from [Poly Haven](https://polyhaven.com) (CC0). Lettering: Jersey 10 by the Soft Type Project Authors (SIL Open Font License, see FONT-LICENSE.txt).
