@@ -20,8 +20,8 @@ Winning a fight takes one thing: hold to reel, let go while the ring is red. The
 
 ## The pixels
 
-Since 3.0 everything is drawn in pixels. `PIXEL` ("TWEAK ME" follows it in section 2) sets how large they are: `size` at the lake and the sea, `home` in
-the cabin, `tank` in the aquariums. Nothing is a filter over an old picture:
+Since 3.0 everything is drawn in pixels. `PIXEL` ("TWEAK ME" follows it in section 2) sets how large they are: `lake` at the lake and the sea, `home` in
+the cabin, `tank` in the aquariums. The picture of the lake is always painted whole; the camera only decides which part of it you see. Nothing is a filter over an old picture:
 
 - The land is a map in which every pixel holds the number of one ink (`INKS`: one colour for each season). Grass, flowers and reeds are drawn with GPU
   instancing and sway in the wind.
@@ -46,6 +46,9 @@ picture of its colours and one of its shape, and then fire, lamps, sun and moon 
 * `RECIPES` and `COOK`: what you can cook, step by step, and the things on the table. A meal gives a small bonus for a while (`fed`).
   `camp` is the campfire on the bank; it looks for a free spot on every screen.
 * `TUNES`: the records, as lists of notes, written for this game. `HATS`: the hats.
+
+Moods: `HOME_MOODS` in "TWEAK ME". Each is a season, an hour, the weather, and what else is in the air (leaves, petals, fireflies, northern lights).
+Their little pictures are painted from the same numbers. `MOOD_MIX` holds the choices for a mood of your own.
 
 ## The sea
 
