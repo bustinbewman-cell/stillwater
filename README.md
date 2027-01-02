@@ -46,6 +46,9 @@ picture of its colours and one of its shape, and then fire, lamps, sun and moon 
 * `snowfall`: snow with real thickness on every roof and on the ground. It piles up, melts around the chimney and slides off in slabs.
 * `KIT` is the kitten itself, a skeleton with fur, seen from the side at home and from above at the lake. `kits` is what Yahtzee and Battleship do
   at home, `paws` what they do on the dock, on the boat and on your hat.
+* `ground`: a height and depth map of every room, made from the same formulas that draw the furniture. It tells the kittens what carries them, where there is room
+  to lie down and what stands in their way; gravity does the rest. New furniture is on the map by itself.
+* `swing`: a pendulum for things that hang.
 * `RECIPES` and `COOK`: what you can cook, step by step, and the things on the table. A meal gives a small bonus for a while (`fed`).
   `camp` is the campfire on the bank; it looks for a free spot on every screen.
 * `TUNES`: the records, as lists of notes, written for this game. `HATS`: the hats.
@@ -59,7 +62,8 @@ the prices of the rooms.
 
 Endless snow: in a snowy or stormy mood it never stops. Trees and fence sink in, then the cabin itself, and the smoke keeps a shaft open above the chimney.
 `snowfall.pack` is how deep it lies, `snowSpeed` and `thawSpeed` in `CONFIG` how fast it comes and goes. The wind carries it to the sheltered side, slabs that
-slide off a roof really land on the heap, and the kittens dig tunnels that stay until the thaw (`burrow`, `digSpeed`). On the front roof the snow lies in one
+slide off a roof really land on the heap, and the kittens dig tunnels that stay until the thaw (`burrow`, `digSpeed`): paw by paw, and every
+part of their body keeps inside what has been dug (`kits.fit`). They leave through a kitty door in the outer wall (`kitty` in the wall's formula, `flap`). On the front roof the snow lies in one
 of four ways (`snowfall.way`): even, in tongues, drifted to one side or in patches. Loose snow never stands steeper than it does outside (`slump`),
 and a drift can only rise a little above the snow around it (`driftHeight`).
 
