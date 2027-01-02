@@ -75,6 +75,8 @@ The porch leans on the outer wall with the kitty door, the woodshed on the other
 what happens there: a swing, a lantern, a feeder with birds. What hangs on the gable changes with the season (`gableDeco`). Behind the forest stand soft mountains (`PEAKS`, worked out
 once while you fish) and a village whose windows glow at night.
 
+Nothing falls below the line where the snow lies: the `FALL` shader works out the same top edge as the snow itself (`lies`, `heap`).
+
 The aquarium in the trophy room is a picture of your Cottage Tank (`gallery.twinStep`), taken again whenever something in it has changed.
 
 Weather stays outside. Indoors you hear the rain on the roof and the panes, and the fire; the "Sounds" tab mixes them.
@@ -135,6 +137,7 @@ Rods, reels, lines, hooks, floats and charms are in `RODS`, `REELS`, `LINES`, `H
 The aquarium lives in sections 9d (graphics: fish as lit 3D bodies, water, light), 9e (how the fish
 behave, camera, visitors, nest) and 9f (sand and decorations, painted in code). Tanks are in `TANKS`,
 the rocks, ledges and plants that belong to a tank in `SCAPES`, decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
+`movers` is the page on which you choose an aquarium for a fish, from the hook, the basket, the list or its card. Lake fish need fresh water and sea fish salt water; only the Reef Edge takes both.
 The Reef Edge (`edge`) is one huge open tank that comes with your first big fish. Everything has its real size there, one small fish stands for a little swarm
 (`swarm` in `CONFIG`), and every player gets a reef of their own (`growReef`). Its five great decorations are earned through missions.
 Fish of `giant` cm and more are big fish: `giants` in `CONFIG` says how many fit in a normal tank and in a great hall, `tooLong` from which length on a fish
