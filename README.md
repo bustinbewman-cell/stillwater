@@ -13,7 +13,7 @@ fish's mood changes the way it fights, `DUELS` what each legend does to the lake
 
 Water colours: `WATERS` (section 1). Light fades with depth, red first and blue last, and the water's own colour takes its
 place, so sand turns to turquoise and then to navy by itself. The surface mirrors the sky: clouds, the reeds and trees along
-the bank, and the moon and stars at night. The waves bend all of it.
+the bank, and the moon and stars at night. The waves bend all of it. Sun and moon are round discs in the water (`sunNow`, `moonNow`), seen from straight above.
 
 Winning a fight takes one thing: hold to reel, let go while the ring is red. The rod leans the right way by itself
 (`assist` in `FIGHT`), and steering makes it quicker. The words "Hold!" and "Let go!" can be switched off in the Journal.
@@ -60,7 +60,8 @@ the prices of the rooms.
 Endless snow: in a snowy or stormy mood it never stops. Trees and fence sink in, then the cabin itself, and the smoke keeps a shaft open above the chimney.
 `snowfall.pack` is how deep it lies, `snowSpeed` and `thawSpeed` in `CONFIG` how fast it comes and goes. The wind carries it to the sheltered side, slabs that
 slide off a roof really land on the heap, and the kittens dig tunnels that stay until the thaw (`burrow`, `digSpeed`). On the front roof the snow lies in one
-of four ways (`snowfall.way`): even, in tongues, drifted to one side or in patches.
+of four ways (`snowfall.way`): even, in tongues, drifted to one side or in patches. Loose snow never stands steeper than it does outside (`slump`),
+and a drift can only rise a little above the snow around it (`driftHeight`).
 
 Weather stays outside. Indoors you hear the rain on the roof and the panes, and the fire; the "Sounds" tab mixes them.
 
