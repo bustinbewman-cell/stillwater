@@ -42,13 +42,17 @@ blue mouse, brush the snow off the roof. Everything in it is a formula: the grap
 picture of its colours and one of its shape, and then fire, lamps, sun and moon light them live, with shadows on the walls (`homeGL`).
 
 * `roomPrices`, `kittensAtLake` and `mealLasts` in `CONFIG`: what rooms cost, whether the kittens come along to the lake, how long a meal does you good.
-* `ROOMS` and `THINGS`: the rooms and the furniture (all of it free). `HOME_MOODS`: snowy night, rainy evening, sunny morning, or just as at the lake.
+* `ROOMS` and `THINGS`: the rooms and the cabin's own furniture (free). `HOME_MOODS`: snowy night, rainy evening, sunny morning, or just as at the lake.
 * `snowfall`: snow with real thickness on every roof and on the ground. It piles up, melts around the chimney and slides off in slabs.
 * `KIT` is the kitten itself, a skeleton with fur, seen from the side at home and from above at the lake. `kits` is what Yahtzee and Battleship do
   at home, `paws` what they do on the dock, on the boat and on your hat.
 * `ground`: a height and depth map of every room, made from the same formulas that draw the furniture. It tells the kittens what carries them, where there is room
   to lie down and what stands in their way; gravity does the rest. New furniture is on the map by itself.
-* `swing`: a pendulum for things that hang.
+* `swing`: a pendulum for things that hang. `hanging`: a chain of links that reaches up to the ceiling, with a weight at its end; `hang` in `THINGS` says where the ring sits.
+* `CAFE`: furniture from the sister game Purr & Pour, the same drawings dot by dot (`purr`), with a relief so that fire and lamps fall on them (`homeGL.drawn`).
+  `price` 0 is free, `earn` names the mission that brings it, `lie` and `sit` are the places where a kitten fits.
+* `WALLS`, `FLOORS`, `WINDOWS`: what every room can be dressed in. Copy a line, change its colours, and it is in the drawer. `CLOTH_OF`: which of the cabin's own things can be dyed.
+* `SITES`: where rooms of your own can go (beside, on top, or dug into the hill). `freeRooms` in `CONFIG` is what the first, second, third and fourth one cost.
 * `RECIPES` and `COOK`: what you can cook, step by step, and the things on the table. A meal gives a small bonus for a while (`fed`).
   `camp` is the campfire on the bank; it looks for a free spot on every screen.
 * `TUNES`: the records, as lists of notes, written for this game. `HATS`: the hats.
@@ -66,6 +70,12 @@ slide off a roof really land on the heap, and the kittens dig tunnels that stay 
 part of their body keeps inside what has been dug (`kits.fit`). They leave through a kitty door in the outer wall (`kitty` in the wall's formula, `flap`). On the front roof the snow lies in one
 of four ways (`snowfall.way`): even, in tongues, drifted to one side or in patches. Loose snow never stands steeper than it does outside (`slump`),
 and a drift can only rise a little above the snow around it (`driftHeight`).
+
+The porch leans on the outer wall with the kitty door, the woodshed on the other side (`PORCH`, `SHED`, `leanTos`). Their roofs are part of the snow like all others. `home.porch` is
+what happens there: a swing, a lantern, a feeder with birds. What hangs on the gable changes with the season (`gableDeco`). Behind the forest stand soft mountains (`PEAKS`, worked out
+once while you fish) and a village whose windows glow at night.
+
+The aquarium in the trophy room is a picture of your Cottage Tank (`gallery.twinStep`), taken again whenever something in it has changed.
 
 Weather stays outside. Indoors you hear the rain on the roof and the panes, and the fire; the "Sounds" tab mixes them.
 
