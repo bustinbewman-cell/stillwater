@@ -186,6 +186,9 @@ In the basket, "Send a crate to Purr & Pour" packs up to eight fish and a note f
 pastes there; there is no server between the two. Everything is in `crate`. `IDS` is the order both games agree on: when a fish is added to the game, its id goes at
 the end there, and its name at the end of `CRATE_FISH` in Purr & Pour. Until then it simply cannot be packed.
 
+The sushi place can send a wish list back, as a code too: "Paste a wish list" in the basket hangs it up (`save.wish`), fitting fish are marked when packing, and every
+wish filled brings coins. `readWish`, `match` and `WISH` are in `crate`; the order of `WISH` is the same in both games.
+
 ## Photo credits
 
 78 of the 110 fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
