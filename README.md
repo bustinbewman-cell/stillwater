@@ -54,7 +54,15 @@ Moods: `HOME_MOODS` in "TWEAK ME". Each is a season, an hour, the weather, and w
 Their little pictures are painted from the same numbers. `MOOD_MIX` holds the choices for a mood of your own.
 
 Seasons at the cabin: the meadow never changes its height, snow is a layer on top of it and comes and goes in patches. `seasonChange` in `CONFIG` is how
-many seconds a new mood takes for that, `gableWindow` picks one of three round windows, `roomPrices` are the prices of the rooms.
+many seconds a new mood takes for that, `gableWindow` picks the round window (4 is the glowing one), `roofStyle` the covering of the roof, `roomPrices` are
+the prices of the rooms.
+
+Endless snow: in a snowy or stormy mood it never stops. Trees and fence sink in, then the cabin itself, and the smoke keeps a shaft open above the chimney.
+`snowfall.pack` is how deep it lies, `snowSpeed` and `thawSpeed` in `CONFIG` how fast it comes and goes. The wind carries it to the sheltered side, slabs that
+slide off a roof really land on the heap, and the kittens dig tunnels that stay until the thaw (`burrow`, `digSpeed`). On the front roof the snow lies in one
+of four ways (`snowfall.way`): even, in tongues, drifted to one side or in patches.
+
+Weather stays outside. Indoors you hear the rain on the roof and the panes, and the fire; the "Sounds" tab mixes them.
 
 ## The sea
 
@@ -112,7 +120,10 @@ Rods, reels, lines, hooks, floats and charms are in `RODS`, `REELS`, `LINES`, `H
 The aquarium lives in sections 9d (graphics: fish as lit 3D bodies, water, light), 9e (how the fish
 behave, camera, visitors, nest) and 9f (sand and decorations, painted in code). Tanks are in `TANKS`,
 the rocks, ledges and plants that belong to a tank in `SCAPES`, decorations in `DECOR`, fish sets in `SETS`, nest colours in `DYES`, and the visitors' coins in `JAR`.
-Fish of `giant` cm and more are big fish: `giants` in `CONFIG` says how many fit in a normal tank and in a great hall.
+The Reef Edge (`edge`) is one huge open tank that comes with your first big fish. Everything has its real size there, one small fish stands for a little swarm
+(`swarm` in `CONFIG`), and every player gets a reef of their own (`growReef`). Its five great decorations are earned through missions.
+Fish of `giant` cm and more are big fish: `giants` in `CONFIG` says how many fit in a normal tank and in a great hall, `tooLong` from which length on a fish
+only fits in the open tank. `waterMoves` sets how lively the water in all tanks is.
 The old branch stands in the gravel and rises out of the water: `PIERCE` says where it goes through the surface, and the
 waves (`tide.posts`) and rings there follow from that.
 The halls (`giants: true` in `TANKS`) are opened by a mission and then bought for their `price`. Tap the surface to feed.
