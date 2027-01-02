@@ -163,6 +163,12 @@ stones, bubbles, foam and drops. `tank.runFilter` is the filter and its current.
 The ground in each tank is a heap of small solid stones, described in `GROUNDS` (how many, how large,
 how angular, which colours).
 
+## Crates for Purr & Pour
+
+In the basket, "Send a crate to Purr & Pour" packs up to eight fish and a note for the sushi place in the sister game. The crate is a code that one copies here and
+pastes there; there is no server between the two. Everything is in `crate`. `IDS` is the order both games agree on: when a fish is added to the game, its id goes at
+the end there, and its name at the end of `CRATE_FISH` in Purr & Pour. Until then it simply cannot be packed.
+
 ## Photo credits
 
 78 of the 110 fish wear skins made from photos that people shared on iNaturalist under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
